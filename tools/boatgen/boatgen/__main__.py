@@ -8,7 +8,7 @@ import time
 import numpy as np
 
 from . import classfile, physics, sail_set, textures
-from .build import Boat
+from .build import make_boat
 
 
 # Godot import settings of the boat GLBs: the engine's automatic levels of detail (sail_visuals.md 11.4), no
@@ -60,7 +60,7 @@ def main(argv=None):
             print(f"{path}: {e}", file=sys.stderr)
             return 2
         try:
-            boat = Boat(cls, log=log)
+            boat = make_boat(cls, log=log)
         except ValueError as e:         # a sail planform that cannot be drawn (sails.py)
             print(f"{path}: {e}", file=sys.stderr)
             return 2
@@ -75,20 +75,23 @@ def main(argv=None):
         tris, surf, sail_tris = boat.model_counts(parts)
         game = {"triangles": tris, "surfaces": surf, "sail_triangles": sail_tris,
                 "nodes": sorted(list(parts) + ["shadow"])}
-        col = physics.collision(boat)
+        phys = physics
+        if getattr(boat, "is_cat", False):
+            from . import cat as phys
+        col = phys.collision(boat)
         physics.write_collision_glb(boat, col, os.path.join(a.out, f"{cid}_collision.glb"))
         side = {
             "schema": "windmark.boatgen.physics/1",
             "class_id": cid, "class_version": cls["version"],
             "frame": "body: x forward, y port, z up, m; origin on the centreline at the DWL, mid LWL. "
                      "GLB axes: (X, Y, Z) = (y, z, x)",
-            "hydrostatics": physics.hydrostatics(boat),
-            "perf_inputs": physics.perf_inputs(boat),
-            "waterline": physics.waterline(boat),
-            "buoyancy_samples": physics.buoyancy_samples(boat),
+            "hydrostatics": phys.hydrostatics(boat),
+            "perf_inputs": phys.perf_inputs(boat),
+            "waterline": phys.waterline(boat),
+            "buoyancy_samples": phys.buoyancy_samples(boat),
             "collision_meshes": {k: {"vertices": physics._r(physics.to_body(g.P, boat.origin_x()), 4),
                                      "triangles": g.I.tolist()} for k, g in col.items()},
-            "rig": physics.rig_data(boat),
+            "rig": phys.rig_data(boat),
             "sails": physics.sail_data(boat),
             "model": {"file": os.path.basename(glb), "triangles": tris, "surfaces": surf, "sail_triangles": sail_tris,
                       "full_triangles": boat.tri_count(), "nodes": game["nodes"], "pivots": sorted(boat.pivots)},
@@ -104,6 +107,8 @@ def main(argv=None):
             f"Cp {h['prismatic']}, Cm {h['midship']}")
         if not a.no_previews:
             from .previews import render_all
+            if getattr(boat, "is_cat", False):
+                from .cat_previews import render_all
             w, hgt = (int(v) for v in a.size.split("x"))
             render_all(boat, a.out, a.previews, (w, hgt), log=log)
         log(f"  done in {time.time() - t0:.1f} s")

@@ -251,7 +251,8 @@ def _pair(d: dict, key: str, where: str, names, default):
     return tuple(_num(v, n, f"{where}.{key}", required=True) for n in names)
 
 
-def _body(d: dict, where: str, notes: List[str], name: str, volume: Optional[float]) -> HullBody:
+def _body(d: dict, where: str, notes: List[str], name: str, volume: Optional[float],
+          beam_key: str = "beam_max") -> HullBody:
     lwl = _num(d, "lwl", where, required=True, positive=True)
     bwl = _num(d, "bwl", where, required=True, positive=True)
     cp = _num(d, "prismatic", where, required=True, positive=True)
@@ -281,7 +282,7 @@ def _body(d: dict, where: str, notes: List[str], name: str, volume: Optional[flo
         f = 0.09 * lwl
         fb = (1.3 * f, f, 0.85 * f)
         notes.append(f"{where}.freeboard estimated {f:.2f} m at mid-length")
-    beam = _num(d, "beam_max", where, bwl * 1.15, positive=True)
+    beam = _num(d, beam_key, where, bwl * 1.15, positive=True)
     rk = _pair(d, "rocker", where, ("fwd", "aft"), None)
     if rk is None:
         rk = (draft, 0.6 * draft)
@@ -372,7 +373,8 @@ def from_dict(raw: dict) -> Boat:
     main_index: Optional[int] = None
     if kind == "catamaran":
         spacing = _num(h, "hull_spacing", "hull", required=True, positive=True)
-        half = _body(h, "hull", notes, "hull", volume / 2.0)
+        # one hull's own sheer beam (hull.beam_max is the overall beam, data_format.md 3.9)
+        half = _body(h, "hull", notes, "hull", volume / 2.0, beam_key="hull_beam")
         for sgn, nm in ((-1.0, "hull_port"), (1.0, "hull_stbd")):
             bodies.append(HullBody(**{**half.__dict__, "name": nm, "y": sgn * spacing / 2.0}))
     else:

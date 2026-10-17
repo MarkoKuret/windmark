@@ -131,6 +131,9 @@ def resolve(raw, path="<class>"):
     for k in ("loa", "lwl", "beam_max", "bwl", "draft_canoe", "displacement", "prismatic", "section_shape",
               "rocker", "freeboard", "transom_width", "stem_x", "transom_x"):
         _req(H, k, "$.hull")
+    htype = H.get("type", "monohull")
+    if htype not in ("monohull", "catamaran"):
+        raise ClassFileError(f"$.hull.type {htype!r}: the generator builds monohulls and catamarans")
     stem_x, transom_x = float(H["stem_x"]), float(H["transom_x"])
     L = stem_x - transom_x
     if abs(L - float(H["loa"])) > 0.01:
@@ -152,8 +155,18 @@ def resolve(raw, path="<class>"):
     crew_w = float(_req(crew, "weight", "$.crew"))
     tc = float(H["draft_canoe"])
     vh = vis.get("hull", {}) or {}
+    multi = None
+    if htype == "catamaran":
+        # data_format.md 3.9: the hull fields describe one of the two hulls; beam_max is the overall beam
+        spacing = float(_req(H, "hull_spacing", "$.hull"))
+        hb = float(H.get("hull_beam", 1.15 * float(H["bwl"])))
+        if not 0 < hb < spacing:
+            raise ClassFileError("$.hull.hull_beam must be > 0 and less than hull_spacing")
+        multi = {"type": "catamaran", "spacing": spacing, "hull_beam": hb,
+                 "beam_overall": max(float(H["beam_max"]), spacing + hb)}
     hull = {
-        "loa": L, "lwl": lwl, "beam_max": float(H["beam_max"]), "bwl": float(H["bwl"]), "canoe_draft": tc,
+        "loa": L, "lwl": lwl, "beam_max": multi["hull_beam"] if multi else float(H["beam_max"]),
+        "bwl": float(H["bwl"]), "canoe_draft": tc,
         "displacement": float(H["displacement"]),
         # the DWL is the flotation plane in sailing trim with the crew aboard
         "dwl_mass": float(H["displacement"]) + crew_w,
@@ -191,6 +204,7 @@ def resolve(raw, path="<class>"):
     }
     hull.update(_deep_merge(hull_vis_defaults, {k: v for k, v in vh.items() if k in hull_vis_defaults}))
     c["hull"] = hull
+    c["multihull"] = multi
     to_int = lambda xb: float(xb) - transom_x
 
     # ---------------------------------------------------------------- deck (visual only)
@@ -206,7 +220,11 @@ def resolve(raw, path="<class>"):
         "wheel": {"diameter": None, "well": False, "hub_height": None},   # data_format.md 3.7.3
         "hatches": 1 if L < 9.0 else 2,
     }
-    vcab = (vis.get("deck", {}) or {}).get("cabin", {})
+    if multi:
+        # a multihull's hull tops: no cockpit well, no coachroof, no lifelines (cat.py builds its own deck)
+        deck_defaults["cockpit"].update({"length": 0.0, "open_transom": False})
+        deck_defaults["lifelines"] = False
+    vcab = (vis.get("deck", {}) or {}).get("cabin", {} if not multi else None)
     deck = _deep_merge(deck_defaults, vis.get("deck", {}))
     if vcab is None:
         deck["cabin"] = None
@@ -215,7 +233,16 @@ def resolve(raw, path="<class>"):
     c["deck"] = deck
 
     # ---------------------------------------------------------------- keel
-    K = _req(raw, "keel", "$")
+    if multi:
+        # a multihull's daggerboards (data_format.md 3.9) are built as a plain fin on each hull
+        Bd = raw.get("boards") or raw.get("keel")
+        if not isinstance(Bd, dict):
+            raise ClassFileError("$.boards is required for a multihull")
+        K = {"type": "fin", "depth": _req(Bd, "depth", "$.boards"), "chord_root": _req(Bd, "chord_root", "$.boards"),
+             "chord_tip": Bd.get("chord_tip", Bd["chord_root"]), "thickness": Bd.get("thickness", 0.12),
+             "sweep": Bd.get("sweep", 0.0), "x": Bd.get("x", 0.0), "fin_mass": 0.0, "bulb_mass": 0.0}
+    else:
+        K = _req(raw, "keel", "$")
     for k in ("depth", "chord_root", "chord_tip", "x", "fin_mass", "bulb_mass"):
         _req(K, k, "$.keel")
     vk = vis.get("keel", {}) or {}
@@ -254,7 +281,7 @@ def resolve(raw, path="<class>"):
         "mast_width": 0.62,                 # section width / chord
         "spreaders": 2 if mh > 13 else 1,
         "spreader_sweep": 0.35,             # rad
-        "backstay": rig["fractional"] > 0.93,
+        "backstay": rig["fractional"] > 0.93 and not multi,
     }
     rig.update(_deep_merge(rig_vis_defaults, {k: v for k, v in vg.items() if k in rig_vis_defaults}))
     c["rig"] = rig

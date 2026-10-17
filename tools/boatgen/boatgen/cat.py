@@ -710,10 +710,10 @@ class CatBoat(Boat):
         from .shadow import mast as mast_proxy, boom_geom, INSET
         h, d = self.hull, self.deck
         static = Part()
-        xs = np.linspace(0.08, h.L - 0.12, 26)
+        xs = np.linspace(0.08, h.L - 0.12, 13)
         rings = []
         for x in xs:
-            y, z, _ = h.station(float(x), 5, 4)
+            y, z, _ = h.station(float(x), 4, 3)
             bs = float(h.bs(np.array([x]))[0])
             # the half section from the keel to the sheer, pulled in by the inset, then across the top under the dome
             yy = np.maximum(y - INSET, 0.0)

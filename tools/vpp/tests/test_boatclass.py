@@ -58,3 +58,23 @@ def test_kite_heel_limit_key(raw):
     assert boatclass.from_dict(raw).heel_max_kite == pytest.approx(0.3)      # never above max_heel by default
     raw["vpp"] = {"max_heel_kite": 0.42}
     assert boatclass.from_dict(raw).heel_max_kite == pytest.approx(0.42)
+
+
+def test_catamaran_hull_beam():
+    """data_format.md 3.9: a catamaran's hull fields describe one hull; hull.beam_max is the overall beam and
+    hull.hull_beam one hull's own sheer beam (1.15 bwl when absent)."""
+    import json
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "..", "data", "classes", "wmc.boat.json")) as f:
+        raw = json.load(f)
+    b = boatclass.from_dict(raw)
+    assert b.kind == "catamaran" and len(b.bodies) == 2
+    h = raw["hull"]
+    for body in b.bodies:
+        assert body.beam_deck == pytest.approx(h["hull_beam"])
+        assert abs(body.y) == pytest.approx(h["hull_spacing"] / 2)
+    assert b.beam_max == pytest.approx(max(h["beam_max"], h["hull_spacing"] + h["hull_beam"]))
+    del raw["hull"]["hull_beam"]
+    b = boatclass.from_dict(raw)
+    assert b.bodies[0].beam_deck == pytest.approx(1.15 * h["bwl"])

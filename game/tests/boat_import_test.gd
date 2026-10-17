@@ -291,7 +291,9 @@ func _test_model(id: String) -> void:
 	_check(st["shadow"] > 0 and st["shadow"] < 1000, "%s: a shadow proxy of %d triangles" % [id, st["shadow"]])
 	_check(parts.has("boom") and (parts["boom"] as Node).find_child("shadow_boom", false, false) != null,
 		"%s: the boom's shadow proxy swings with the boom" % id)
-	for mv in ["rudder", "boom", "mainsheet"]:
+	# a catamaran's two rudders are static (boatgen cat.py): one node cannot turn two rudders about two stocks
+	var moving := ["boom", "mainsheet"] if _is_cat(boat) else ["rudder", "boom", "mainsheet"]
+	for mv in moving:
 		_check(parts.has(mv), "%s: the moving part %s is its own node" % [id, mv])
 	print("  %d surfaces + %d sails, %d model triangles, %d vertices, shadow proxy %d" % [st["surfaces"],
 		st["sail_surfaces"], st["triangles"], st["vertices"], st["shadow"]])
@@ -329,9 +331,17 @@ func _part_aabb(root: Node3D, part: String) -> AABB:
 	return box
 
 
+func _is_cat(boat: Dictionary) -> bool:
+	return str(boat["hull"].get("type", "monohull")) == "catamaran"
+
+
 func _test_axes(boat: Dictionary, parts: Dictionary) -> void:
 	var root := (parts.values()[0] as Node).get_parent() as Node3D
 	var hull: Dictionary = boat["hull"]
+	var cat := _is_cat(boat)
+	# a catamaran: two hulls hull_spacing apart, the boards in place of the keel (data_format.md 3.9)
+	var c := 0.5 * float(hull.get("hull_spacing", 0.0)) if cat else 0.0
+	var fin: Dictionary = boat["boards"] if cat else boat["keel"]
 	var h := _part_aabb(root, "hull")
 	print("  hull aabb %s .. %s" % [h.position, h.end])
 	# Bow toward +Z, transom toward -Z, origin at mid LWL: the hull spans transom_x..stem_x along Z.
@@ -344,8 +354,9 @@ func _test_axes(boat: Dictionary, parts: Dictionary) -> void:
 	_near(h.position.y, -float(hull["draft_canoe"]), 0.02, "canoe body bottom below the DWL")
 	_check(h.end.y > 0.3, "sheer above the DWL (%.3f)" % h.end.y)
 	# Appendages and rig: total draft and masthead height set the vertical scale.
-	_near(_part_aabb(root, "keel").position.y, -float(boat["keel"]["depth"]), 0.02, "keel bottom at -keel.depth")
-	_near(_mesh_aabb(parts["rudder"]).position.y, -float(boat["rudder"]["depth"]), 0.02, "rudder tip at -rudder.depth")
+	_near(_part_aabb(root, "keel").position.y, -float(fin["depth"]), 0.02, "keel bottom at -keel.depth")
+	if parts.has("rudder"):
+		_near(_mesh_aabb(parts["rudder"]).position.y, -float(boat["rudder"]["depth"]), 0.02, "rudder tip at -rudder.depth")
 	# The masthead carries a wind wand up to about 1 m above mast_height.
 	var mast_top := _part_aabb(root, "mast").end.y
 	var mh := float(boat["rig"]["mast_height"])
@@ -361,10 +372,12 @@ func _test_axes(boat: Dictionary, parts: Dictionary) -> void:
 			# Skip the centreline and the band edges (sheer at v = 0 and 0.5, keel at 0.5 and 1), where the
 			# importer's 16-bit uv storage can land on either side of 0.5.
 			var v := fmod(uv2[i].y, 0.5)
-			if absf(p[i].x) < 0.02 or v < 0.005 or v > 0.495:
+			# on a catamaran each hull's sides face their own band: x from that hull's centreline
+			var x := p[i].x - signf(p[i].x) * c
+			if absf(x) < 0.02 or v < 0.005 or v > 0.495:
 				continue
 			n += 1
-			if (uv2[i].y < 0.5) != (p[i].x < 0.0):
+			if (uv2[i].y < 0.5) != (x < 0.0):
 				wrong += 1
 	_check(n > 0 and wrong == 0, "hull uv1 starboard band is on -X (%d of %d vertex uses on the wrong side)" % [wrong, n])
 
@@ -399,6 +412,9 @@ func _test_materials(id: String, parts: Dictionary) -> void:
 	for k in slots:
 		_check(not String(k).begins_with("?"), "%s: slot %s is in the table" % [id, k])
 	for k in REQUIRED_SLOTS:
+		# the coachroof's aft face only on a boat with a coachroof (a catamaran has none)
+		if k == "deck_face" and not slots.has(k) and _class_has_no_cabin(id):
+			continue
 		_check(slots.has(k), "%s has slot %s" % [id, k])
 	if found.has("boat"):
 		var m: StandardMaterial3D = found["boat"]
@@ -567,3 +583,9 @@ func _chain(n: Node) -> Transform3D:
 			t = (n as Node3D).transform * t
 		n = n.get_parent()
 	return t
+
+
+func _class_has_no_cabin(id: String) -> bool:
+	var boat := _read_json(_class_file(id))
+	return not boat.is_empty() and _is_cat(boat)
+

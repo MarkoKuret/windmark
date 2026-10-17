@@ -600,6 +600,8 @@ static func hull_geometry(bv: BoatView) -> Dictionary:
 				# glTF +X is port: the side, not v, decides (the port sheer meets v = 0.5 amidships); on the centreline
 				# (stem, transom) v does
 				var port := pos[k].x > 1e-4 or (absf(pos[k].x) <= 1e-4 and t.y >= 0.5)
+				if k < nrm.size() and absf(nrm[k].x) > 0.3:
+					port = nrm[k].x > 0.0  # the side it faces: a catamaran hull's inboard side wears the other band
 				var x := 1.0 - t.x if port else t.x
 				var v := t.y - 0.5 if port else t.y
 				var i := clampi(roundi(x * 16.0), 0, 16)

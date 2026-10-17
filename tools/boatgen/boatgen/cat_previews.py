@@ -37,7 +37,7 @@ def render_all(boat, out_dir, preview_dir, size=(1600, 1000), log=print):
         files.append(path)
 
     # 1. hero: upwind on port tack, the windward (port) hull flying, from the windward bow quarter
-    heel = 9.0
+    heel = 8.0
     posed = os.path.join(out_dir, f"{cid}_upwind.glb")
     boat.write_posed_glb(posed, "upwind")
     r.load(posed, transform=heel_matrix(heel), battened=bat, offset=[0.0, _rise(boat, heel), 0.0])

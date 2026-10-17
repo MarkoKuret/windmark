@@ -462,6 +462,28 @@ Positions in the body frame.
 | `model` | file, `triangles` and `surfaces` of the game model without the sails, `sail_triangles`, `full_triangles` (the full model), nodes, pivots |
 | `sails` | per sail: node, type, grid size, vertex order, flat area and target, centroid, corner vertices (tack, clew, head), `look` (the look parameters above, every applicable key filled); code zeros and spinnakers also `rule` (luff, leech, foot, mid girth and rule area of the planform) |
 
+## Catamarans (`cat.py`, `cat_previews.py`)
+
+A class with `hull.type` `catamaran` (`docs/specs/data_format.md` 3.9) is built by `cat.CatBoat` (`build.make_boat`
+picks it). The class's hull fields describe one hull, which is lofted exactly as a monohull's canoe body (with
+`hull.hull_beam` as its sheer beam) to float half the sailing mass less its board and rudder, and placed at
+y = +-`hull_spacing` / 2. The `boards` block is built as a plain fin on each hull. On top: domed hull tops with a
+non-slip band where the crew stand, a front beam under the mast and a rear beam (`visual.beams.rear_x`, body x,
+default 7 % of the length forward of the transom) resting on beam housings, a dolphin striker, the trampoline laced
+between them, a traveller on the rear beam, jib blocks on the trampoline and gennaker blocks on the rear beam's ends,
+transom-hung rudders joined by a tiller bar with an extension, and the daggerboard heads. The rig (`cat.CatRig`): a
+rotating wing mast on a ball on the front beam (`visual.rig.mast_chord`, `mast_width`), shrouds to the hulls,
+the forestay on a bridle to both bows, diamond wires over one pair of swept spreaders, two trapeze wires a side, a
+boom without a vang, and the gennaker pole from the front beam with bobstays to the bows.
+
+The files are the monohull's: the GLB (nodes `body`, `boom`, `mainsheet` and the sails), the sidecar (both hulls'
+waterlines, buoyancy samples and collision meshes; hull points on both hulls; the outline round both; the heel
+attitude of the pair, so the centreline rises as the windward hull flies; `rig.rudders` and `rig.trapeze`), and
+the previews, plus `<id>_chase.png` (from astern and to windward) and `<id>_astern.png` (transoms, rudders and the
+tiller bar); the heeled views are lifted so the leeward hull floats. Each hull's skin keeps the hull atlas: the side facing
+starboard wears the starboard band on both hulls, so text reads bow-first everywhere; each transom carries the whole
+transom frame.
+
 ## Limits and next steps
 
 - Tiling detail textures and per-vertex AO only: no unique-UV (lightmap) set, so no AO or dirt texture maps;
@@ -471,6 +493,7 @@ Positions in the body frame.
   `rig.sheet_leads`).
 - The flat spinnaker outline is a centreline projection; its flying shape comes from the simulation.
 - Surfaces per boat: one per node (4 or 5, a pole class 6) plus the sails.
-- Multihulls are not supported (one canoe body, one keel).
+- Multihulls: catamarans only (below); no trimarans. A catamaran's two rudders are static in the body node (one
+  `rudder` node cannot turn two rudders about two stocks), and the deck livery bake lays out a monohull deck.
 - `sails[].leech` and `foot` are used for code zeros and spinnakers only; the hull fit leaves Cm as an outcome
   (see above).

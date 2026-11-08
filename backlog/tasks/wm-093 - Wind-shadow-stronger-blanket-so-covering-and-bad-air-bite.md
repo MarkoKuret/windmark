@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-10-05 09:07'
-updated_date: '2026-11-08 17:20'
+updated_date: '2026-11-08 17:47'
 labels:
   - core
   - wind
@@ -35,4 +35,6 @@ Spec: wind_shadow.md 1.1 (new section, the reasoning) and 2: blanket_depth 0.22 
 DATA STEP STILL TO DO (not on this branch, tools/vpp and data/perf belong to the light-air work): set the constants in tools/vpp/windmark_vpp/perf.py _wind_shadow() (length_coef 9.0, blanket_depth 0.30, blanket_depth_spinnaker 0.34, blanket_peak 0.15, blanket_reach_up 0.025, turb_length 0.2, turb_depth 0.20) and regenerate data/perf. Until then the game sails the old shadow. Core tests pass with both the old perf files and the new ones.
 
 AI (ai.md 8, 15.1): threshold 0.35 x peak kept, code unchanged. Fleet runs before -> after (new perf files): ai_races 10 Intermediate 47 -> 48 of 50 finish, 0.60 -> 0.48 penalties/boat, 3.6 -> 3.0 contacts/race, bad air 2.2 -> 3.2 triggers/boat (deficit 0.145 -> 0.042 twenty s later, after 0.202 -> 0.079). 200 Intermediate races: contacts 2.65 -> 2.85/race, start contacts 0.76 -> 0.78, start penalties 0.90 -> 0.95. Expert (100) and Pro (200): contacts 2.91 -> 3.60 and 2.96 -> 3.26, before-the-gun penalties 0.74 -> 0.92 and 0.92 -> 1.16 per race; not from the guard (0.45 threshold, no reaction or no anticipation before the gun all tested, none better). Open: a boat with sails let fly casts the full shadow; a weaker shadow while luffing would ease the pre-start crowd (follow-up).
+
+2026-11-08: merged to main; perf generator constants applied and every class regenerated (bdf7d78). In the game now; owner feel test (#3) pending. Luffing-rig follow-up: WM-221.
 <!-- SECTION:NOTES:END -->

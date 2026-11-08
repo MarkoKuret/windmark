@@ -159,10 +159,10 @@ inline wm::WindShadowParams shadow_params_s() {
   wm::WindShadowParams p{};
   p.height = 10.5f; p.ce_x = 0.1f; p.stern_x = -3.6f; p.chord = 6.5f;
   p.width_min = 4.0f; p.width_spinnaker = 7.0f;
-  p.length_coef = 4.5f; p.length_knee = 4.12f;
-  p.blanket_depth = 0.22f; p.blanket_depth_spinnaker = 0.25f; p.blanket_peak = 0.25f; p.blanket_near = 0.7f;
-  p.blanket_reach_up = 0.05f; p.blanket_spread = 0.10f;
-  p.turb_length = 0.4f; p.turb_depth = 0.15f; p.turb_width = 2.5f; p.turb_spread = 0.3f;
+  p.length_coef = 9.0f; p.length_knee = 4.12f;
+  p.blanket_depth = 0.30f; p.blanket_depth_spinnaker = 0.34f; p.blanket_peak = 0.15f; p.blanket_near = 0.7f;
+  p.blanket_reach_up = 0.025f; p.blanket_spread = 0.10f;
+  p.turb_length = 0.2f; p.turb_depth = 0.20f; p.turb_width = 2.5f; p.turb_spread = 0.3f;
   p.turb_angle = 10.0f * wm::DEG; p.turb_awa_fade = 70.0f * wm::DEG; p.turb_awa_max = 75.0f * wm::DEG;
   p.header_coef = 0.4f; p.header_max = 3.0f * wm::DEG;
   return p;

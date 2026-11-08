@@ -4,7 +4,7 @@ title: 'Decide: hand-owned boat art models (generate once, edit in Blender)'
 status: To Do
 assignee: []
 created_date: '2026-09-26 13:18'
-updated_date: '2026-10-01 12:04'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies: []
@@ -27,4 +27,6 @@ Owner (2026-09-26): the generated models still have small faults that are hard t
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-10-01 (WM-081): the livery textures are the first hand-owned boat art. tools/liverybake bakes the starting PNGs into data/liveries/<class>/<livery>/ (hull, keel, optional deck) and data/liveries/<class>/sails/ (one shared sail set per class); from then on they are edited by hand and committed, and the tool rewrites them only with --force or --only (data_format.md §8.6). The same ownership rule would carry over to hand-edited art models (<id>.art.glb) if the owner chooses them; the models themselves stay generated for now.
+
+2026-11-08 recommendation: not now: keep generated models; ropes rework WM-219 fixed the worst rope faults. Revisit with a small overrides file if faults remain.
 <!-- SECTION:NOTES:END -->

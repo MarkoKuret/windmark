@@ -1,11 +1,11 @@
 ---
 id: WM-127
 title: 'Code zero: a realistic sail that wins its real angles'
-status: In Progress
+status: Done
 assignee:
   - '@downwind'
 created_date: '2026-10-15 16:45'
-updated_date: '2026-10-16 21:12'
+updated_date: '2026-11-08 16:35'
 labels:
   - physics
   - vpp

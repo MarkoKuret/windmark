@@ -4,6 +4,7 @@ title: 'Decide: sea grid fade rule'
 status: To Do
 assignee: []
 created_date: '2026-09-25 17:14'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ From WM-016.02: the spec rule (removed height under 0.05 Hs) can't hold for 1 to
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: keep the screen-pixel fade rule; no extra grid patch cost on tier H.
+<!-- SECTION:NOTES:END -->

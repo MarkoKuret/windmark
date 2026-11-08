@@ -4,6 +4,7 @@ title: 'Decide: tack cost'
 status: To Do
 assignee: []
 created_date: '2026-09-25 16:33'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ From WM-027 and WM-044: at handling 1.0 a tack at 10 kn, helm 0.5, now costs wm7
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: tune toward the boat.md 7.2 references (about 0.5 L small boats, 0.25 L big boats); wm12 at 16 kn (0.02 L) is clearly too cheap. Physical fix in the VPP handling block, together with WM-067.
+<!-- SECTION:NOTES:END -->

@@ -4,6 +4,7 @@ title: 'Decide: code zero tack on a pole class without bowsprit'
 status: To Do
 assignee: []
 created_date: '2026-09-25 15:50'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ sail_visuals.md 7.3 counts the code zero as pole-flown on a pole class without a
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and boatgen updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: keep it tacked at the forestay tack with no swing; that is where real pole boats tack a code zero.
+<!-- SECTION:NOTES:END -->

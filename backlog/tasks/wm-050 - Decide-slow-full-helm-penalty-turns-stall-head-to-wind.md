@@ -4,6 +4,7 @@ title: 'Decide: slow full-helm penalty turns stall head to wind'
 status: To Do
 assignee: []
 created_date: '2026-09-25 17:32'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ From WM-044: from full speed a full-helm 360 completes (10 kn: wm7 14.5 s close-
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: keep it physical (no turn-completion help); bear away to build speed first. WM-170 covers the AI side.
+<!-- SECTION:NOTES:END -->

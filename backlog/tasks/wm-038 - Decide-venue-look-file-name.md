@@ -4,6 +4,7 @@ title: 'Decide: venue look file name'
 status: To Do
 assignee: []
 created_date: '2026-09-25 15:52'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ The front end's venue look file is <venue>.look.json next to the venue physics f
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: keep <venue>.look.json next to the venue physics file.
+<!-- SECTION:NOTES:END -->

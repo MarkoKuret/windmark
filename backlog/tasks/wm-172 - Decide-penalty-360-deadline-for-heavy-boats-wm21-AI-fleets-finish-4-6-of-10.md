@@ -4,6 +4,7 @@ title: 'Decide: penalty 360 deadline for heavy boats (wm21 AI fleets finish 4-6 
 status: To Do
 assignee: []
 created_date: '2026-10-17 11:28'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
   - ai
@@ -23,3 +24,9 @@ wm21 needs 70-120 s for a penalty 360 against the 120 s deadline, so AI boats ar
 <!-- AC:BEGIN -->
 - [ ] #1 Owner picks an option; wm21 AI fleet finishes like wm12
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: option (a): AI starts its penalty sooner, one rule for all; yes to the smaller wm21 kite if the VPP shows it slower than wm12 in light air.
+<!-- SECTION:NOTES:END -->

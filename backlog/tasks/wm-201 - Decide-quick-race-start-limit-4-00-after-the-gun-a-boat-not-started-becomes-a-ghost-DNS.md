@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-07 18:05'
+updated_date: '2026-11-08 16:36'
 labels:
   - playability
   - decide-later
@@ -24,3 +25,9 @@ race.md §4.4: a boat that has not started 4:00 after the start signal scores DN
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decides; race.md §4.4 and menus.md §1 updated
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: option (a): keep 4:00 and warn at 1:00 and 0:30 before the limit.
+<!-- SECTION:NOTES:END -->

@@ -4,6 +4,7 @@ title: 'Decide: collision feel along shore and marks'
 status: To Do
 assignee: []
 created_date: '2026-09-25 16:14'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ From WM-008, with the spec constants: a boat held on course 45 deg into the shor
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: keep the current friction constants; sliding along the shore and a small speed loss on a mark graze feel right and are physical.
+<!-- SECTION:NOTES:END -->

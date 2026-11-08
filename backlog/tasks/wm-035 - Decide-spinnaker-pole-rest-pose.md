@@ -4,6 +4,7 @@ title: 'Decide: spinnaker pole rest pose'
 status: To Do
 assignee: []
 created_date: '2026-09-25 15:50'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ At rest the pole node points straight forward about 1 m above the deck and passe
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and boatgen updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: rest the pole along the deck (stowed, as on a real boat); it only swings out when flown.
+<!-- SECTION:NOTES:END -->

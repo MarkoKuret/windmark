@@ -4,6 +4,7 @@ title: 'Decide: Steam page traction gate and Racing Fest April 2027'
 status: To Do
 assignee: []
 created_date: '2026-09-29 22:18'
+updated_date: '2026-11-08 16:36'
 labels:
   - marketing
   - business
@@ -23,3 +24,9 @@ Social plan 8, ROADMAP.md marketing track. Proposed: the Steam page stays gated 
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decision recorded in ROADMAP.md (open decision 17) and MARKETING.md
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: accept the proposed social gate and aim for Steam Racing Fest April 2027 (Coming Soon page live by early March 2027).
+<!-- SECTION:NOTES:END -->

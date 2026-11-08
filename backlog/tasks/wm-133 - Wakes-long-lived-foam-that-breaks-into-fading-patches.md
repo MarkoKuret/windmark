@@ -1,11 +1,11 @@
 ---
 id: WM-133
 title: 'Wakes: long-lived foam that breaks into fading patches'
-status: In Progress
+status: Done
 assignee:
   - '@sea-look'
 created_date: '2026-10-15 18:00'
-updated_date: '2026-10-15 19:33'
+updated_date: '2026-11-08 16:35'
 labels:
   - front-end
   - visuals

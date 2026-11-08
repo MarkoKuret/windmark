@@ -4,6 +4,7 @@ title: 'Decide: venue header keys'
 status: To Do
 assignee: []
 created_date: '2026-09-25 15:52'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ bounds is now required in a venue file (courses check against it); origin, fetch
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: keep: bounds required, origin, fetch and exposure_default optional with the current defaults.
+<!-- SECTION:NOTES:END -->

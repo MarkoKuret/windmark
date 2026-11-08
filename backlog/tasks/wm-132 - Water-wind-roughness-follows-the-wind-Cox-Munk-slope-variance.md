@@ -1,11 +1,11 @@
 ---
 id: WM-132
 title: 'Water: wind roughness follows the wind (Cox-Munk slope variance)'
-status: In Progress
+status: Done
 assignee:
   - '@sea-look'
 created_date: '2026-10-15 18:00'
-updated_date: '2026-10-15 18:12'
+updated_date: '2026-11-08 16:35'
 labels:
   - front-end
   - visuals

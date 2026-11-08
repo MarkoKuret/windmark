@@ -4,6 +4,7 @@ title: 'Decide: hand-shape the kites'
 status: To Do
 assignee: []
 created_date: '2026-09-25 21:39'
+updated_date: '2026-11-08 16:36'
 labels:
   - decide-later
 dependencies:
@@ -22,3 +23,9 @@ Owner (2026-09-25): the kites are still too big at the foot and the curves are a
 <!-- AC:BEGIN -->
 - [ ] #1 Owner shaped the wm7 and wm12 kites; boats and perf tables regenerated
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-08 recommendation: close as superseded: kite-ac (2026-11-07) measured kites on all classes; hand shaping only if the owner still dislikes a specific kite.
+<!-- SECTION:NOTES:END -->

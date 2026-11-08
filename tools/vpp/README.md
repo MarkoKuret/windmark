@@ -38,6 +38,7 @@ Dependencies: Python 3.9+, NumPy, SciPy, Matplotlib (plots), pytest (tests).
 | `windmark_vpp/solver.py` | rig forces, apparent wind, the vectorised speed/heel equilibrium |
 | `windmark_vpp/perf.py` | performance-file generation, `dynamics` block, validation |
 | `windmark_vpp/plots.py` | polar, per-config, sail crossover, heel and trim plots |
+| `analysis/` | ORC comparisons: `orc_reference.py` runs the VPP on `reference/*.boat.json` (models of the J/70, Melges 24 and Farr 40) and the game classes against their ORC certificates; `downwind_*.py`, `fit_code0.py`; the reports `downwind_2026-10.md`, `lightair_2026-11.md` |
 | `boats/*.boat.json` | example classes (original designs): `dart7` sportsboat, `coastal40` offshore racer, `cup22` grand-prix monohull, `tri18` ocean trimaran |
 | `../../data/perf/` | generated performance files and plots of the game classes in `data/classes` (built with the boat generator's physics sidecar) |
 | `tests/` | unit and integration tests |
@@ -288,8 +289,8 @@ Equilibrium heel of the shipped classes (jib config at 42° TWA; kite config at 
 
 | class | 4 | 6 | 8 | 10 | 12 | kite 110°, 4 / 8 | kite 135°, 4 / 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| wm7 | 11.3° | 14.0° | 15.4° | 17.7° | 17.1° | 8.1° / 18.6° | 1.8° / 10.8° |
-| wm12 | 11.6° | 17.3° | 19.8° | 21.4° | 21.0° | 9.8° / 21.3° | 2.8° / 7.7° |
+| wm7 | 12.1° | 14.9° | 16.2° | 18.5° | 17.6° | 10.4° / 20.0° | 2.4° / 10.4° |
+| wm12 | 12.7° | 18.5° | 20.4° | 22.2° | 21.1° | 12.1° / 20.5° | 3.5° / 10.5° |
 
 ## Model
 
@@ -308,14 +309,21 @@ trimaran lifting its main hull. Appendage buoyancy sits at its centroid and roll
   (the convention of the Delft regression), on the heeled lofted wetted area. Fin, rudder: mean chord, Hoerner
   foil form factor `1 + 2t/c + 60(t/c)^4`; bulb: body-of-revolution form factor `1 + 1.5(d/l)^1.5 + 7(d/l)^3`.
 - Residuary, monohull: the Delft Systematic Yacht Hull Series bare-hull regression of Keuning and Katgert (2008),
-  Fn 0.15 to 0.75, made monotone and fading as Fn⁴ below the range.
+  Fn 0.15 to 0.75, made monotone and fading as Fn⁴ below the range:
+  `Rr / (ρ g ∇) = a0 + (a1 LCBfpp/LWL + a2 Cp + a3 ∇^(2/3)/Aw + a4 BWL/LWL + a5 LCBfpp/LCFfpp + a6 BWL/Tc + a7 Cm) ∇^(1/3)/LWL`.
+  The constant `a0` is added as published, not scaled by `∇^(1/3)/LWL` with the other terms. Until 2026-11 the VPP
+  scaled it too (a transcription error): `a0` is negative from Fn 0.15 to 0.6, so the residuary was too high by
+  `0.84 |a0|` of the weight, a fifth to a quarter at Fn 0.3 to 0.4 and a third at Fn 0.5. That was the light-air
+  deficit against ORC (WM-139, "Calibration against ORC"), and the planing stretch below had been fitted on top of
+  it.
 - Planing. The Delft models were towed at fixed displacement; a hull light for its length is lifted by its bottom
   and lengthened by its own bow and stern waves as it speeds up (the ORC VPP models the second with a
   speed-dependent dynamic length, 2023 documentation §6.3.1), so it meets its wave hump later and more gently. A
   hull that can plane takes the regression at the effective Froude number
-  `Fn_e = 0.38 + 0.4 (Fn − 0.38)` beyond Fn 0.38 (`hydro.HUMP_FN0`, `HUMP_STRETCH`; the curve as is below), and
-  holds it where it levels off (`Fn_e` 0.6 to 0.75, a real Fn of 0.93 to 1.3). The stretch was fitted to ORC
-  velocity predictions of real boats (below, "Calibration against ORC"); its start was set where close-hauled
+  `Fn_e = 0.38 + 0.7 (Fn − 0.38)` beyond Fn 0.38 (`hydro.HUMP_FN0`, `HUMP_STRETCH`; the curve as is below), and
+  holds it where it levels off (`Fn_e` 0.7 for the shipped classes, a real Fn of 0.83). The stretch was fitted to
+  ORC velocity predictions of real boats (below, "Calibration against ORC": 0.4 on the residuary with the `a0`
+  error, 0.7 since 2026-11 on the corrected one, fitted on models of the reference boats); its start was set where close-hauled
   speeds end (wm7 beats at Fn 0.34 to 0.37), so the upwind polars, which the owner tuned, keep the towed curve
   (an earlier start, Fn 0.35, widened wm7's best beating angle in 16 to 20 kn from 40 to 45° with a faster,
   lower beat).
@@ -364,9 +372,19 @@ luff, tacked on the sprit and unsupported, sags to leeward, so it cannot be shee
 table starts at 27° AWA and its lift falls below 41°; with an 18° stop the fit is as good as with 12°, and the
 sail no longer beats the jib close-hauled). The crossover this gives is in `sails.md` §6.
 
-Rig: coefficients summed by area; induced drag `Cl² (1/(π AR) + 0.005)` with Hazen's effective height (the deck
-mirror close-hauled, `1.1 mast_height`, fading to `1.1 (mast_height − freeboard)` off the wind); windage
-`1.13 (beam · freeboard + mast height · mast chord)` (Hazen). The main-only config (no front sail at all) loses
+Rig: coefficients summed by area; induced and lift-dependent drag `Cl² (KPP + Aref / (π heff²))`, the efficiency
+coefficient of the ORC VPP that its sail coefficient tables are used with (2023 documentation §5.4.3, eqs. 5.41 to
+5.46): `KPP` the quadratic parasitic drag of each sail type, area-weighted (main 0.0138, jib, genoa and code zero
+0.016, spinnakers 0.0265; `solver.KPP`), and `heff` the effective rig height (`Rig.heff`). Upwind (no spinnaker set)
+`heff = eff_span_corr · kheff(AWA) · b`, with `b` the main head above the water (the mean of main and headsail heads
+where the headsail goes higher), `eff_span_corr = 1.1 + 0.5 (0.68 + 0.31 frac + 0.075 overlap − 1.1)` (`frac =
+I / (P + BAS)`, `overlap` the jib's LP over J; ORC's roach term is left at its reference, a roach of 0.2) and
+`kheff` ORC's Figure 5.14 (1.0 at 0°, 1.45 at 20°: the headsail sealed to the deck; 1.03 at 40°, 0.90 at 50°, 0.80
+from 80° as the sails are eased; `solver.KHEFF`). Under a spinnaker or gennaker `heff = b`. Until 2026-11 the VPP
+used Hazen's (1980) heights with these coefficients (`1.1 mast_height` close-hauled, fading to `1.1 (mast_height −
+freeboard)` off the wind, and 0.005 for `KPP`): 20 to 35 % more induced drag close-hauled than ORC charges with the
+same sail tables, the larger part of the beat's deficit against ORC (WM-139). ORC's depowering drag multiplier
+(`fcdmult`, eq. 5.47) is not used. Windage `1.13 (beam · freeboard + mast height · mast chord)` (Hazen). The main-only config (no front sail at all) loses
 the slot: the main's lift is scaled by 0.72 close-hauled, recovering by 110° (calibrated). Behind a drawing front
 sail (jib, genoa, code zero or a kite) the main keeps its ORC coefficients, which ORC uses unchanged with a
 spinnaker. A kite draws only from about 30 to 40° effective AWA (the ORC spinnaker tables have no lift at 28° and
@@ -411,6 +429,8 @@ no table was copied. Changes it drove, all generic:
 - 2026-10, against ORC (below): the planing law (the stretched hump and the wider gate replaced a blend towards a
   drag/lift of 0.055 gated from DLR 100 to 106), the code zero fitted to ORC, and the main's slot loss limited to
   the main-only config.
+- 2026-11, against models of the ORC reference boats (below, WM-139): the Delft residuary's `a0` added as
+  published, the sail plan's induced drag as the ORC VPP charges it, and the planing stretch refitted (0.4 to 0.7).
 
 Resulting agreement: shape correlation of speed against TWA per TWS 0.71 to 0.97 per config, mean upwind VMG
 angle difference 3 to 8°, downwind 7 to 14°, sail crossovers 65 to 88 % in agreement. The remaining
@@ -427,18 +447,68 @@ J/122 certificates as checks (`analysis/downwind_2026-10.md` has the references,
 
 | | 12 kn | 16 kn | 20 kn |
 | --- | --- | --- | --- |
-| wm7 run VMG (Melges 24 / J/70) | 6.02 (5.97 / 5.52) | 7.60 (7.57 / 6.67) | 9.84 (10.64 / 9.13) |
-| wm7 150° | 6.95 (6.90 / 6.37) | 8.62 (8.74 / 7.70) | 10.82 (12.29 / 10.55) |
-| wm7 135° | 8.05 (7.89 / 7.14) | 10.45 (10.46 / 9.03) | 13.32 (13.33 / 12.62) |
-| wm12 run VMG (Farr 40) | 6.65 (7.20) | 8.26 (8.38) | 10.11 (10.21) |
-| wm12 150° | 7.68 (8.19) | 9.53 (9.64) | 11.36 (11.79) |
-| wm12 135° | 8.98 (9.00) | 11.10 (10.88) | 13.47 (12.42) |
+| wm7 run VMG (Melges 24 / J/70) | 6.07 (5.97 / 5.52) | 7.66 (7.57 / 6.67) | 10.27 (10.64 / 9.13) |
+| wm7 150° | 7.00 (6.90 / 6.37) | 8.68 (8.74 / 7.70) | 11.30 (12.29 / 10.55) |
+| wm7 135° | 8.06 (7.89 / 7.14) | 10.64 (10.46 / 9.03) | 13.48 (13.33 / 12.62) |
+| wm12 run VMG (Farr 40) | 6.83 (7.20) | 8.30 (8.38) | 10.24 (10.21) |
+| wm12 150° | 7.89 (8.19) | 9.59 (9.64) | 11.50 (11.79) |
+| wm12 135° | 8.99 (9.00) | 11.05 (10.88) | 13.78 (12.42) |
 
-wm7 lies between its two references, within 1 % of the Melges 24, in every cell but 150° and run VMG in 20 kn,
-where it is at the J/70. wm12 is within 5 % of the Farr 40 from 16 kn except at 135° in 20 kn (+8 %, where its
-20 % larger righting moment carries the asymmetric kite harder than the Farr 40's symmetric one); at 12 kn its run
-VMG and 150° are 6 to 8 % slow, as in lighter air. Under 12 kn both classes sit 5 to 10 % below ORC (12 to 19 %
-on the beat): a general deficit at low speed, open.
+(Since 2026-11, below; the 2026-10 fit gave wm7 6.02 / 7.60 / 9.84 run VMG, 6.95 / 8.62 / 10.82 at 150° and
+8.05 / 10.45 / 13.32 at 135°, wm12 6.65 / 8.26 / 10.11, 7.68 / 9.53 / 11.36 and 8.98 / 11.10 / 13.47.)
+wm7 lies between its two references, within 2 % of the Melges 24 in every cell but 150° in 20 kn (−8 %, above the
+J/70). wm12 is within 5 % of the Farr 40 from 12 kn except at 135° in 20 kn (+11 %, where its 20 % larger righting
+moment carries the asymmetric kite harder than the Farr 40's symmetric one; the Farr 40 model below is +6 % there).
+Before 2026-11, under 12 kn both classes sat 5 to 10 % below ORC (12 to 19 % on the beat).
+
+#### Light air: the VPP on models of the reference boats (2026-11, WM-139)
+
+Comparing the game classes with their nearest real boats mixes model error with design differences, so the VPP
+was run on class files of the reference boats themselves (`analysis/reference/`: J/70, Melges 24, Farr 40, from
+their published dimensions and the certificates' sail areas, displacement, crew, beam, draft and sailing length
+LSM0; the Farr 40 with ORC's sailing displacement, 300 kg above the measured one; lines, appendages and rig heights
+estimated) and compared with their 2019 one-design certificates, best sail in each cell
+(`analysis/orc_reference.py`; `analysis/lightair_2026-11.md` has the full tables and the variants tried). All
+three reproduced the game classes' pattern: 5 to 10 % slow at 6 to 8 kn, 8 to 17 % slow on the beat at every
+wind, close to ORC downwind from 12 kn. Two causes, both errors in how published models were used, not in the
+physics they describe:
+
+1. **The Delft residuary's constant term** (`a0` scaled with the other terms instead of added; "Hydrodynamics"):
+   the residuary was too high from Fn 0.15 to 0.6, by a fifth to a quarter at Fn 0.3 to 0.4 where a boat sails in
+   light air and on the beat. With it corrected the planing stretch, which had been fitted on top of the error,
+   over-shot downwind in a breeze by 10 to 20 %; refitted on the three reference models (12 to 20 kn, every row)
+   it is 0.7 instead of 0.4 (0.6 and 0.8 bracket it: mean bias +1 and −2 %).
+2. **The induced drag of the sail plan**: Hazen's effective heights with ORC's sail coefficients ("Aerodynamics"),
+   20 to 35 % more induced drag close-hauled than the ORC model the coefficients belong to.
+
+Checked and not the cause: the crew's hiking law (the crew on the rail from upright: under 1 %), the wind gradient
+(the ORC VPP has one too; z0 0.001 in 2019, stronger than Windmark's 0.0002), and windage (ORC charges more, with
+the crew). Mean of the ten ORC rows (beat VMG, 52° to 150°, run VMG), % off ORC, before / after:
+
+| boat | 6 kn | 8 kn | 10 kn | 12 kn | 14 kn | 16 kn | 20 kn |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Melges 24 model | −5.6 / **−3.1** | −4.5 / **−1.9** | −1.9 / **−0.2** | −0.5 / **0.0** | −0.5 / **−0.3** | +0.1 / **+0.4** | −1.8 / **−1.2** |
+| J/70 model | −5.5 / **−3.6** | −5.4 / **−2.9** | −3.1 / **−1.6** | −1.1 / **−0.9** | −1.0 / **−1.5** | −1.5 / **−2.2** | −4.5 / **−4.4** |
+| Farr 40 model | −10.3 / **−7.7** | −9.7 / **−6.6** | −6.3 / **−3.8** | −3.6 / **−1.8** | −1.0 / **0.0** | +0.5 / **+1.1** | +2.4 / **+2.4** |
+| wm7 (Melges 24) | −6.7 / **−4.1** | −5.7 / **−3.2** | −3.3 / **−1.8** | −2.0 / **−1.6** | −2.0 / **−2.0** | −1.4 / **−1.4** | −3.0 / **−2.5** |
+| wm12 (Farr 40) | −9.3 / **−6.3** | −9.4 / **−6.4** | −5.9 / **−4.1** | −3.5 / **−2.3** | −0.7 / **−0.3** | +0.6 / **+0.5** | +2.4 / **+2.4** |
+
+Beat VMG at 6 / 8 kn: Melges 24 model −10 / −12 % before, −4 / −6 % after; J/70 −8 / −9 to −4 / −4; Farr 40 −15 /
+−17 to −8 / −10. In light air the Melges 24 and J/70 models are now within 5 % of ORC on average and within 6 % in
+every row. The Farr 40 model stays 7 % slow at 6 to 8 kn (5 to 10 % per row), for two recorded reasons:
+
+- ORC's friction is lower than the Delft convention Windmark keeps: the Hughes line with a form factor of 1.05 on
+  0.85 L for the canoe body and a transitional line for the appendages (2023 documentation §6.1), 10 to 20 % under
+  ITTC-57 on 0.7 LWL at these Reynolds numbers. The Delft residuary was derived as the towed resistance less the
+  ITTC-57 friction, so Windmark keeps the line the regression belongs to; ORC's line instead would make the Farr 40
+  model 2 % faster in light air (the Melges 24 model 3 %).
+- the reference model's own uncertainty: lines, appendages and rig heights of the Farr 40 are estimates (its
+  measured displacement instead of ORC's sailing displacement is 0.7 % faster), and a heavier boat at a lower
+  Froude number is the most sensitive to them.
+
+From 12 kn downwind (the 2026-10 fit) nothing got worse on average: the mean error per wind fell or held for every
+boat. Single cells moved by up to 4 %: 90° in 16 to 20 kn 2 to 4 % slower (J/70 model 90° in 20 kn −4 to −8 %),
+wm12 135° in 20 kn +8 to +11 %.
 
 ## Sources
 

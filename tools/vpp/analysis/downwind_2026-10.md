@@ -108,7 +108,7 @@ little, as Windmark does.
      nothing deeper.
    - Downwind the depowering optimiser picks flat 0.1 in some cells because of a 0.04 % speed difference, which
      beats the 2e-4 tie bonus. It does not change the speeds, but it shows up in `vpp.flat`.
-5. **A general deficit at low speed, open.** The model's speeds at equal sail area per tonne sit 5 to 15 % under
+5. **A general deficit at low speed** (found and fixed in WM-139: `lightair_2026-11.md`). The model's speeds at equal sail area per tonne sit 5 to 15 % under
    ORC (wm7 against the Melges 24, wm12 against the Farr 40 and J/122, upwind and downwind). The Delft residuary
    already exceeds friction from Fn 0.34. The best next check is to run the VPP on class files of the reference
    boats themselves and compare against their certificates, which separates model error from design differences.

@@ -35,8 +35,9 @@ from .constants import G, NU_WATER, RHO_WATER
 from .geometry import Hydro, Loft, loft
 
 # Keuning & Katgert (2008) bare-hull residuary resistance, Fn 0.15 ... 0.75 step 0.05.
-# Rr / (rho g V) = (a0 + a1 LCBfpp/LWL + a2 Cp + a3 V^(2/3)/Aw + a4 BWL/LWL + a5 LCBfpp/LCFfpp
-#                   + a6 BWL/Tc + a7 Cm) * V^(1/3)/LWL
+# Rr / (rho g V) = a0 + (a1 LCBfpp/LWL + a2 Cp + a3 V^(2/3)/Aw + a4 BWL/LWL + a5 LCBfpp/LCFfpp
+#                        + a6 BWL/Tc + a7 Cm) * V^(1/3)/LWL
+# (a0 is added, not scaled by V^(1/3)/LWL; README "Hydrodynamics")
 DSYHS_FN = np.round(np.arange(0.15, 0.7501, 0.05), 2)
 DSYHS_A = np.array([
     [-0.0005, -0.0003, -0.0002, -0.0009, -0.0026, -0.0064, -0.0218, -0.0388, -0.0347, -0.0361, 0.0008, 0.0108, 0.1023],
@@ -86,7 +87,7 @@ TE_B = np.array([
 # up to PLANING_DLR_FULL, 0 from PLANING_DLR_NONE, smooth in between; a hull heavy for its length keeps the towed
 # curve and climbs its wave wall however hard it is driven.
 HUMP_FN0 = 0.38             # Froude number where the stretch starts (below it the Delft curve as is; fitted, README)
-HUMP_STRETCH = 0.4          # rate at which the effective Froude number grows past HUMP_FN0 (fitted, README)
+HUMP_STRETCH = 0.7          # rate at which the effective Froude number grows past HUMP_FN0 (fitted, README)
 PLANING_DLR_FULL = 100.0    # displacement-length ratio up to which a hull planes fully (sportsboats, racers) ...
 PLANING_DLR_NONE = 200.0    # ... and from which it never planes (heavy cruisers; fitted, README)
 WAVE_WALL_SLOPE = (2.0, 6.0)  # bounds of the log slope d ln(Rr) / d ln(Fn) a non-planing hull keeps on its wave wall
@@ -301,9 +302,9 @@ def _interp2(xg, yg, tab, x, y):
 
 def dsyhs_coefficient(p: Dict[str, float]) -> np.ndarray:
     """Rr/(rho g V) at DSYHS_FN for the parameter set p (keys of DSYHS_RANGE)."""
-    x = np.array([1.0, p["LCBfpp/LWL"], p["Cp"], p["V^(2/3)/Aw"], p["BWL/LWL"], p["LCBfpp/LCFfpp"], p["BWL/Tc"],
+    x = np.array([0.0, p["LCBfpp/LWL"], p["Cp"], p["V^(2/3)/Aw"], p["BWL/LWL"], p["LCBfpp/LCFfpp"], p["BWL/Tc"],
                   p["Cm"]])
-    return (x @ DSYHS_A) * p["V^(1/3)/LWL"]
+    return DSYHS_A[0] + (x @ DSYHS_A) * p["V^(1/3)/LWL"]
 
 
 def residuary_curve(p: Dict[str, float], ability: float = 1.0):

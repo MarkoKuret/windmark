@@ -58,6 +58,14 @@ TWIST_B = 0.902
 # the ORC VPP's minimum (2023 section 5: lift cut by at most 58 %); where that still heels the boat beyond the kite
 # heel limit the kite is overpowered and the config broaches.
 KITE_FLAT_MIN = 0.42
+# Induced drag (ORC VPP Documentation 2023, section 5.4.3): the sail plan's drag grows as CL^2 (KPP + Aref / (pi
+# heff^2)). KPP is the quadratic parasitic drag of each sail type (Tables 5.1, 5.4, 5.6, 5.7: main, jib, spinnakers;
+# the code zero takes the jib's); heff the effective rig height (Rig.heff), whose upwind factor KHEFF against the
+# apparent wind angle is ORC's Figure 5.14 read at 10 deg steps.
+KPP = {"main": 0.01379, "jib": 0.016, "genoa": 0.016, "code_zero": 0.016, "spinnaker_sym": 0.02639,
+       "spinnaker_asym": 0.02648}
+KHEFF_AWA = np.radians([0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 180.0])
+KHEFF = np.array([1.0, 1.35, 1.45, 1.25, 1.03, 0.90, 0.845, 0.81, 0.80, 0.80])
 
 
 def wind_at(tws, z):
@@ -143,15 +151,37 @@ class Rig:
         fx, fh = self._resolve(cl / aref, cd / aref, aref, reef, beta_e, aws_e)
         return fx, fh, deltas
 
+    def heff(self, reef, beta_e):
+        """Effective rig height (m) of the induced drag: the ORC VPP's (2023 documentation eqs. 5.42 to 5.45).
+
+        Upwind sail plan: ``eff_span_corr * kheff(AWA) * b``, where b is the height of the highest sail head above
+        the water (the main head, or the mean of the two where a headsail goes higher); kheff (KHEFF) peaks
+        close-hauled (the headsail sealed to the deck) and falls to 0.80 from 80 deg AWA as the sails are eased.
+        Under a spinnaker or gennaker the main head's height, independent of the AWA."""
+        b = self.boat
+        head = b.boom_height + b.rig_P * reef
+        if self.kite:
+            return head + 0.0 * beta_e
+        fronts = [s for s in self.sails if s.type in ("jib", "genoa", "code_zero")]
+        jib_head = b.freeboard + b.rig_I * reef
+        if fronts:
+            head = np.where(jib_head > head, 0.5 * (head + jib_head), head)
+        bas = max(b.boom_height - b.freeboard, 0.0)
+        frac = min(b.rig_I / (b.rig_P + bas), 1.0)
+        over = 1.0
+        for s in fronts:
+            if s.type in ("jib", "genoa"):
+                over = max(over, 2.0 * s.area / math.hypot(b.rig_I, b.rig_J) / b.rig_J)
+        corr = 1.1 + 0.5 * (0.68 + 0.31 * frac + 0.075 * over - 1.1)
+        return corr * np.interp(np.abs(beta_e), KHEFF_AWA, KHEFF) * head
+
     def _resolve(self, cl, cd, aref, reef, beta_e, aws_e):
         b = self.boat
-        # induced drag: effective rig height with the deck mirror close-hauled (Hazen)
-        h_close = 1.1 * b.mast_height * reef
-        h_free = 1.1 * (b.mast_height - b.freeboard) * reef
-        u = np.clip((beta_e - np.radians(40)) / np.radians(30), 0, 1)
-        h = h_close + (h_free - h_close) * u * u * (3 - 2 * u)
-        ar = h * h / aref
-        cdi = cl * cl * (1.0 / (math.pi * ar) + 0.005)
+        # induced and lift-dependent parasitic drag: the ORC efficiency coefficient KPP + Aref / (pi heff^2)
+        # (README "Aerodynamics"); KPP area-weighted over the sails set
+        h = self.heff(reef, beta_e)
+        kpp = sum(KPP[s.type] * a for s, a in zip(self.sails, self.areas(reef))) / aref
+        cdi = cl * cl * (kpp + aref / (math.pi * h * h))
         cd0 = WINDAGE_CD * (b.beam_max * b.freeboard + (b.mast_height - b.freeboard) * b.mast_chord) / aref
         cdt = cd + cdi + cd0
         q = 0.5 * RHO_AIR * aws_e * aws_e * aref

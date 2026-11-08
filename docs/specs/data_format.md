@@ -409,12 +409,14 @@ the five IACC symmetric sails.
 
 ### 3.9 Multihulls
 
-`hull.type` selects the hull arrangement. The VPP reads all three; the boat generator builds monohulls only.
+`hull.type` selects the hull arrangement. The VPP reads all three; the boat generator builds monohulls and
+catamarans.
 
 - **Trimaran**: the `hull` fields describe the main (centre) hull, which displaces the whole sailing mass at rest;
   `hull.floats` (required) describes one float, mirrored to both sides.
 - **Catamaran**: the `hull` fields describe one of the two identical hulls, each displacing half the sailing mass;
-  `hull.hull_spacing` (required) places them.
+  `hull.hull_spacing` (required) places them, and `hull.hull_beam` is the beam of one hull at its sheer
+  [1.15 · `bwl`] (`transom_width` is one hull's too, [0.5 · `hull_beam`]).
 - For both, `hull.beam_max` is the overall beam; it is taken as at least the span of the hulls.
 
 `hull.floats`:

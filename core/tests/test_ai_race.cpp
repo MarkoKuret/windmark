@@ -728,8 +728,8 @@ TEST_CASE("ai dev: pinned probe" * doctest::skip(std::getenv("AI_PIN") == nullpt
   }
 }
 
-// Development reliability sweep (WM-130): AI_REL=fleet7|fleet12|mixed|match7|match12|big|bigmix over AI_SEEDS=first,count.
-// fleet7 / fleet12: 10 boats of one class, levels mixed (boat k at level k mod 4); mixed: 10 boats, wm7 and wm12
+// Development reliability sweep (WM-130): AI_REL=fleet7|fleet12|fleetc|mixed|match7|match12|big|bigmix over
+// AI_SEEDS=first,count. fleet7 / fleet12 / fleetc (the catamaran): 10 boats of one class, levels mixed (boat k at level k mod 4); mixed: 10 boats, wm7 and wm12
 // alternating, levels mixed; match7 / match12: two Expert boats on the match course, oscillating shifts; big: 16
 // Intermediate wm7 boats; bigmix: 16 boats, levels and classes mixed. The wind cycles 8, 11, 15, 19 kn over the seeds. One line per race: finished, DNF, DSQ,
 // the longest stuck time, contacts, penalties, mark touches and the skippers' cost (µs per tick, mean and worst).
@@ -762,7 +762,9 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
     } else {
       for (int k = 0; k < 10; ++k) {
         sp.levels.push_back(static_cast<wm::AiLevel>(k % 4));
-        sp.classes.push_back(kind == "fleet12" ? "wm12" : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
+        sp.classes.push_back(kind == "fleetc"    ? "wmc"
+                             : kind == "fleet12" ? "wm12"
+                                                 : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
       }
     }
     sp.trace = std::getenv("AI_TRACE");

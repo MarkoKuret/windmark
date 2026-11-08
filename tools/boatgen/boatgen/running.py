@@ -14,7 +14,10 @@ from .mesh import Part, translate
 
 def sheet_leads(boat):
     """Lead points of the sheets, in the boat's internal frame (x from the transom), starboard side (y < 0):
-    {"headsail": [car block, winch], "flying": [quarter block, winch]} and the winch drum diameters."""
+    {"headsail": [car block, winch], "flying": [quarter block, winch]} and the winch drum diameters. A boat with
+    its own leads (a catamaran, cat.py) gives them."""
+    if hasattr(boat, "sheet_leads"):
+        return boat.sheet_leads()
     lead = boat.leads
     L = boat.hull.L
     s = (L / 12.0) ** 0.7

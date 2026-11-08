@@ -49,9 +49,9 @@ def build(path):
         sys.path.insert(0, str(BOATGEN))
     np.seterr(all="ignore")
     from boatgen import classfile
-    from boatgen.build import Boat
+    from boatgen.build import make_boat
     cls = classfile.load(str(path))
-    boat = Boat(cls, log=lambda *a: None)
+    boat = make_boat(cls, log=lambda *a: None)
     h = boat.hull
     app = boat.app
     geo = {
@@ -108,7 +108,8 @@ def build(path):
         "floor_z": float(d.floor_z(0.0)), "bs": float(h.bs(np.array([0.0]))[0]),
         "top_y": np.linspace(0.0, float(h.bs(np.array([0.0]))[0]), 64),
     }
-    geo["transom"]["top_z"] = np.array([float(d.deck_z(0.0, y)) for y in geo["transom"]["top_y"]])
+    top = getattr(d, "hull_top", d.deck_z)      # a catamaran's transom top: its hull's own top (boatgen cat.py)
+    geo["transom"]["top_z"] = np.array([float(top(0.0, y)) for y in geo["transom"]["top_y"]])
     geo["transom_fittings"] = transom_fittings(boat)
     # flat sails (x, z in the centreline plane): grid, type and corners
     geo["sails"] = []
@@ -330,6 +331,10 @@ def transom_fittings(boat):
     for tag, P in sorted(_groups(boat, ("hardware",)).items()):
         if not tag.startswith("gudgeon_plate"):
             continue
+        if getattr(boat, "is_cat", False):
+            # a catamaran's transoms each carry the transom frame in their hull's own y (boatgen cat.py): the
+            # starboard hull's fittings, moved onto its centreline
+            P = P[P[:, 1] < 0] + [0.0, boat.c, 0.0]
         base = P[P[:, 0] > -0.006][:, 1:3] if (P[:, 0] > -0.006).sum() >= 3 else P[:, 1:3]
         q = np.unique(np.round(base, 4), axis=0)
         if len(q) >= 3:

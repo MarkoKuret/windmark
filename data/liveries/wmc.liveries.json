@@ -1,0 +1,53 @@
+{
+  "schema": "windmark.liveries/2",
+  "class": "wmc",
+  "insignia": {"text": "WC"},
+  "sails": {
+    "main": {"cloth": "laminate", "color": "#9a9da2", "fibre": "#2c2d30", "number": "#1d2027"},
+    "headsail": {"cloth": "laminate", "color": "#9a9da2", "fibre": "#2c2d30", "number": "#1d2027"},
+    "spinnaker": {"cloth": "nylon", "color": "#c63a22", "design": "head", "radius": 0.26, "number": "#e2e2dc",
+      "colors": ["#1d2027"]}
+  },
+  "ropes": {
+    "mainsheet": {"color": "#ae7249", "fleck": "#2d3548"},
+    "sheet": {"color": "#3e797b", "fleck": "#d6d6ce"},
+    "kite_sheet": {"color": "#91506f", "fleck": "#d6d6ce"},
+    "halyard_main": {"color": "#9c4c4e", "fleck": "#d6d6ce"},
+    "halyard_jib": {"color": "#486792", "fleck": "#d6d6ce"},
+    "halyard_kite": {"color": "#497551", "fleck": "#d6d6ce"},
+    "halyard_code": {"color": "#b79c5a", "fleck": "#2a2b2e"},
+    "control": {"color": "#6b5986", "fleck": "#d6d6ce"}
+  },
+  "liveries": [
+    {
+      "id": "signal",
+      "name": "White and signal red",
+      "hull": {
+        "topsides": "#e0e0dc",
+        "text": "#1d2027",
+        "boot_stripe": "#e0e0dc",
+        "antifouling": "#d6d6d2",
+        "keel": "#1c1e21",
+        "graphic": {"type": "swoosh", "colors": ["#c63a22", "#1d2027"], "aft": [0.04, 0.85], "fwd": [0.97, 0.15],
+          "width": [0.12, 0.02]}
+      },
+      "deck": {"gelcoat": "#dcdcd6", "nonslip": "#b3b3ab"}
+    }
+  ],
+  "boats": [
+    {"id": "skua", "boat_name": "Skua", "sail_number": "8", "nation": "SLO"},
+    {"id": "flying_fish", "boat_name": "Flying Fish", "sail_number": "112", "nation": "AUS"},
+    {"id": "levante", "boat_name": "Levante", "sail_number": "27", "nation": "ITA"},
+    {"id": "spindrift", "boat_name": "Spindrift", "sail_number": "303", "nation": "GBR"},
+    {"id": "kingfisher", "boat_name": "Kingfisher", "sail_number": "46", "nation": "NED"},
+    {"id": "tramontana", "boat_name": "Tramontana", "sail_number": "590", "nation": "ESP"},
+    {"id": "orca", "boat_name": "Orca", "sail_number": "71", "nation": "NZL"},
+    {"id": "jugo", "boat_name": "Jugo", "sail_number": "18", "nation": "CRO"},
+    {"id": "gannet", "boat_name": "Gannet", "sail_number": "224", "nation": "FRA"},
+    {"id": "sea_swallow", "boat_name": "Sea Swallow", "sail_number": "95", "nation": "GER"},
+    {"id": "zephyr", "boat_name": "Zephyr", "sail_number": "460", "nation": "USA"},
+    {"id": "volans", "boat_name": "Volans", "sail_number": "33", "nation": "SWE"},
+    {"id": "bonito", "boat_name": "Bonito", "sail_number": "707", "nation": "POR"},
+    {"id": "fulmar", "boat_name": "Fulmar", "sail_number": "52", "nation": "DEN"}
+  ]
+}

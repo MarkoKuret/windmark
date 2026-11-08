@@ -670,6 +670,10 @@ func wake_state_into(d: Dictionary, boat: int, p: RenderPose, own := false) -> D
 		d["transom_width"] = info.transom_width
 		d["bow_x"] = 0.5 * info.lwl
 		d["stern_x"] = -0.5 * info.lwl
+		if info.hull_spacing > 0.0:
+			# a catamaran: a wake per hull (water_render.md §5 "Per hull")
+			d["hulls"] = PackedFloat32Array([0.5 * info.hull_spacing, -0.5 * info.hull_spacing])
+			d["draft"] = info.draft_canoe
 	d["x"] = p.pos_x
 	d["y"] = p.pos_y
 	d["z"] = p.z
@@ -782,6 +786,9 @@ func _build_info(boat: int, id: String) -> ClassInfo:
 	info.name = cls.get("name", id) if cls is Dictionary else id
 	info.beam_max = float(hull.get("beam_max", info.bwl / 0.75))
 	info.transom_width = float(hull.get("transom_width", 0.6 * info.bwl))
+	if hull.get("type", "monohull") == "catamaran":
+		info.hull_spacing = float(hull.get("hull_spacing", 0.0))
+	info.draft_canoe = float(hull.get("draft_canoe", 0.0))
 	if cls is Dictionary:
 		info.steering = cls.get("visual", {}).get("deck", {}).get("steering", "tiller")
 	var side: Variant = BoatClassData._read_json(

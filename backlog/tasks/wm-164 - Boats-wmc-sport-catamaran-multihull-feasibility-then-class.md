@@ -1,9 +1,11 @@
 ---
 id: WM-164
 title: 'Boats: wmc sport catamaran (multihull feasibility, then class)'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-10-17 09:49'
+updated_date: '2026-10-17 09:54'
 labels:
   - boats
 dependencies: []

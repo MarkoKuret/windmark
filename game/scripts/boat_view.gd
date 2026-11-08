@@ -107,6 +107,9 @@ var _rudder_axis := Vector3.UP
 ## of the shown level, [{"node", "rest", "axis"}], turn with the helm like the rudder node
 var _blade_axes := {}
 var _blades: Array = []
+## a catamaran's tiller bar (the node `rudder`, sidecar `rig.tiller_bar`): the tiller arm from a rudder's stock to the
+## bar (model frame); the bar moves by the turned arm less the arm at rest, without turning. ZERO: none
+var _bar_arm := Vector3.ZERO
 var _wheel: Node3D
 var _wheel_rest := Transform3D.IDENTITY
 ## the second wheel of a twin-wheel class (data_format.md §3.7.3), null on the others
@@ -319,6 +322,8 @@ func _find_parts() -> void:
 	_blades = levels[0]["blades"]
 	if rig.has("rudder_axis"):
 		_rudder_axis = Frames.body_to_model(_vec(rig["rudder_axis"])).normalized()
+	if rig.has("tiller_bar"):
+		_bar_arm = Frames.body_to_model(_vec(rig["tiller_bar"]["arm"]))
 	_wheel = levels[0]["wheel"]
 	_wheel_rest = levels[0]["wheel_rest"]
 	_wheel2 = levels[0]["wheel_2"]
@@ -677,9 +682,12 @@ static func _vec(a: Array) -> Vector3:
 
 
 ## The rudder node (blade and tiller, or the tiller alone) and any twin blades turned to helm h: +h * rudder_max
-## about each one's own upward stock axis.
+## about each one's own upward stock axis. A catamaran's tiller bar (the rudder node) is carried by the two tiller
+## arms: moved by the turned arm less the arm at rest, not turned.
 func _turn_rudders(h: float) -> void:
-	if _rudder:
+	if _rudder and _bar_arm != Vector3.ZERO:
+		_rudder.transform = _rudder_rest.translated(Basis(_rudder_axis, h * _rudder_max) * _bar_arm - _bar_arm)
+	elif _rudder:
 		_rudder.transform = _rudder_rest * Transform3D(Basis(_rudder_axis, h * _rudder_max), Vector3.ZERO)
 	for b: Dictionary in _blades:
 		(b["node"] as Node3D).transform = (b["rest"] as Transform3D) * Transform3D(Basis(b["axis"], h * _rudder_max), Vector3.ZERO)

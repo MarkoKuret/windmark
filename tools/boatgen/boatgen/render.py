@@ -332,12 +332,15 @@ class Renderer:
         quad = np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4")
         self.quad = ctx.vertex_array(self.post_prog, [(ctx.buffer(quad), "2f", "in_pos")])
 
-    def load(self, glb_path, extra=None, hide=(), transform=None, battened=()):
+    def load(self, glb_path, extra=None, hide=(), transform=None, battened=(), offset=None):
         self.battened = tuple(battened)
         prims, doc = read_glb(glb_path)
         if transform is not None:
             R = np.asarray(transform, dtype=np.float64)
             prims = [(n, m, P @ R.T, N @ R.T, u0, u1, I, a) for n, m, P, N, u0, u1, I, a in prims]
+        if offset is not None:      # a translation after the transform (glTF frame), e.g. a heeled hull's rise
+            prims = [(n, m, P + np.asarray(offset, dtype=np.float64), N, u0, u1, I, a)
+                     for n, m, P, N, u0, u1, I, a in prims]
         if extra:
             prims = prims + extra
         mats = {m["name"]: m for m in doc["materials"]}

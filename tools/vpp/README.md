@@ -72,7 +72,8 @@ All fields of `data_format.md` §3 are read as specified there. How the VPP uses
   (The class key `kite_sheet_in`, a fixed offset for the kite configs, is gone: a class file with it is an error.)
 - Multihulls (`hull.type`, `hull.floats`, `hull.hull_spacing`, `boards`, `rudder.count`) and the `vpp` block
   (`max_heel`, `max_heel_kite`) are specified in `data_format.md` §3.9 and §3.10, with their units and defaults. The float
-  bodies are extra polygons of the same hydrostatics; the boards are read like a keel fin without a bulb.
+  bodies are extra polygons of the same hydrostatics; the boards are read like a keel fin without a bulb. A
+  catamaran's hulls take their sheer beam from `hull.hull_beam` (`hull.beam_max` is the overall beam).
 
 ## Output: performance file
 

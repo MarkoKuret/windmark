@@ -839,6 +839,16 @@ row = { frozen boat frame (heading, heel), P, v, age 0, alpha 1,
         spray: two particles, port and starboard }
 push the row into a ring buffer of N = 180 rows (a 9 s ribbon)
 ```
+**Per hull.** Everything in this section (the bow and transom ribbons, the bow's drivers, the spray reach and the
+mist) is laid per hull. A monohull has one hull on the centreline. A catamaran has two, at body `y = ±hull_spacing/2`
+(class file `hull.hull_spacing`, data_format.md §3.9), and each lays its own pair of ribbons from its own stem and
+transom: the stem and transom points above moved out to the hull's `y` (the pose applied there: the hull's
+centreline height is `z + y·sin(heel)`, so the windward hull rides higher), with the class's `lwl` and `bwl`, which
+describe one hull. A hull clear of the water lays no foam: while the hull's centreline point at mid length is more
+than the canoe draft (`hull.draft_canoe`) above the sea, its bow and transom rows are emitted invisible (as a bow out
+of the water above), so a flying windward hull leaves no wake and the leeward one does. The two hulls' wakes are
+apart behind the boat (about the hull spacing) and merge only as they spread. A monohull's wake is as before.
+
 **Each frame** (the own boat; the other boats' ribbons at most 30 times a second, the frames' time added up,
 since nobody sees a wake 10 m away move between two frames), for every row of age `t` (a row is drawn with 15
 vertices across: a feathered, transparent outer
@@ -974,7 +984,12 @@ a straight edge. On tiers
 M and H every ribbon is also drawn into a camera-centred **wake normal buffer** (RG8, 512 × 512 over 400 m, cleared
 each frame) as a normal disturbance that the sea shader adds to its detail normal, so wakes also ripple the
 reflections. The buffer is a sub-viewport with its own world (the ribbons' meshes shared), so the scene's cameras
-need no layer setup. Quality: all boats within 400 m (H), own boat and 6 nearest (M), own boat only (L).
+need no layer setup. Quality: all boats within 400 m (H), own boat and 6 nearest (M), own boat only (L). On tier M
+the count is of hulls, not boats: seven hulls' ribbons at most, the own boat's first, so a catamaran (two hulls,
+twice a monohull's ribbons) takes two places and a catamaran fleet draws its nearest boats' wakes at the same cost
+as a monohull fleet; a monohull fleet is unchanged. On L the own catamaran draws both hulls' wakes (four ribbons:
+one boat, well inside the tier's cost); on H every boat within 400 m draws all of its hulls (a catamaran fleet up to
+twice the ribbons of a monohull fleet, about 0.03 ms of CPU a ribbon pair natively, `wakes_native_test.gd` cost).
 
 ## 6. Overlays drawn on the water
 
@@ -1029,7 +1044,7 @@ px_angle))`, from the mean-plane point (`k = 1`) to the water point (`k = 0`).
 | detail normal layers | 2 | 3 | 4 |
 | puffs and lulls (§4.3) | yes (gameplay information) | yes | yes |
 | whitecaps (§4.4) | the 4 heaviest foam components | the 6 heaviest | the 6 heaviest |
-| wake ribbons | own boat | own + 6 nearest | all within 400 m |
+| wake ribbons | own boat | own + 6 nearest (counted in hulls, §5) | all within 400 m |
 | mist (and spray reach) | no | own boat | yes |
 | wake normal buffer | no | yes | yes |
 | screen-space reflections | no | no | yes |
@@ -1110,7 +1125,9 @@ stated clearly.
    next sector.
 6. **Wake geometry**: a boat at a steady 3 m/s: the ribbon's half width 2 s behind the bow is `w0 + 2.12 m` (±5 %)
    and 6 s behind `w0 + 4.25 m` (it stops opening at 4 s), the ribbon lasts 9 s, and its rows stay where they were
-   laid (no drift without current).
+   laid (no drift without current). A catamaran lays one bow and one transom ribbon per hull, each at its hull's
+   `y`, none between the hulls; heeled so the windward hull is clear of the water, only the leeward hull's rows are
+   visible; on tier M a catamaran takes two of the seven places.
 7. **Band loop**: the components the sea uploads are sorted by wavelength, longest first, `comp_lam` equals
    `1/|(kx, ky)|` of each, and the band loop of §3.2 equals the per-pixel slope summed over every component with the
    full weights (CPU mirror, random points, spacings and footprints).

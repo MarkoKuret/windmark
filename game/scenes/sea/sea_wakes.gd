@@ -5,8 +5,10 @@ extends Node3D
 ## Feed it every frame with update_boat(id, state) (the core binding or the placeholder sim source), where
 ## state holds the interpolated physics pose and the class dimensions:
 ##   x, y (m, world ENU), z (heave, m), psi (heading, rad), heel (rad), pitch (rad, + bow up),
-##   lwl, bwl, transom_width (m), bow_x, stern_x (body x of the waterline ends, m), own (bool)
-## and remove_boat(id) when a boat leaves. Rows are laid on the render clock of the Sea (render_time_ms).
+##   lwl, bwl, transom_width (m), bow_x, stern_x (body x of the waterline ends, m), own (bool),
+##   and for a multihull hulls (each hull's body y, m, port +) and draft (one hull's canoe draft, m)
+## and remove_boat(id) when a boat leaves. Each hull lays its own bow and transom ribbons, spray and mist (§5 "Per
+## hull"): one on the centreline for a monohull, two for a catamaran. Rows are laid on the render clock of the Sea (render_time_ms).
 ##
 ## The per-frame work runs natively when the GDExtension is loaded (game/native/src/sea_wakes.h: SeaSampler,
 ## WakeRibbon, MistCloud), each ribbon written in place into a fixed-size mesh; else,
@@ -34,10 +36,10 @@ var use_reference := false
 ## current: Callable(x, y) -> Vector2 (m/s), the surface current (wind.md §7); null = none.
 var current = null
 
-## Per boat: {bow, stern: WakeRibbon (native) or WakeRibbonRef;
-## mesh_bow, mesh_stern: MeshInstance3D (the ribbon, drawn on the sea);
-## buf_bow, buf_stern: MeshInstance3D in the wake buffer or null;
-## drv: BowWave.Drivers (the bow's speed, plunge and impact for the spray); state; emission bookkeeping}
+## Per boat: {hulls: per hull {y (body y, m), bow, stern: WakeRibbon (native) or WakeRibbonRef, drv: BowWave.Drivers
+## (the bow's speed, plunge and impact for the spray), last_bow, last_stern, dist};
+## ribbons: every ribbon of the boat [{rib, mesh: MeshInstance3D (the ribbon, drawn on the sea), buf: MeshInstance3D
+## in the wake buffer or null}], each hull's bow then stern; state; emission bookkeeping}
 var _boats := {}
 var _material: ShaderMaterial
 var _mist_material: ShaderMaterial
@@ -117,27 +119,27 @@ func update_boat(id: int, state: Dictionary) -> void:
 	if not _boats.has(id):
 		var nat := is_native()
 		_ensure_mist(nat)
-		var b := {
-			"last_t": -1.0, "last_bow": Vector2.ZERO,
-			"last_stern": Vector2.ZERO, "dist": 0.0, "pulse_off": randf() * 100.0, "buf_bow": null, "buf_stern": null,
-			"drv": BowWave.Drivers.new(),
-		}
-		for r in RIBBONS:
-			var mi := MeshInstance3D.new()
-			var mesh := ArrayMesh.new()
-			var rib: Variant = WakeRibbonRef.new()
-			if nat:
-				rib = ClassDB.instantiate("WakeRibbon")
-				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rib.blank_arrays())
-				if not rib.attach_mesh(mesh.get_rid()):
-					push_error("SeaWakes: the native wake ribbon could not attach to its mesh")
-			b[r] = rib
-			rib.set_kind(1 if r == "stern" else 0)   # water_render.md §5: the transom ribbon is the turbulent wake
-			mi.mesh = mesh
-			mi.material_override = _material
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
-			b["mesh_" + r] = mi
+		var b := {"last_t": -1.0, "pulse_off": randf() * 100.0, "hulls": [], "ribbons": []}
+		for hy in hull_offsets(state):
+			var hull := {"y": hy, "last_bow": Vector2.ZERO, "last_stern": Vector2.ZERO, "dist": 0.0,
+				"drv": BowWave.Drivers.new()}
+			for r in RIBBONS:
+				var mi := MeshInstance3D.new()
+				var mesh := ArrayMesh.new()
+				var rib: Variant = WakeRibbonRef.new()
+				if nat:
+					rib = ClassDB.instantiate("WakeRibbon")
+					mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rib.blank_arrays())
+					if not rib.attach_mesh(mesh.get_rid()):
+						push_error("SeaWakes: the native wake ribbon could not attach to its mesh")
+				hull[r] = rib
+				rib.set_kind(1 if r == "stern" else 0)   # water_render.md §5: the transom ribbon is the turbulent wake
+				mi.mesh = mesh
+				mi.material_override = _material
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mi)
+				b["ribbons"].append({"rib": rib, "mesh": mi, "buf": null})
+			b["hulls"].append(hull)
 		_boats[id] = b
 		if _buffer:
 			_add_buffer_instances(b)
@@ -147,16 +149,28 @@ func update_boat(id: int, state: Dictionary) -> void:
 func remove_boat(id: int) -> void:
 	if not _boats.has(id):
 		return
-	for r in RIBBONS:
-		for k in ["mesh_", "buf_"]:
-			var n = _boats[id][k + r]
-			if n:
-				n.queue_free()
+	for e: Dictionary in _boats[id]["ribbons"]:
+		for k in ["mesh", "buf"]:
+			if e[k]:
+				e[k].queue_free()
 	_boats.erase(id)
 
 
+## The boat's ribbons: each hull's bow and transom ribbon, [bow, stern] for a monohull.
 func boat_ribbons(id: int) -> Array:
-	return [_boats[id]["bow"], _boats[id]["stern"]] if _boats.has(id) else []
+	var out := []
+	if _boats.has(id):
+		for e: Dictionary in _boats[id]["ribbons"]:
+			out.append(e["rib"])
+	return out
+
+
+## The body y of each hull of a wake state (m, port +): its `hulls`, or the centreline for a monohull.
+static func hull_offsets(state: Dictionary) -> PackedFloat32Array:
+	var hs: Variant = state.get("hulls", null)
+	if (hs is Array or hs is PackedFloat32Array or hs is PackedFloat64Array) and hs.size() > 0:
+		return PackedFloat32Array(hs)
+	return PackedFloat32Array([0.0])
 
 
 ## The wake normal buffer viewport, null while there is none (no wakes drawn, or tier L).
@@ -205,22 +219,22 @@ func _ensure_buffer(want: bool) -> void:
 
 ## The boat's ribbon meshes drawn a second time into the wake buffer (the meshes are shared).
 func _add_buffer_instances(b: Dictionary) -> void:
-	for r in RIBBONS:
+	for e: Dictionary in b["ribbons"]:
 		var bi := MeshInstance3D.new()
-		bi.mesh = b["mesh_" + r].mesh
+		bi.mesh = e["mesh"].mesh
 		bi.material_override = _buffer_material
 		bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bi.visible = b["mesh_" + r].visible
+		bi.visible = e["mesh"].visible
 		_buffer.add_child(bi)
-		b["buf_" + r] = bi
+		e["buf"] = bi
 
 
 func _drop_buffer() -> void:
 	if _buffer == null:
 		return
 	for id in _boats:
-		for r in RIBBONS:
-			_boats[id]["buf_" + r] = null
+		for e: Dictionary in _boats[id]["ribbons"]:
+			e["buf"] = null
 	_buffer.queue_free()
 	_buffer = null
 	_buffer_cam = null
@@ -305,10 +319,10 @@ func _frame() -> void:
 		var on: bool = active.has(id)
 		if b.get("on", -1) != int(on):  # the nodes are touched only when a boat's wake comes or goes
 			b["on"] = int(on)
-			for r in RIBBONS:
-				b["mesh_" + r].visible = on
-				if b["buf_" + r]:
-					b["buf_" + r].visible = on
+			for e: Dictionary in b["ribbons"]:
+				e["mesh"].visible = on
+				if e["buf"]:
+					e["buf"].visible = on
 		if not on:
 			continue
 		var st: Dictionary = b["state"]
@@ -322,11 +336,11 @@ func _frame() -> void:
 			continue
 		b["step_dt"] = 0.0
 		b["step_t"] = t_s
-		for r in RIBBONS:
-			var rib: Variant = b[r]
+		for e: Dictionary in b["ribbons"]:
+			var rib: Variant = e["rib"]
 			if rib is WakeRibbonRef:
 				rib.step(t_s, sdt, h, current)
-				var mesh: ArrayMesh = b["mesh_" + r].mesh
+				var mesh: ArrayMesh = e["mesh"].mesh
 				mesh.clear_surfaces()
 				var arrays: Array = rib.build_arrays(t_s)
 				if (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
@@ -385,20 +399,27 @@ func mist_sprites() -> Array:
 	return _mist if _mist is Array else []
 
 
-## Boats that get wakes on this tier: own boat only (L), own and the 6 nearest (M), all within 400 m (H).
+## Boats that get wakes on this tier: own boat only (L), own and the 6 nearest (M), all within 400 m (H). The count
+## is of hulls (§5 "Quality"): a catamaran takes two places, so the nearest boats fill what the own boat leaves.
 func _select(tier: Dictionary, o: Vector2) -> Dictionary:
 	var out := {}
 	var ids := PackedInt32Array()
 	var dist := PackedFloat32Array()
+	var places := int(tier["wake_boats"]) - 1
 	for id in _boats:
 		var st: Dictionary = _boats[id].get("state", {})
 		if st.get("own", false):
 			out[id] = true
+			places -= (_boats[id]["hulls"] as Array).size() - 1
 		else:
 			ids.append(id)
 			dist.append(Vector2(st.get("x", 0.0), st.get("y", 0.0)).distance_to(o))
 	var rmax: float = tier["wake_radius"]
-	for i in nearest(dist, int(tier["wake_boats"]) - 1, rmax + 1e-3 if rmax > 0.0 else INF):
+	for i in nearest(dist, places, rmax + 1e-3 if rmax > 0.0 else INF):
+		var n := (_boats[ids[i]]["hulls"] as Array).size()
+		if n > places:
+			break
+		places -= n
 		out[ids[i]] = true
 	return out
 
@@ -439,6 +460,17 @@ static func copy_changed(from: ShaderMaterial, to: ShaderMaterial, names: Array)
 
 
 func _emit(b: Dictionary, st: Dictionary, t_s: float, spray: bool) -> void:
+	var first: bool = b["last_t"] < 0.0
+	var dt: float = t_s - b["last_t"]
+	b["last_t"] = t_s
+	var hulls: Array = b["hulls"]
+	for hull: Dictionary in hulls:
+		_emit_hull(b, hull, st, t_s, dt, first, spray, hulls.size() > 1)
+
+
+## One hull's rows (§5 "Per hull"): its stem and transom are the class's, moved out to the hull's body y.
+func _emit_hull(b: Dictionary, hull: Dictionary, st: Dictionary, t_s: float, dt: float, first: bool, spray: bool,
+		multi: bool) -> void:
 	var psi: float = st.get("psi", 0.0)
 	var fwd := Vector2(sin(psi), cos(psi))
 	var pos := Vector2(st.get("x", 0.0), st.get("y", 0.0))
@@ -448,42 +480,51 @@ func _emit(b: Dictionary, st: Dictionary, t_s: float, spray: bool) -> void:
 	var stern_x: float = st.get("stern_x", -0.5 * lwl)
 	var pitch: float = st.get("pitch", 0.0)
 	var z: float = st.get("z", 0.0)
+	var hy: float = hull["y"]
+	if multi:
+		# the hull's centreline: out to its side (port +y), riding higher on the windward side when heeled
+		pos += Vector2(-fwd.y, fwd.x) * hy
+		z += hy * sin(float(st.get("heel", 0.0)))
 	var bow := pos + fwd * bow_x
 	var stern := pos + fwd * stern_x
-	var first: bool = b["last_t"] < 0.0
-	var dt: float = t_s - b["last_t"]
-	var v := 0.0 if first or dt <= 0.0 else bow.distance_to(b["last_bow"]) / dt
-	var v_s := 0.0 if first or dt <= 0.0 else stern.distance_to(b["last_stern"]) / dt
-	var bow_prev: Vector2 = b["last_bow"]
-	b["last_t"] = t_s
-	b["last_bow"] = bow
-	b["last_stern"] = stern
+	var v := 0.0 if first or dt <= 0.0 else bow.distance_to(hull["last_bow"]) / dt
+	var v_s := 0.0 if first or dt <= 0.0 else stern.distance_to(hull["last_stern"]) / dt
+	var bow_prev: Vector2 = hull["last_bow"]
+	hull["last_bow"] = bow
+	hull["last_stern"] = stern
 	if first:
 		return
 	var v_ref := 1.34 * sqrt(lwl / 0.3048) * KNOT
 	var ratio := v / v_ref
-	b["dist"] += v * dt
+	hull["dist"] += v * dt
 	var sea_bow := _height(bow.x, bow.y)
 	var bow_z := z + bow_x * sin(pitch)
 	var visible := bow_z - sea_bow <= 1.0
-	var drv: BowWave.Drivers = b["drv"]
+	# a multihull's hull clear of the water (the windward hull flying) lays no foam
+	var wet := not multi or z - _height(pos.x, pos.y) <= float(st.get("draft", 0.2))
+	visible = visible and wet
+	var drv: BowWave.Drivers = hull["drv"]
 	drv.advance(dt, v if visible else 0.0, ratio if visible else 0.0, bow_z - sea_bow)
 	var w0 := 0.35 * bwl * minf(1.0, ratio + 0.2)
-	b["bow"].emit(t_s, bow, psi, v, w0, ratio, visible, b["dist"])
-	var a: float = b["dist"] + b["pulse_off"]
+	hull["bow"].emit(t_s, bow, psi, v, w0, ratio, visible, hull["dist"])
+	var a: float = hull["dist"] + b["pulse_off"]
 	var pulse := maxf(0.01, 1.0 - (0.3 * sin(0.07 * a + 1.0) + 0.4 * sin(0.5 * a) + 0.4 * sin(0.3 * a)))
 	if spray and visible:
 		# the mist and spray bursts off the bow (drawn), and the spray reach of the ribbon (not drawn)
 		var boat_vel := (bow - bow_prev) / dt
+		var hst := st
+		if multi:
+			hst = st.duplicate()
+			hst["x"] = pos.x
+			hst["y"] = pos.y
 		for _k in BowWave.mist_count(drv, pulse, dt):
 			var n: int = _mist.count() if _mist is Object else _mist.size()
 			if n < BowWave.MIST_MAX:
 				if _mist is Object:
-					_mist.add(BowWave.mist_sprite(st, drv, sea_bow, boat_vel, _rng))
+					_mist.add(BowWave.mist_sprite(hst, drv, sea_bow, boat_vel, _rng))
 				else:
-					_mist.append(BowWave.mist_sprite(st, drv, sea_bow, boat_vel, _rng))
-		var e: Array = Array(b["bow"].last_edges(t_s))
-		b["bow"].launch_last_spray(SPRAY_K * ratio * ratio * pulse, st.get("heel", 0.0),
+					_mist.append(BowWave.mist_sprite(hst, drv, sea_bow, boat_vel, _rng))
+		var e: Array = Array(hull["bow"].last_edges(t_s))
+		hull["bow"].launch_last_spray(SPRAY_K * ratio * ratio * pulse, st.get("heel", 0.0),
 				_height(e[0].x, e[0].y) + 0.1, _height(e[1].x, e[1].y) + 0.1)
-	var tw: float = st.get("transom_width", 0.6 * bwl)
-	b["stern"].emit(t_s, stern, psi, v_s, 0.45 * bwl, v_s / v_ref, true, b["dist"])
+	hull["stern"].emit(t_s, stern, psi, v_s, 0.45 * bwl, v_s / v_ref, wet, hull["dist"])

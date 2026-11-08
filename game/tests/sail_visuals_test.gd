@@ -1959,7 +1959,7 @@ static func row_measure(sp: BoatView.SailPart, i: int, awa: float) -> Array:
 ## §12 test 19: the generator's preview poses (tools/boatgen/boatgen/sail_set.py, written to
 ## generated/boats/<id>.sets.json) draw the sails as BoatView does, native and reference, within PARITY_TOL.
 const PARITY_TOL := 0.01
-const PARITY_CLASSES := ["wm7", "wm12", "wm9", "wm21", "wm10", "wm16", "test_sym", "test_set_asym", "test_set_sym"]
+const PARITY_CLASSES := ["wm7", "wm12", "wm9", "wm21", "wm10", "wm16", "wmc", "test_sym", "test_set_asym", "test_set_sym"]
 
 
 func _parity() -> void:

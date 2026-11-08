@@ -1,7 +1,8 @@
 // The per-frame work of the wakes, bow waves and mist of docs/specs/water_render.md §5, natively:
 //   SeaSampler     the sea height of SeaModel.height (sea.md §7.2, double precision) from the wave components and
 //                  the exposure grid, handed over once when they change
-//   WakeRibbon     one wake ribbon: rows, spray, and its mesh written in place into a fixed-size surface
+//   WakeRibbon     one wake ribbon: rows, spray, and its mesh written in place into a fixed-size surface (one
+//                  hull's bow or transom ribbon: SeaWakes lays a pair per hull, two pairs on a catamaran, §5)
 //   MistCloud      the mist sprites, moved and written into their MultiMesh with one buffer call
 // Presentation only: nothing here touches the core. The GDScript references with the same maths are
 // game/scenes/sea/wake_ribbon_ref.gd (WakeRibbonRef), bow_wave.gd (BowWave.mist_step, mist_look)

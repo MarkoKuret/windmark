@@ -433,3 +433,12 @@ class Boat:
         """[(piece, hosts, gap in m)] for every fitting of the full model (attach.py)."""
         from .attach import gaps
         return gaps(self.parts)
+
+
+def make_boat(cls, log=print):
+    """The boat of a resolved class: a monohull Boat, or a catamaran (cat.py) for hull.type catamaran."""
+    if cls.get("multihull"):
+        from .cat import CatBoat
+        return CatBoat(cls, log=log)
+    return Boat(cls, log=log)
+

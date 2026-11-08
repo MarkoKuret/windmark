@@ -58,7 +58,7 @@ enum SeaSource { AUTO, CORE_SAMPLES, PLACEHOLDER }
 
 ## AUTO: the core when the GDExtension is loaded, else FakeSim
 @export var sim_kind: SimKind = SimKind.AUTO
-@export_enum("wm7", "wm9", "wm10", "wm12", "wm16", "wm21") var class_id := "wm7"
+@export_enum("wm7", "wm9", "wm10", "wm12", "wm16", "wm21", "wmc") var class_id := "wm7"
 ## core: the venue (data/venues/<venue>.venue.json) and the start point (world ENU m)
 @export var venue := "practice_waters"
 @export var start_x := 0.0
@@ -1278,11 +1278,15 @@ func _wake_state(b: int, p: SimSource.RenderPose) -> Dictionary:
 	var info := sim.class_info(b)
 	var lwl := float(dyn.get("lwl", 0.9 * info.loa))
 	var bwl := float(dyn.get("bwl", 0.75 * info.beam_max))
-	return {
+	var st := {
 		"x": p.pos_x, "y": p.pos_y, "z": p.z, "psi": p.psi, "heel": p.phi, "pitch": p.theta, "lwl": lwl,
 		"bwl": bwl, "transom_width": 0.6 * bwl, "bow_x": 0.5 * lwl, "stern_x": -0.5 * lwl,
 		"own": b == runner.boat,
 	}
+	if info.hull_spacing > 0.0:
+		st["hulls"] = PackedFloat32Array([0.5 * info.hull_spacing, -0.5 * info.hull_spacing])
+		st["draft"] = info.draft_canoe
+	return st
 
 
 ## cameras.md §6: a switch to another regular camera is named in the helm notes for 3 s (the free camera says what

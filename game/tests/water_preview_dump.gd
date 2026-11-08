@@ -68,6 +68,10 @@ const SHOTS := [
 	["sail25_close_M", SeaEnvSource.Mode.PLACEHOLDER, 25.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "close": 0.45}],
 	["sail18_close_M", SeaEnvSource.Mode.PLACEHOLDER, 18.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "close": 0.45}],
 	["sail12_aerial_M", SeaEnvSource.Mode.PLACEHOLDER, 12.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "aerial": true}],
+	# the catamaran (wmc): a wake and a bow wave from each hull (water_render.md §5 "Per hull")
+	["cat18_chase_M", SeaEnvSource.Mode.PLACEHOLDER, 18.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "class": "wmc"}],
+	["cat18_aerial_M", SeaEnvSource.Mode.PLACEHOLDER, 18.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "aerial": true, "class": "wmc"}],
+	["cat18_close_M", SeaEnvSource.Mode.PLACEHOLDER, 18.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "close": 0.45, "class": "wmc"}],
 	["sail18_aerial_M", SeaEnvSource.Mode.PLACEHOLDER, 18.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "aerial": true}],
 	["sailseq25_chase_M6", SeaEnvSource.Mode.PLACEHOLDER, 25.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "seq": 6, "step_ms": 1000.0}],
 	["sailseq25_aerial_M", SeaEnvSource.Mode.PLACEHOLDER, 25.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "aerial": true, "seq": 6, "step_ms": 1000.0}],
@@ -178,10 +182,11 @@ func _next() -> void:
 var _sail_t0 := -1.0
 
 
-## A shot of the game scene: WM7 at Fremantle on the core (as generated/clip/downwind_clip.gd sets it up).
+## A shot of the game scene: WM7 (or the shot's `class`) at Fremantle on the core (as generated/clip/downwind_clip.gd
+## sets it up).
 func _start_sail(s: Array) -> void:
 	_scene = (load("res://scenes/sail_test.tscn") as PackedScene).instantiate()
-	_scene.class_id = "wm7"
+	_scene.class_id = _opt("class", "wm7")
 	_scene.venue = "fremantle"
 	_scene.start_x = 3000.0
 	_scene.start_y = -500.0

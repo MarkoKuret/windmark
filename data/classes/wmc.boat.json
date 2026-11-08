@@ -1,0 +1,118 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "wmc",
+  "name": "Windmark Cat",
+  "version": 2,
+  "hull": {
+    "type": "catamaran",
+    "loa": 6.0,
+    "lwl": 5.92,
+    "beam_max": 2.62,
+    "hull_spacing": 2.2,
+    "hull_beam": 0.42,
+    "bwl": 0.34,
+    "draft_canoe": 0.19,
+    "displacement": 180,
+    "prismatic": 0.62,
+    "section_shape": {
+      "type": "round",
+      "midship_coefficient": 0.72
+    },
+    "rocker": {
+      "fwd": 0.15,
+      "aft": 0.11
+    },
+    "freeboard": {
+      "bow": 0.5,
+      "mid": 0.47,
+      "stern": 0.36
+    },
+    "transom_width": 0.3,
+    "stem_x": 3.04,
+    "transom_x": -2.96,
+    "max_beam_station": 0.45,
+    "bow_fineness": 1.3
+  },
+  "boards": {
+    "depth": 0.95,
+    "chord_root": 0.26,
+    "chord_tip": 0.22,
+    "thickness": 0.11,
+    "x": 0.4,
+    "count": 1
+  },
+  "rudder": {
+    "type": "transom",
+    "depth": 0.78,
+    "chord_root": 0.22,
+    "chord_tip": 0.15,
+    "thickness": 0.11,
+    "x": -3.02,
+    "count": 2
+  },
+  "rig": {
+    "I": 7.0,
+    "J": 1.75,
+    "P": 8.55,
+    "E": 2.85,
+    "mast_height": 9.6,
+    "mast_x": 0.62,
+    "boom_height": 0.95,
+    "fractional": 0.77,
+    "bowsprit": 1.0,
+    "rig_mass": 26
+  },
+  "sails": [
+    {
+      "id": "main",
+      "type": "main",
+      "area": 15.5
+    },
+    {
+      "id": "jib",
+      "type": "jib",
+      "area": 4.4
+    },
+    {
+      "id": "kite",
+      "type": "spinnaker_asym",
+      "area": 21.0,
+      "foot": 3.6,
+      "mid_girth_frac": 0.73
+    }
+  ],
+  "crew": {
+    "count": 2,
+    "weight": 150,
+    "hiking_arm": 1.95
+  },
+  "start": {
+    "front_sail": "jib"
+  },
+  "visual": {
+    "hull": {
+      "bilge_fillet": 0.25,
+      "topside_flare": 1.3,
+      "boot_top": [
+        0.0,
+        0.025
+      ]
+    },
+    "beams": {
+      "rear_x": -2.36
+    },
+    "rig": {
+      "mast_chord": 0.155,
+      "mast_width": 0.42,
+      "spreaders": 1
+    },
+    "sails": {
+      "main": {
+        "head_width": 0.45
+      },
+      "jib": {
+        "clew_height": 0.22
+      }
+    }
+  }
+}

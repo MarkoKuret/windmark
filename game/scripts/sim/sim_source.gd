@@ -34,6 +34,11 @@ class ClassInfo:
 	var bwl := 0.0
 	## class file transom width, m (the stern wake)
 	var transom_width := 0.0
+	## a catamaran's hull spacing (class file hull.hull_spacing, centreline to centreline), 0 on a monohull; with
+	## lwl and bwl then one hull's (the wakes lay per hull, water_render.md §5)
+	var hull_spacing := 0.0
+	## class file canoe body draft of one hull, m (a multihull's hull clear of the water lays no wake)
+	var draft_canoe := 0.0
 	## perf dynamics rudder_max, rad
 	var rudder_max := 0.6
 	var steering := "tiller"  # tiller or wheel

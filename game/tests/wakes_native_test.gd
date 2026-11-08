@@ -314,12 +314,18 @@ func _sea_wakes() -> void:
 				w.update_boat(id, {"x": 8.0 * id, "y": v * tt, "z": 0.0, "psi": 0.05 * id, "heel": 0.2 * (id - 1),
 					"pitch": 0.0, "lwl": 6.8, "bwl": 2.2, "transom_width": 1.6, "bow_x": 3.4, "stern_x": -3.4,
 					"own": id == 0})
+			# a catamaran (§5 "Per hull"), heeled so its windward hull lifts clear for a while
+			seed(4)
+			w.update_boat(3, _cat_state(-10.0, 6.0 * tt, 0.1, 0.25 * sin(tt), false))
 			w._process(1.0 / 60.0)
 		var t_s: float = sea.render_time_ms * 0.001
-		for id in 3:
+		for id in 4:
 			var ra: Array = ws[0].boat_ribbons(id)
 			var rb: Array = ws[1].boat_ribbons(id)
-			for k in 2:
+			if ra.size() != rb.size():
+				worst["size"] = false
+				continue
+			for k in ra.size():
 				_merge_worst(worst, _diff(rb[k].build_arrays(t_s), ra[k].build_arrays(t_s)))
 		var ma: Array = ws[0].mist_sprites()
 		var mb: Array = ws[1].mist_sprites()
@@ -329,18 +335,27 @@ func _sea_wakes() -> void:
 		else:
 			for i in ma.size():
 				mist_worst = maxf(mist_worst, (ma[i]["pos"] as Vector3).distance_to(mb[i]["pos"]))
-	_report(_parity_ok(worst), "3 boats for 4 s on tier H: ribbons as the reference: %s" % _worst_text(worst))
+	_report(_parity_ok(worst), "3 boats and a catamaran for 4 s on tier H: ribbons as the reference: %s" % _worst_text(worst))
 	_report(mist_most > 5 and mist_worst <= POS_TOL, "mist as the reference (%d sprites, within %s m)" % [mist_most,
 		String.num_scientific(mist_worst)])
 	holder.free()
 
 
+## A catamaran's wake state (wmc: hulls 2.2 m apart, one hull's waterline): z is the centreline's height, which rises
+## by c sin(heel) less a little when the windward hull flies.
+static func _cat_state(x: float, y: float, psi: float, heel: float, own: bool) -> Dictionary:
+	var c := 1.1
+	return {"x": x, "y": y, "z": maxf(0.0, c * sin(absf(heel)) - 0.1), "psi": psi, "heel": heel, "pitch": 0.0,
+		"lwl": 5.92, "bwl": 0.34, "transom_width": 0.3, "bow_x": 2.96, "stern_x": -2.96, "own": own,
+		"hulls": PackedFloat32Array([c, -c]), "draft": 0.19}
+
+
 ## The cost per boat with wakes of both paths: 10 boats at speed with spray and mist (tier H), 120 frames after
-## 4 s of warm-up so every ribbon is full.
+## 4 s of warm-up so every ribbon is full; and natively, a fleet of 10 catamarans (two hulls each).
 func _cost() -> void:
 	t.begin("cost")
 	var per := {}
-	for ref in [false, true]:
+	for ref in [false, true, "cat"]:
 		var holder := Node3D.new()
 		var sea := Sea.new()
 		sea.quality = SeaQuality.Tier.H
@@ -348,7 +363,7 @@ func _cost() -> void:
 		if not _models.is_empty():
 			sea.set_sea(_models[1 % _models.size()].components, _models[1 % _models.size()].exposure)
 		var w := SeaWakes.new()
-		w.use_reference = ref
+		w.use_reference = ref is bool and ref
 		holder.add_child(w)
 		w.sea = sea
 		root.add_child(holder)
@@ -359,6 +374,9 @@ func _cost() -> void:
 			sea.update_frame(Vector3(0.0, 5.0, 15.0))
 			for id in 10:
 				var v := 3.5 + 0.2 * id
+				if ref is String:
+					w.update_boat(id, _cat_state(20.0 * id, 1.5 * v * tt, 0.0, 0.1, id == 0))
+					continue
 				w.update_boat(id, {"x": 20.0 * id, "y": v * tt, "z": 0.0, "psi": 0.0, "heel": 0.25, "pitch": 0.0,
 					"lwl": 6.8, "bwl": 2.2, "transom_width": 1.6, "bow_x": 3.4, "stern_x": -3.4, "own": id == 0})
 			var t0 := Time.get_ticks_usec()
@@ -369,3 +387,7 @@ func _cost() -> void:
 		holder.free()
 	print("  cost per boat with wakes (tier H, spray and mist): native %.3f ms, reference %.3f ms" % [per[false], per[true]])
 	_report(per[false] < per[true], "native is cheaper than the reference")
+	# §5 "Quality": a catamaran lays two pairs of ribbons, about twice a monohull's cost (the mist cap shared)
+	print("  cost per catamaran with wakes (tier H, native): %.3f ms (%.1f x a monohull)" % [per["cat"],
+		per["cat"] / maxf(per[false], 1e-6)])
+	_report(per["cat"] < 3.0 * per[false] + 0.02, "a catamaran costs at most about twice a monohull's wakes")

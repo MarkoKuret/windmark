@@ -2,7 +2,7 @@
   "schema": "windmark.boatclass/1",
   "id": "wmc",
   "name": "Windmark Cat",
-  "version": 1,
+  "version": 2,
   "hull": {
     "type": "catamaran",
     "loa": 6.0,
@@ -77,8 +77,8 @@
       "id": "kite",
       "type": "spinnaker_asym",
       "area": 21.0,
-      "luff": 7.6,
-      "foot": 3.6
+      "foot": 3.6,
+      "mid_girth_frac": 0.73
     }
   ],
   "crew": {

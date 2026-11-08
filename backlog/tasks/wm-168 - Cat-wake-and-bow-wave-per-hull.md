@@ -1,9 +1,11 @@
 ---
 id: WM-168
 title: 'Cat: wake and bow wave per hull'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-10-17 10:47'
+updated_date: '2026-11-08 17:13'
 labels:
   - boats
   - wmc
@@ -20,5 +22,5 @@ Wake and bow wave come from one centreline point, so on wmc they appear between 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Spec updated; each hull has its own wake and bow wave; monohulls unchanged
+- [x] #1 Spec updated; each hull has its own wake and bow wave; monohulls unchanged
 <!-- AC:END -->

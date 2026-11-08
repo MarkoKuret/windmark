@@ -989,7 +989,7 @@ the count is of hulls, not boats: seven hulls' ribbons at most, the own boat's f
 twice a monohull's ribbons) takes two places and a catamaran fleet draws its nearest boats' wakes at the same cost
 as a monohull fleet; a monohull fleet is unchanged. On L the own catamaran draws both hulls' wakes (four ribbons:
 one boat, well inside the tier's cost); on H every boat within 400 m draws all of its hulls (a catamaran fleet up to
-twice the ribbons of a monohull fleet, about 0.05 ms of CPU a ribbon pair natively, `wakes_native_test.gd` cost).
+twice the ribbons of a monohull fleet, about 0.03 ms of CPU a ribbon pair natively, `wakes_native_test.gd` cost).
 
 ## 6. Overlays drawn on the water
 

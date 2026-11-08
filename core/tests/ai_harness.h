@@ -197,6 +197,7 @@ struct AiRaceOutcome {
   std::vector<wm::RaceBoat> boats;
   std::vector<wm::RulesEvent> rules_events;
   std::int32_t contacts = 0;     // boat-boat contact begins
+  std::vector<std::uint64_t> contact_ticks;  // the tick of each
   std::int32_t penalties = 0;
   std::uint32_t ticks = 0;
   std::uint64_t checksum = 0;
@@ -419,7 +420,10 @@ inline AiRaceOutcome run_ai_race(const AiRaceSpec& sp) {
       }
     }
     for (const wm::ContactEvent& e : w->events().contacts) {
-      if (e.begin && e.other_kind == wm::ContactKind::boat && e.boat < e.other) ++o.contacts;
+      if (e.begin && e.other_kind == wm::ContactKind::boat && e.boat < e.other) {
+        ++o.contacts;
+        o.contact_ticks.push_back(e.tick);
+      }
     }
     if (w->race_created()) {
       const std::size_t nb = w->boat_count();

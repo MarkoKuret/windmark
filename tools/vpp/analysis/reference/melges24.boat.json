@@ -1,0 +1,35 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "ref_melges24",
+  "name": "Melges 24 (ORC reference model)",
+  "version": 1,
+  "hull": {
+    "loa": 7.32,
+    "lwl": 6.75,
+    "beam_max": 2.49,
+    "bwl": 1.80,
+    "draft_canoe": 0.25,
+    "displacement": 821,
+    "prismatic": 0.55,
+    "section_shape": {"type": "round", "midship_coefficient": 0.68},
+    "rocker": {"fwd": 0.15, "aft": 0.22},
+    "freeboard": {"bow": 0.82, "mid": 0.68, "stern": 0.55},
+    "transom_width": 2.00,
+    "stem_x": 3.50,
+    "transom_x": -3.82,
+    "max_beam_station": 0.38,
+    "bow_fineness": 1.7
+  },
+  "keel": {"type": "fin_bulb", "depth": 1.52, "chord_root": 0.56, "chord_tip": 0.42, "thickness": 0.10,
+           "sweep": 0.05, "x": 0.25, "fin_mass": 45, "bulb_mass": 270, "bulb_length": 1.40},
+  "rudder": {"type": "transom", "depth": 1.15, "chord_root": 0.34, "chord_tip": 0.24, "thickness": 0.11, "x": -3.9},
+  "rig": {"I": 8.5, "J": 2.75, "P": 9.2, "E": 3.35, "mast_height": 10.8, "mast_x": 0.80, "boom_height": 1.40,
+          "fractional": 0.84, "bowsprit": 1.80},
+  "sails": [
+    {"id": "main", "type": "main", "area": 22.33},
+    {"id": "jib", "type": "jib", "area": 12.13},
+    {"id": "kite", "type": "spinnaker_asym", "area": 56.18}
+  ],
+  "crew": {"count": 5, "weight": 393},
+  "start": {"front_sail": "jib"}
+}

@@ -375,7 +375,9 @@ def test_handling_multipliers_scale_feel_only(generated):
     ph = np.array(d0["heel_speed_factor"]["axes"][0]["points"])
     f0 = lambda x: np.interp(x, ph, d0["heel_speed_factor"]["values"])
     f1 = lambda x: np.interp(x, ph, d1["heel_speed_factor"]["values"])
-    x = np.radians([20, 35, 45, 60])
+    # at heels whose scaled value is on the table's own points (between them a steep drop near the knock-down is
+    # interpolated linearly on both sides, which differ by more than the stretch)
+    x = np.radians([25, 40, 55, 70]) / 1.2
     assert np.allclose(f1(1.2 * x), f0(x), atol=0.03)
     assert d1["heel_max"] <= d1["heel_limit"]
     assert d1["helm_rate"] == pytest.approx(d0["helm_rate"] / 1.5)

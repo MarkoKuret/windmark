@@ -1,0 +1,35 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "ref_farr40",
+  "name": "Farr 40 (ORC reference model)",
+  "version": 1,
+  "hull": {
+    "loa": 12.41,
+    "lwl": 10.89,
+    "beam_max": 3.96,
+    "bwl": 2.95,
+    "draft_canoe": 0.46,
+    "displacement": 5270,
+    "prismatic": 0.55,
+    "section_shape": {"type": "round", "midship_coefficient": 0.70},
+    "rocker": {"fwd": 0.34, "aft": 0.40},
+    "freeboard": {"bow": 1.35, "mid": 1.10, "stern": 0.92},
+    "transom_width": 2.85,
+    "stem_x": 6.05,
+    "transom_x": -6.36,
+    "max_beam_station": 0.40,
+    "bow_fineness": 1.8
+  },
+  "keel": {"type": "fin_bulb", "depth": 2.59, "chord_root": 0.92, "chord_tip": 0.62, "thickness": 0.105,
+           "sweep": 0.06, "x": 0.45, "fin_mass": 250, "bulb_mass": 2050, "bulb_length": 2.6},
+  "rudder": {"type": "spade", "depth": 2.05, "chord_root": 0.48, "chord_tip": 0.30, "thickness": 0.12, "x": -4.5},
+  "rig": {"I": 16.0, "J": 4.42, "P": 15.7, "E": 5.9, "mast_height": 18.4, "mast_x": 1.30, "boom_height": 2.40,
+          "fractional": 0.92, "pole": 4.9},
+  "sails": [
+    {"id": "main", "type": "main", "area": 64.6},
+    {"id": "jib", "type": "jib", "area": 41.8},
+    {"id": "spin", "type": "spinnaker_sym", "area": 162.0}
+  ],
+  "crew": {"count": 9, "weight": 777},
+  "start": {"front_sail": "jib"}
+}

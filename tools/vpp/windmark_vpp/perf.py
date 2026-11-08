@@ -898,9 +898,9 @@ class Generator:
             "height": b.mast_height, "ce_x": ce_x, "stern_x": b.transom_x, "chord": b.rig_J + b.rig_E,
             "width_min": 1.5 * b.rig_E,
             "width_spinnaker": (max(s.foot for s in spins) if spins else 1.5 * b.rig_E) + b.rig_E,
-            "length_coef": 4.5, "length_knee": 4.12, "blanket_depth": 0.22, "blanket_depth_spinnaker": 0.25,
-            "blanket_peak": 0.25, "blanket_near": 0.7, "blanket_reach_up": 0.05, "blanket_spread": 0.10,
-            "turb_length": 0.4, "turb_depth": 0.15, "turb_width": max(b.beam_max, 1.5), "turb_spread": 0.3,
+            "length_coef": 9.0, "length_knee": 4.12, "blanket_depth": 0.30, "blanket_depth_spinnaker": 0.34,
+            "blanket_peak": 0.15, "blanket_near": 0.7, "blanket_reach_up": 0.025, "blanket_spread": 0.10,
+            "turb_length": 0.2, "turb_depth": 0.20, "turb_width": max(b.beam_max, 1.5), "turb_spread": 0.3,
             "turb_angle": 10 * DEG, "turb_awa_fade": 70 * DEG, "turb_awa_max": 75 * DEG, "header_coef": 0.4,
             "header_max": 3 * DEG,
         }

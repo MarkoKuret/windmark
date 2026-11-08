@@ -8,8 +8,14 @@ extends CanvasLayer
 ## beside the title, or under it in a narrow or portrait window; table and summary scroll, heading and footer do
 ## not. It fades in; the scene changes fade (SceneFade). The pause menu opens over it as in the race.
 ##
+## Under the summary one line from the race history (menus.md §5 Best line, §6): her best on this course and class,
+## a new best, or a first race here. The player's result goes into the history once (menus.md §5 Recording): when the
+## results are final, or from her row as it stands when she leaves the screen before that; never after an abandoned
+## race.
+##
 ## A child of the sail scene (`host`, duck typed: hud, rig, runner, session_setup(), venue, course, class_id); with
-## `act` off (tests) the actions do everything but change the scene.
+## `act` off (tests) the actions do everything but change the scene. The screen's controls are built when it first
+## opens or refreshes (WM-180: not in the race scene's build behind the fade).
 
 signal action_requested(action: String)
 
@@ -18,7 +24,7 @@ const SAIL_SCENE := "res://scenes/sail_test.tscn"
 const FADE_IN_S := 0.5
 ## narrower than this (logical px) the panel goes under the title (menus.md §5)
 const NARROW := 1100.0
-const MARGIN := 40
+const MARGIN := MenuTheme.MARGIN
 ## the panel's width beside the title, px
 const PANEL_W := 760.0
 ## the table's columns: header, width (0: takes the rest, at least BOAT_MIN), right-aligned
@@ -42,6 +48,13 @@ var line_label: Label
 var today_label: Label
 var summary_box: GridContainer
 var summary_heading: Label
+## the best line under the summary (menus.md §5), hidden when there is nothing to say
+var best_label: Label
+## the race history as it was before this race (read when the screen opens), and whether this race is recorded
+var history: RaceHistory
+var recorded := false
+## the history file ("": RaceHistory.path)
+var history_path := ""
 var table: VBoxContainer
 ## the table's rows as shown: [[cells...], ...] (tests), and the index of the player's row (-1 none)
 var shown_rows: Array = []
@@ -70,6 +83,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if host == null:
 		host = get_parent()
+
+
+## Builds the screen's controls (once; open() and refresh() call it).
+func build() -> void:
+	if _root != null:
+		return
 	_root = Control.new()
 	_root.name = "Root"
 	_root.theme = MenuTheme.theme()
@@ -136,7 +155,7 @@ func _ready() -> void:
 	table.name = "Table"
 	table.add_theme_constant_override("separation", 0)
 	body.add_child(table)
-	summary_heading = MenuTheme.caps("Your race", MenuTheme.SMALL_SIZE, MenuTheme.NAVY)
+	summary_heading = MenuTheme.subheading("Your race")
 	summary_heading.name = "SummaryHeading"
 	body.add_child(summary_heading)
 	summary_box = GridContainer.new()
@@ -145,19 +164,25 @@ func _ready() -> void:
 	summary_box.add_theme_constant_override("h_separation", 18)
 	summary_box.add_theme_constant_override("v_separation", 4)
 	body.add_child(summary_box)
-	_footer = HBoxContainer.new()
-	_footer.name = "Footer"
-	_footer.add_theme_constant_override("separation", 12)
-	col.add_child(_footer)
+	best_label = MenuTheme.label("", MenuTheme.SMALL_SIZE, MenuTheme.MUTED, 500)
+	best_label.name = "Best"
+	best_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	best_label.visible = false
+	body.add_child(best_label)
+	# the footer (menus.md §5): no way back here, so the actions run from the primary, Race again, on the left
+	var actions := []
 	for e in [["again", "Race again"], ["setup", "Change setup"], ["menu", "Main menu"]]:
 		var b := MenuTheme.button(e[1], MenuTheme.ACTION_SIZE)
 		b.name = e[1].replace(" ", "")
 		var id: String = e[0]
 		b.pressed.connect(func() -> void: press(id))
 		b.focus_entered.connect(func() -> void: _last_focus = b)
-		_footer.add_child(b)
+		actions.append(b)
 		buttons[id] = b
 	MenuTheme.set_primary(buttons["again"])
+	col.add_child(MenuTheme.gap(MenuTheme.SECTION_GAP - 6))
+	_footer = MenuTheme.footer(actions, [])
+	col.add_child(_footer)
 	_root.visible = false
 	sounds = MenuSounds.new()
 	sounds.name = "Sounds"
@@ -199,6 +224,7 @@ func _pause_open() -> bool:
 func open() -> void:
 	if is_open:
 		return
+	build()
 	is_open = true
 	_fade_t = 0.0
 	_root.modulate.a = 0.0
@@ -208,6 +234,7 @@ func open() -> void:
 		_hud_was = (h as CanvasItem).visible
 		(h as CanvasItem).visible = false
 	_fit()
+	history = RaceHistory.load_from(history_path)
 	refresh()
 	sounds.active = true
 	sounds.quiet_next_focus()
@@ -238,6 +265,10 @@ func title_words() -> Array:
 			return ["RET", "RETIRED"]
 		"dsq", "ghost":
 			var c := str(row.get("code", ""))
+			if c == "DNS":
+				return [c, "DID NOT START"]
+			if c == "DNC":
+				return [c, "DID NOT COMPETE"]
 			return [c if c != "" else "DSQ", "DISQUALIFIED"]
 		"dnf":
 			return ["DNF", "DID NOT FINISH"]
@@ -254,6 +285,61 @@ func _own() -> Dictionary:
 		if int(row["boat"]) == r.own_boat:
 			return row
 	return {}
+
+
+## The best line under the summary (menus.md §5) from the history before this race; "" without one or after an
+## abandoned race.
+func best_text() -> String:
+	var r := _race()
+	if r == null or history == null or host == null or _abandoned():
+		return ""
+	var row := _own()
+	var place := int(row.get("place", 0))
+	var t := float(row.get("time", NAN))
+	if str(row.get("code", "")) != "" or bool(row.get("projected", false)):
+		place = 0
+	return history.best_line(str(host.get("course")), str(host.get("class_id")), place, t)
+
+
+func _abandoned() -> bool:
+	var r := _race()
+	return r != null and (r.state == RaceText.RaceState.ABANDONED or r.end_reason == "abandoned")
+
+
+## This race's result as a history entry (menus.md §6), from her row and the session; {} when there is nothing to
+## record (no race, not open, an abandoned race).
+func history_entry() -> Dictionary:
+	var r := _race()
+	if r == null or host == null or not is_open or _abandoned():
+		return {}
+	var row := _own()
+	if row.is_empty():
+		return {}
+	var code := str(row.get("code", ""))
+	if code == "":
+		code = {"retired": "RET", "dnf": "DNF", "dsq": "DSQ", "ghost": "DSQ"}.get(r.end_reason, "")
+	var place := int(row.get("place", 0)) if code == "" else 0
+	var t := float(row.get("time", NAN)) if place > 0 else NAN
+	var g := float(row.get("gap", NAN)) if place > 0 else NAN
+	var s: GameSetup = host.call("session_setup")
+	return RaceHistory.entry(s.class_id, s.venue, s.course, r.result_rows.size(), s.ai_level,
+		s.weather if s.weather != "" else "custom", place, code, t, 0.0 if place == 1 else g)
+
+
+## Writes this race into the history once (menus.md §5 Recording): at the close, or when she leaves before it.
+func record() -> void:
+	if recorded or history == null:
+		return
+	var e := history_entry()
+	if e.is_empty():
+		return
+	recorded = true
+	var h := RaceHistory.load_from(history_path)  # the file as it is now, so nothing written since is lost
+	h.record(e, history_path)
+
+
+func _exit_tree() -> void:
+	record()
 
 
 ## The heading and the line under it: final results, or finishing with the count home (menus.md §5)
@@ -311,20 +397,13 @@ func table_rows() -> Array:
 		var g := "" if is_nan(float(row["gap"])) or float(row["gap"]) <= 0.0 else HudFormat.gap(row["gap"])
 		var pts := ""
 		if not is_nan(float(row["points"])):
-			var pv := float(row["points"])
-			pts = "%d" % int(pv) if fmod(pv, 1.0) == 0.0 else "%.1f" % pv
-		var skipper := "You" if b == r.own_boat else ""
-		var ai := str(row.get("ai", ""))
-		if skipper == "" and ai != "":
-			skipper = "AI · %s" % ai
-		elif skipper == "":
-			skipper = str(row.get("skipper", ""))
+			pts = HudFormat.points(float(row["points"]))
 		var code := str(row.get("code", ""))
 		var status := str(row.get("status", ""))
 		if code == "" and status != "":
 			code = status
-		out.append([place, str(r.sail_numbers.get(b, "")), str(r.boat_names.get(b, row["name"])), skipper, t, g, code,
-			pts])
+		# the same names as the HUD's ranking list (hud.md §10)
+		out.append([place, str(r.sail_numbers.get(b, "")), r.boat_label(b), r.skipper_label(b), t, g, code, pts])
 	return out
 
 
@@ -333,6 +412,7 @@ func refresh() -> void:
 	var r := _race()
 	if r == null:
 		return
+	build()
 	var tw := title_words()
 	if tw[0] != title.text or tw[1] != title.tagline_text:
 		title.set_words(tw[0], tw[1])
@@ -359,6 +439,11 @@ func refresh() -> void:
 	if ss != _sum_sig:
 		_sum_sig = ss
 		_build_summary(lines)
+	var bt := best_text()
+	best_label.text = bt
+	best_label.visible = bt != ""
+	if r.results_final:
+		record()
 	_fit_height()
 
 
@@ -443,15 +528,6 @@ func _build_summary(lines: Array) -> void:
 		summary_box.add_child(v)
 
 
-## The summary as text lines ("Label  value", tests)
-func summary_text() -> Array[String]:
-	var out: Array[String] = []
-	var c := summary_box.get_children()
-	for i in range(0, c.size() - 1, 2):
-		out.append("%s  %s" % [(c[i] as Label).text, (c[i + 1] as Label).text])
-	return out
-
-
 # ---- layout ----
 
 ## The panel beside the title, or under it when narrow or portrait (menus.md §5); the finish view frames the boat
@@ -524,18 +600,20 @@ func _input(e: InputEvent) -> void:
 ## The actions (menus.md §5): "again" (this setup, a new seed), "setup" (this setup remembered, the main menu on the
 ## race card), "menu".
 func press(id: String) -> void:
+	record()
 	action_requested.emit(id)
 	match id:
 		"again":
 			GameSetup.next = (host.call("session_setup") as GameSetup).again()
-			_change(host.scene_file_path if host != null and host.scene_file_path != "" else SAIL_SCENE)
+			_change(host.scene_file_path if host != null and host.scene_file_path != "" else SAIL_SCENE,
+					SceneFade.line_for(GameSetup.next))
 		"setup":
 			remember_setup()
 			MainMenu.open_on = "quick"
-			_change(MAIN_MENU)
+			_change(MAIN_MENU, SceneFade.LINE_MENU)
 		"menu":
 			MainMenu.open_on = ""
-			_change(MAIN_MENU)
+			_change(MAIN_MENU, SceneFade.LINE_MENU)
 
 
 ## This session's setup becomes the remembered one (menus.md §1), saved.
@@ -549,6 +627,6 @@ func remember_setup() -> void:
 	s.save_file()
 
 
-func _change(path: String) -> void:
+func _change(path: String, line := "") -> void:
 	if act:
-		SceneFade.change(get_tree(), path)
+		SceneFade.change(get_tree(), path, line)

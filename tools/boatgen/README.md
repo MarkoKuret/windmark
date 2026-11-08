@@ -38,7 +38,8 @@ Nothing else: the GLB writer, triangulation, lofting and hydrostatics are in thi
 Previews in `previews/`: `<id>_upwind.png` (heeled, trimmed, demo livery), `<id>_downwind.png` (spinnaker set),
 `<id>_profile.png` (the exported model as is, dry, from starboard), `<id>_deck.png` (cockpit and deck
 hardware), close-ups `<id>_cockpit.png` (from aft, looking forward), `<id>_mastbase.png` (mast foot, halyard leads,
-chainplates) and `<id>_bow.png` (dry and low: stem, forefoot, bilge turn), `<id>_detail.png` (close on the cabin side and side deck: texture set and baked AO), `<id>_uv.png` (0.25 m checker on uv0 of every surface) and `<id>_lines.png` (lines plan: profile with
+chainplates), `<id>_bow.png` (dry and low: stem, forefoot, bilge turn), `<id>_stern.png` (dry and low from the
+starboard quarter: transom, run, chine, rudders), `<id>_detail.png` (close on the cabin side and side deck: texture set and baked AO), `<id>_uv.png` (0.25 m checker on uv0 of every surface) and `<id>_lines.png` (lines plan: profile with
 buttocks, half-breadths with waterlines, body plan).
 
 ## Tests
@@ -48,8 +49,8 @@ cd tools/boatgen
 python3 -m unittest discover -s tests
 ```
 
-About 30 s. `tests/fixtures/` holds generator test classes for features no shipped class uses yet (a
-symmetric spinnaker on a pole); the headless Godot import test (`game/tests/run_boat_import_test.sh`) builds and
+About 30 s. `tests/fixtures/` holds generator test classes for features they keep covered (a symmetric
+spinnaker on a pole, which wm9 now flies); the headless Godot import test (`game/tests/run_boat_import_test.sh`) builds and
 checks them too.
 
 ## Frames and units
@@ -69,7 +70,7 @@ All base fields are those of `docs/specs/data_format.md` §3 and are used as spe
 `hull.{loa, lwl, beam_max, bwl, draft_canoe, displacement, prismatic, section_shape, rocker, freeboard,
 transom_width, stem_x, transom_x, max_beam_station, lcb_x, bow_fineness}`, `keel.{type, depth, chord_root,
 chord_tip, thickness, sweep, x, fin_mass, bulb_mass, bulb_length, bulb_diameter}`, `rudder.{type, depth,
-chord_root, chord_tip, thickness, x}`, `rig.{I, J, P, E, mast_height, mast_x, boom_height, fractional,
+chord_root, chord_tip, thickness, x, count, y, cant}`, `rig.{I, J, P, E, mast_height, mast_x, boom_height, fractional,
 bowsprit, pole}`, `sails[].{id, type, area, luff, tack_x}`, `crew.{count, weight}`; on code zeros and
 spinnakers also `sails[].{leech, foot, mid_girth, mid_girth_frac, luff_round, leech_round, foot_round,
 luff_round_pos, leech_round_pos, foot_round_pos}` (below).
@@ -83,6 +84,12 @@ How the generator reads a few of them:
   to the requested one (`hydrostatics.midship` and `midship_requested`).
 - `rocker.fwd` below `draft_canoe` gives a forefoot below the DWL (plumb-bow style); `rocker.aft` below
   `draft_canoe` gives an immersed transom and then needs `transom_x = -lwl/2`.
+- `rudder.count` 2 (twin rudders, `data_format.md` §3.3): the spade blade is drawn as for one rudder, then moved
+  out to `±y` and canted outward by `cant` about the fore-and-aft line through its top, which sits 4 cm inside the
+  hull's bottom where it stands (the highest bottom over the root chord); the tip reaches `-depth`. Each blade is
+  its own node (`rudder_port`, `rudder_starboard`) turning about its own stock; the tiller stands on its own stock on
+  the centreline (node `rudder`, the sidecar's `rig.rudder_stock`); with a wheel there is no `rudder` node. No
+  shadow proxy for the blades (under the water).
 - `lcb_x` is the LCB target (default 53.5 % LWL aft of the forward end when absent).
 - `max_beam_station` and `bow_fineness` shape the sheer plan view with the rule of `collisions.md` §2.1, so the
   2-D collision outline and the 3-D deck edge agree.
@@ -120,6 +127,28 @@ All keys are optional; with none the sail keeps the standard proportions above (
 | `mid_girth_frac` | of the foot | 0.3 to 1.2 | the same as a fraction of the foot along its round (default asym 0.76, sym 0.95, code zero 0.56); use one of the two |
 | `luff_round`, `leech_round`, `foot_round` | of the edge | -0.1 to 0.3 | greatest depth of the edge's curve over its straight line: luff bows forward, leech aft, foot down; negative is a hollow |
 | `luff_round_pos`, `leech_round_pos`, `foot_round_pos` | along the edge | 0.1 to 0.9 | where that depth sits: luff and leech from the bottom corner (0.45 by default, so fullest just below half height), foot from the tack (0.5) |
+
+### A lofted kite
+
+A kite whose class file names a kite shape file (`visual.sails.<id>.set.shape`, `data/sails/<shape>.kite_shape.json`,
+`docs/specs/data_format.md` §3.7.6) is lofted by `boatgen/kite_loft.py` (`docs/specs/sail_visuals.md` §6.5): per
+measured apparent wind angle, every grid row becomes a convex section of the measured camber, draft and entry with
+the row's flat girth as its arc length, turned by the measured twist; then the twist and camber are corrected to the
+kite as it flies at its nominal trim (the class's optimum kite angle from `data/perf/<id>.perf.json`, when there is
+one) and the clew is hooked and lifted to face its sheet. The shapes go into the sidecar's `sails.<id>.loft`
+(generated, never hand-edited); the game draws them when the set block's `model` is `loft`. It adds about 10 s to a
+build. `tests/test_kite_loft.py` checks the file, the sections and the J/80 loft on wm7.
+
+A kite shape file of `kind` `surface` is a complete measured flying shape instead (`boatgen/kite_surface.py`,
+`docs/specs/sail_visuals.md` §6.5 "The surface source"): the measured surface is resampled onto the class grid by
+stripe and girth share and mapped onto the class's corners (the tack and the head where the flat sail has them, the
+clew where the measured foot and leech, scaled by the class's, put it, the depth scaled with the chord); no fit, no
+section solve; then the reach's foot sag is partly lifted out (`foot_lift`). The asymmetrics (wm7, wm10, wm12, wm16) fly the AC33 benchmark
+asymmetric (`data/sails/ac33_asym`), the symmetrics on a pole (wm9, wm21) the IACC series
+(`data/sails/iacc_sym_series`). `python3 -m boatgen.kite_surface ac33 <Spinnaker_high_twist_16deg.igs>` rewrites
+the AC33 file from its source geometry (DataShare, `docs/THIRD_PARTY.md`; read by `boatgen/iges.py`, nothing in it
+is run); `python3 -m boatgen.kite_surface render` draws every surface alone for a check of the raw data.
+`tests/test_kite_surface.py` checks the files, the series against its published foot cambers and the mapping.
 
 How the luff and leech rounds and the mid girth interact: with neither round given, both are solved together to
 reach the mid girth (the default); with one given, the other is solved; with both given, the mid girth is the
@@ -176,14 +205,18 @@ Every key is optional; defaults scale with LOA.
 | `hull.bilge_fillet` | 0.12 | bilge-turn fairing radius as a fraction of the station depth (keel to sheer); 0 leaves the raw curves |
 | `hull.lcb_fraction` | 0.535 | LCB target when `hull.lcb_x` is absent |
 | `hull.chine_start` | 0.42 | where a hard chine begins, fraction of LOA aft of the stem |
+| `hull.counter_height` | none | a counter stern: aft of the waterline the profile runs on as a smooth cubic (the keel line's slope continued at the waterline end) up to this height above the DWL at the transom, so a long stern overhang ends in a small transom instead of the keel line's power law meeting the sheer; needs `rocker.aft` = `draft_canoe` |
 | `deck.cockpit` | length 0.30 LOA, width 0.62, depth 0.42 (LOA/12)^0.5, open_transom true, aft_deck 0 | cockpit well: width as a fraction of the local half-beam |
-| `deck.cabin` | height 0.26 (LOA/12)^0.6, meet_aft_of_mast 0.05 (LOA/12)^0.5, slope_from 0.3, width 0.58, side_rake 0.35, edge_radius 0.05 (LOA/12)^0.5, windows true | the coachroof (`docs/specs/data_format.md` §3.7.2: height aft, where the top meets the deck, where it starts to slope, base width, side rake, edge radius; `length` instead of `meet_aft_of_mast`); `null` for a flush deck |
+| `deck.cabin` | height 0.26 (LOA/12)^0.6, meet_aft_of_mast 0.05 (LOA/12)^0.5, slope_from 0.3, width 0.58, side_rake 0.35, edge_radius 0.05 (LOA/12)^0.5, windows true | the coachroof (`docs/specs/data_format.md` §3.7.2: height aft, where the top meets the deck, where it starts to slope, base width, side rake, edge radius; `length` instead of `meet_aft_of_mast`); `null` for a flush deck (wm16), whose cockpit's forward bulkhead then takes the face's own rectangle of the deck plan (`Deck.face_frame`) |
 | `deck.nonslip_margin` | 0.05 | smooth gelcoat border around non-slip panels (m) |
 | `deck.toe_rail` | 0.035 (LOA/12)^0.4 | toe-rail size (m) |
 | `deck.lifelines` | LOA >= 9 m | stanchions, lifelines, pulpit and pushpit |
 | `deck.steering` | wheel from 11 m, else tiller | `wheel` or `tiller` |
-| `deck.wheel` | diameter min(0.855 cockpit width, 1.35 (LOA/12)^0.7), well false, hub_height (well) 0.62 (LOA/12)^0.5 else diameter/2 + 0.12 | the helm of a wheel boat (`docs/specs/data_format.md` §3.7.3): with `well` the wheel's lower part runs through a slot in the cockpit floor |
-| `deck.hatches` | 2 from 9 m, else 1 | foredeck hatch, plus one on the cabin top |
+| `deck.wheel` | diameter min(0.855 cockpit width, 1.35 (LOA/12)^0.7) (twin: min(0.45 cockpit width, 1.2 (LOA/12)^0.7)), well false, hub_height (well) 0.62 (LOA/12)^0.5 else diameter/2 + 0.12, twin false, spacing (twin) each rim 0.25 m inside the cockpit's side | the helm of a wheel boat (`docs/specs/data_format.md` §3.7.3): with `well` the wheel's lower part runs through a slot in the cockpit floor; with `twin` two wheels abreast, `spacing` m between the hubs, each with its own pedestal and slot |
+| `deck.hatches` | 2 from 9 m, else 1 | foredeck hatch, plus one on the cabin top (a flush deck, `cabin` null, has the foredeck hatch only) |
+| `deck.halyard_leads` | `painted` | the halyards where they lie on the deck, and their deck organisers: painted into the deck maps (`painted`), or kept as geometry in the game model (`modelled`, wm16: one continuous line from the mast foot through the organiser into the clutch at every distance; about 3,300 more triangles, no extra draw) |
+| `deck.grinders` | 0 | coffee-grinder pedestals (0 to 4) on the cockpit's centreline, 0.85 s forward of the traveller and 0.9 s apart: a carbon column, a gearbox head and two cranks with grips (about 700 triangles each in the game model, part of `body`, so no extra draw) |
+| `deck.coaming`, `deck.dodger`, `deck.offshore` | none | a shorthanded offshore deck (`docs/specs/data_format.md` §3.7.4): raised coamings, a hard dodger over the companionway (with a solar panel), foot braces, liferaft canister, stowed autopilot ram (`boatgen/offshore.py`) |
 | `keel.bulb_flat` | 1.25 | bulb cross-section width / height |
 | `rudder.sweep` | 0.10 | rudder quarter-chord sweep (rad) |
 | `rig.mast_chord` | 0.0105 · mast_height + 0.02 | mast section fore-and-aft size (m) |
@@ -195,6 +228,7 @@ Every key is optional; defaults scale with LOA.
 | `sails.<id>.clew_height` | 0.35 (LOA/12)^0.5 | headsail clew height above the deck (m) |
 | `sails.<id>.luff_frac` | 0.96 | headsail luff as a fraction of the forestay |
 | `sails.<id>.look` | per sail type, `docs/specs/sail_visuals.md` §4 | the run-time look of the sail (below) |
+| `sails.<id>.set` | per kite type, `docs/specs/sail_visuals.md` §4.1 | spinnakers only: the flying shape's set parameters (below) |
 
 `sails.<id>.look` holds any of the look parameters of `sail_visuals.md` §4: `fill_gain`, `fill_curve`,
 `flutter_amp`, `flutter_rate`, `flutter_rate_max`, `twist_top`, `camber`, `tack_line_max`, `furl_radius` (numbers
@@ -204,6 +238,40 @@ an asymmetric and 0.26 on a symmetric spinnaker; `twist_top` 0.45 on an asymmetr
 code zero) from the flat sail's chord extent `Sa`. Keys that do not apply to a type (`camber` on a main) are
 written only when the class file gives them. The old `depth` key (replaced by `camber`) is still accepted and
 not written.
+
+`sails.<id>.set` (spinnakers only; `data_format.md` §3.7.5) holds any of the kite set parameters of
+`sail_visuals.md` §4.1 (depth and draft by height, belly direction, twist, foot sag, girth, edge curl, head, clew
+and tack moves, `forward`, the forestay margins on a pole), each within its range (`classfile.SET_KEYS`; an unknown
+key, a value out of range or the block on another sail type is an error). The generator copies them into the
+sidecar's `sails.<id>.set` with every missing key filled from the kite type's defaults (`sail_set.SET_DEFAULTS`), and
+draws the preview poses, `kite_preview` and `<id>.sets.json` with them. They do not change the planform, the rule
+area or the performance tables. The game's kite tuner (`game/README.md`) writes this block.
+
+### Class character
+
+Each class is meant to read as its own design, from its own yard and era, at a glance from the chase camera and
+up close: the generator takes the class's design language from these keys (all optional; without them a class
+builds exactly as before). The materials they use are three slots of the shared atlas added for them: `alloy`
+(silver anodised aluminium, brushed), `bronze` (polished bronze, metallic) and `wood` (varnished teak or mahogany,
+glossy), so no extra draw call.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `hull.stem_curve` | 0 | a spoon bow: above the DWL the stem bows forward of the straight raked line by up to this (m), fullest a third of the way up, meeting the DWL and the stem head where the straight stem does (the waterline, the overhang and the hydrostatics stay; clamped so the profile stays a function of height). wm9 0.12, wm21 0.45 |
+| `deck.cockpit.width_aft` | = `width` | a tapered cockpit: the well's width at its aft end (of the local half-beam), linear to `width` at the forward end. The wheel must still fit (3.7.3) |
+| `deck.cabin.front` | `faired` | `upright`: a trunk cabin whose top slopes gently to `front_height` (0.75) of `height`, then drops along a quarter ellipse over `front_length` (0.12 s) to the deck, so the front stands nearly upright (the classic one-design, wm9) |
+| `deck.cabin.plan_round` | 0.2 | how far from the nose, as a fraction of the coachroof's length, its plan starts rounding in to the centreline (0.1 keeps the sides straight almost to the front) |
+| `deck.toe_rail` | 0.035 (LOA/12)^0.4 | the rail's size (m); 0 leaves it out (a flush grand-prix deck edge keeps only the rub strake) |
+| `deck.toe_rail_material` | `gelcoat` | `gelcoat` (a moulded lip), `alloy` (an anodised rail, wm12) or `wood` (a varnished rail, taller than wide with a flat top, wm9 and wm21) |
+| `deck.coaming_board` | none | `{"height": 0.12, "thickness": 0.03, "material": "wood"}`: low boards standing on the deck round the cockpit (along both sides, across the aft end on an aft deck, across the forward end on a flush deck), in `wood`, `gelcoat` or `carbon` |
+| `deck.hardware_finish` | `stainless` | `bronze`: the winches, cleats, clutch and organiser plates, tracks, cars, traveller and blocks in polished bronze, the tiller and the wheel's rim in varnished wood on alloy spokes (the classics); `black`: the same fittings in black anodised alloy (the carbon slot; the grand prix boat) |
+| `deck.hatch_style` | `flush` | `classic`: raised varnished-wood hatches with a framed lens, modelled in the game (tag `skylight_*`, about 60 triangles each) instead of the flush alloy hatches painted into the deck maps |
+| `rig.spars` | `carbon` | the mast, boom, spreaders, crane, sprit and pole: `carbon` (dark clear-coated), `alloy` (silver anodised, wm9 and wm21) or `white` (painted, the gelcoat slot, wm7) |
+| `rig.boom_section` | `rect` | `round`: an oval boom section (the classics) instead of the deep rounded rectangle |
+| `rig.runners` | false | running backstays: a wire each side from the mast (the hounds on a fractional rig, 0.78 of the height on a masthead one) down to a tackle block over the quarter, a padeye on the aft deck (or beside the cockpit) and the tail between the two |
+| `rig.jumpers` | false | jumper struts on the topmast (0.72 of the height, forward and outboard) with jumper stays to the masthead and down the mast (the classic masthead rig, wm21) |
+
+The classes as set: wm7 (sportboat) white painted spars, a small moulded toe rail; wm9 (classic one-design) a spoon bow, a trunk cabin with an upright front, a tapered cockpit with wood coaming boards, a wood toe rail, bronze hardware, classic hatches, alloy spars with a round boom, straight spreaders and runners; wm10 (offshore) as 3.7.4; wm12 (40-footer) an alloy toe rail; wm16 (grand prix) a flush deck edge and black hardware; wm21 (12 Metre style) a long spoon bow, a tapered cockpit with wood coaming boards, a wood toe rail, bronze hardware, classic hatches, alloy spars with a round boom, in-line spreaders, runners and jumpers. The colour language is in each class's livery file (`data/liveries`, `data_format.md` §8).
 
 ## How the geometry is made
 
@@ -230,7 +298,8 @@ rail and rub strake close it off. `Deck.surface` and `Deck.surface_z` give the w
 its sides, the cockpit floor, the deck) that the hardware and the rope leads sit on.
 
 **Appendages** (`appendages.py`). NACA 00xx fin and rudder lofted from root to tip; the bulb is a flattened body
-of revolution sized so its volume holds the bulb mass in lead. A transom-hung rudder has a sportboat's blade: a
+of revolution sized so its volume holds the bulb mass in lead. A `fin` keel (`keel.type`, wm9) has no bulb: the
+fin alone, down to the full draft. A transom-hung rudder has a sportboat's blade: a
 straight swept leading edge on the pintles, a neck narrowing to 0.6 of the root chord (at the root's thickness)
 from the hull's bottom up to the head, a taper below and a quarter-elliptical tip over the last 30 % of the immersed
 span; the immersed chords are scaled so the blade below the DWL keeps the class trapezoid's area. Its head sits
@@ -284,7 +353,7 @@ goes into the rudder head, a streamlined casting a wall thicker than the blade o
 chord, and the tiller butt sits in a slot in the head's forward end on its bolt (`Appendages.tiller_pivot`), and the pintle straps sit between the gudgeon arms below the transom's top. The builders tag each
 piece (`Part.add(..., tag=)`) and record what it is fitted to (`Part.attach(piece, *hosts)`); `Boat.attachment_gaps()`
 measures the gap of every attachment on the meshes as built, and `tests/test_attachments.py` holds it at 5 mm or
-less for wm7 and wm12. The same test checks the lifelines end by end (`Boat.lifelines`: the last 2 cm of every
+less for wm7, wm12 and wm10. The same test checks the lifelines end by end (`Boat.lifelines`: the last 2 cm of every
 segment within 1 mm of its stanchion, pushpit or pulpit; every stanchion's top and eye on its tier, with a segment
 ending on it from each side; the spacing between the pushpit, the stanchions and the pulpit 1 to 2.2 m) and the
 halyard leads (`Boat.rope_paths`: never inside the deck or coachroof, the spans along the surface within 5 mm of the
@@ -331,7 +400,7 @@ builds the game model and `Boat.write_game_glb` writes it with the shadow proxy:
 
 | | wm7 | wm12 |
 | --- | --- | --- |
-| nodes drawn without the sails | 4 (body, rudder, boom, mainsheet) | 5 (with the wheel) |
+| nodes drawn without the sails | 4 (body, rudder, boom, mainsheet) | 5 (with the wheel); wm16 6 (twin wheels) |
 | model triangles without the sails (full model: 72 k, 92 k) | ~51 k | ~60 k |
 
 The sidecar's `model` gives the game model's `triangles` and `surfaces` without the sails, `sail_triangles`, the
@@ -356,8 +425,10 @@ Nodes under the root (named after the class id):
 | node | pivot | note |
 | --- | --- | --- |
 | `body` | | every static part: hull, deck, keel, mast, rigging, hardware |
-| `rudder` | rudder stock, turns about the vertical | carries the tiller when steering is `tiller` |
-| `wheel` | wheel hub, turns about fore and aft | only with `wheel` steering |
+| `rudder` | rudder stock, turns about the vertical | carries the tiller when steering is `tiller`; with twin rudders only the tiller, on its own stock on the centreline |
+| `rudder_port`, `rudder_starboard` | each blade's own stock, turns about its canted axis (`rig.rudders`) | twin rudders only (`rudder.count` 2), in place of the blade in `rudder` |
+| `wheel` | wheel hub, turns about fore and aft | only with `wheel` steering (twin wheels: the port one) |
+| `wheel_2` | the starboard wheel's hub, turns about fore and aft | only with twin wheels (`deck.wheel.twin`) |
 | `boom` | gooseneck, turns about the vertical | carries the upper mainsheet block |
 | `mainsheet` | | tackle between boom and traveller; rebuild it as the boom moves |
 | `pole` | on the mast axis at the heel height, turns about the vertical | spinnaker pole, only for a class that flies a spinnaker on a pole (below) |
@@ -383,7 +454,7 @@ earlier material slots split by where they are: `hull_gelcoat`, `hull_boottop`, 
 `deck_gelcoat`, `deck_nonslip` (region `deck`), `transom`, `keel` (region `keel`), `rudder` (region `keel_colour`),
 `deck_face` (the coachroof's aft face, region `deck` on its own rectangle of the plan, `Deck.face_frame`), and
 `gelcoat`, `carbon` (spars, pedestal, wheel, tiller: dark and slightly glossy, the clear coat's orange peel, no
-weave), `metal`, `rubber`,
+weave), `metal`, `rubber`, `alloy`, `bronze`, `wood` (the class character finishes above),
 `glass`, `nonslip`, `antifouling`, `boottop` and the ropes (`rope` for the lifelines and the rope functions
 `rope_mainsheet`, `rope_halyard_main`, `rope_halyard_jib`, `rope_halyard_kite`, `rope_halyard_code`, `rope_control`,
 `rope_sheet`,
@@ -401,8 +472,8 @@ wraps each tile itself (`shaders/boat_atlas.gdshader`); a plain glTF viewer show
 | --- | --- | --- | --- |
 | `orange_peel` | gelcoat, boottop, transom, carbon (its clear coat) | 0.5 | ambientCG Plastic013A |
 | `diamond` | nonslip | 0.1 | procedural (textures.py): moulded raised-diamond non-slip, about 6 mm pitch |
-| `grain` | antifouling, rubber | 0.5, 0.1 | ambientCG Rubber004 |
-| `brushed` | metal | 0.2 | ambientCG Metal009 |
+| `grain` | antifouling, rubber, wood (varnish over a fine grain) | 0.5, 0.1, 0.4 | ambientCG Rubber004 |
+| `brushed` | metal, alloy (0.3), bronze (0.15) | 0.2 | ambientCG Metal009 |
 | `weave` | sailcloth | 0.5 | ambientCG Fabric062 (no normal map: the run-time sail mesh has no tangents) |
 | `braid` | rope and every `rope_*` slot | 0.05 | ambientCG Rope002 |
 
@@ -458,9 +529,9 @@ Positions in the body frame.
 | `waterline` | the DWL contour, port and starboard |
 | `buoyancy_samples` | skin samples up to the sheer with outward normal and area, for pressure integration at any heel and trim (`canoe_volume_check_m3` is their immersed volume by the divergence theorem) |
 | `collision_meshes` | closed low-poly hull (canoe body to the deck crown), fin, bulb and rudder slabs |
-| `rig` | mast step, masthead, hounds, forestay tack, boom pivot and axis, sprit end, rudder stock and axis, wheel hub, spreader tips, `sheet_leads` (headsail and flying-sail sheet lead block and winch, starboard side, with the drum diameter); with a pole: `pole_pivot`, `pole_axis`, `pole_length` (from the mast front) and `pole_end` (rest position, the spinnaker tack) |
+| `rig` | mast step, masthead, hounds, forestay tack, boom pivot and axis, sprit end, rudder stock and axis (with twin rudders the tiller's, plus `rudders`: each blade's `node`, `stock` and `axis`), wheel hub, spreader tips, `sheet_leads` (headsail and flying-sail sheet lead block and winch, starboard side, with the drum diameter); with a pole: `pole_pivot`, `pole_axis`, `pole_length` (from the mast front) and `pole_end` (rest position, the spinnaker tack) |
 | `model` | file, `triangles` and `surfaces` of the game model without the sails, `sail_triangles`, `full_triangles` (the full model), nodes, pivots |
-| `sails` | per sail: node, type, grid size, vertex order, flat area and target, centroid, corner vertices (tack, clew, head), `look` (the look parameters above, every applicable key filled); code zeros and spinnakers also `rule` (luff, leech, foot, mid girth and rule area of the planform) |
+| `sails` | per sail: node, type, grid size, vertex order, flat area and target, centroid, corner vertices (tack, clew, head), `look` (the look parameters above, every applicable key filled), spinnakers `set` (the set parameters above, every key filled); code zeros and spinnakers also `rule` (luff, leech, foot, mid girth and rule area of the planform) |
 
 ## Catamarans (`cat.py`, `cat_previews.py`)
 
@@ -492,8 +563,10 @@ transom frame.
 - No crew yet; headsail and kite sheets only on the posed previews (the engine draws them from
   `rig.sheet_leads`).
 - The flat spinnaker outline is a centreline projection; its flying shape comes from the simulation.
-- Surfaces per boat: one per node (4 or 5, a pole class 6) plus the sails.
-- Multihulls: catamarans only (below); no trimarans. A catamaran's two rudders are static in the body node (one
+- Surfaces per boat: one per node (4 or 5, a pole class, twin wheels or twin rudders 6) plus the sails.
+- Multihulls: catamarans only (above); no trimarans. A catamaran's two rudders are static in the body node (one
   `rudder` node cannot turn two rudders about two stocks), and the deck livery bake lays out a monohull deck.
+- A `fin` keel (no bulb) closes its tip with a domed cap whose bottom is at `keel.depth`; the ballast is then in the fin (`keel.fin_mass`), and the sidecar's
+  `hydrostatics.bulb` reads 0.
 - `sails[].leech` and `foot` are used for code zeros and spinnakers only; the hull fit leaves Cm as an outcome
   (see above).

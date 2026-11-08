@@ -2,8 +2,9 @@ class_name Settings
 extends RefCounted
 ## The player's settings (menus.md §3, controls.md §6): one ConfigFile per player, read by whatever needs them
 ## through Settings.current(), and applied to the parts of the game that have the option (apply_*). Every setting
-## here is one the game reads; a key an older build saved and this one dropped (captions, the voice volume) is
-## ignored on load and not written again.
+## here is one the game reads and one worth a row (docs/design/settings_audit_2026-11-07.md); a key an older build
+## saved and this one dropped (captions, the voice volume, the stick curve, the sheet key rate, the four hold or
+## toggle keys, the per-camera inversions, the smooth switch) is ignored on load and not written again.
 
 const VERSION := 1
 const DEFAULT_PATH := "user://settings.cfg"
@@ -15,24 +16,20 @@ static var _current: Settings = null
 # ---- controls (controls.md §6) ----
 var helm_mode := PlayerControls.HelmMode.SET_AND_HOLD
 var stick_dead_zone := 0.10
-var stick_curve := 1.6
-var sheet_rate := 1.0
-var let_fly_toggle := false
-var helm_fine_toggle := false
-var rankings_toggle := false
-var camera_boost_toggle := false
-var sheet_turns_auto_trim_off := false
+## the held keys (let fly, fine helm, the rankings, the camera boost) as toggles: one press on, the next off
+var keys_toggle := false
+## the sail plan's helm balance turns the boat with the helm centred (boat.md §2 `weather_helm_enabled`); off: she
+## holds her course with the helm centred
+var weather_helm := false
 ## 0 = off
 var vibration := 1.0
 
 # ---- cameras (cameras.md §3, §6; controls.md §4, §6) ----
 var camera_speed := 1.0
-var invert_orbit_x := false
-var invert_orbit_y := false
-var invert_look_x := false
-var invert_look_y := false
+## the orbit of the chase and aerial cameras and the look of the onboard and free cameras, together
+var invert_x := false
+var invert_y := false
 var heel_follow := 0.0
-var smooth_switch := false
 var reduced_motion := false
 
 # ---- HUD (hud.md §14) ----
@@ -47,6 +44,9 @@ var palette := "standard"
 var quality := SeaQuality.Tier.M
 ## the 3D view's share of the window's pixels in each direction (menus.md §3): 0 = Auto, else one of RENDER_SCALES
 var render_scale := 0.0
+## the screen-space anti-aliasing of the 3D view (water_render.md §7): "smaa", or "fxaa" (the device default on an
+## integrated GPU, menus.md §3)
+var aa := "smaa"
 var fullscreen := false
 ## the window mode was set this run (apply_display): after that only a display or capture change sets it
 var _mode_set := false
@@ -78,12 +78,10 @@ var bindings := {}
 
 ## key -> [section, field]; the file layout
 const FIELDS := {
-	"controls": ["helm_mode", "stick_dead_zone", "stick_curve", "sheet_rate", "let_fly_toggle", "helm_fine_toggle",
-		"rankings_toggle", "camera_boost_toggle", "sheet_turns_auto_trim_off", "vibration"],
-	"cameras": ["camera_speed", "invert_orbit_x", "invert_orbit_y", "invert_look_x", "invert_look_y", "heel_follow",
-		"smooth_switch", "reduced_motion"],
+	"controls": ["helm_mode", "stick_dead_zone", "keys_toggle", "weather_helm", "vibration"],
+	"cameras": ["camera_speed", "invert_x", "invert_y", "heel_follow", "reduced_motion"],
 	"hud": ["assist", "hud_density", "ui_scale", "palette"],
-	"graphics": ["quality", "render_scale", "fullscreen", "vsync", "fps_limit"],
+	"graphics": ["quality", "render_scale", "aa", "fullscreen", "vsync", "fps_limit"],
 	"audio": ["master_volume", "effects_volume", "signals_volume", "ambience_volume", "interface_volume"],
 	"menu": ["last_setup", "welcomed"],
 	"bindings": ["bindings"],
@@ -91,6 +89,8 @@ const FIELDS := {
 
 ## the render scale choices (menus.md §3); 0 is Auto
 const RENDER_SCALES := [0.0, 0.5, 0.67, 0.75, 0.85, 1.0]
+## the anti-aliasing choices (menus.md §3, water_render.md §7)
+const AA_MODES := ["smaa", "fxaa"]
 ## what Auto picks on a large or HiDPI window, and the window sizes that count as large
 const AUTO_RENDER_SCALE := 0.67
 const AUTO_LARGE := Vector2i(1920, 1200)
@@ -194,22 +194,24 @@ static func detect_gpu() -> Gpu:
 		OS.get_environment("SteamDeck") == "1")
 
 
-## The graphics a first start picks for an adapter class (menus.md §3): integrated GPUs tier L at 67 %, the Steam
-## Deck tier L at Auto (native on its screen), everything else the plain defaults (tier M, Auto).
+## The graphics a first start picks for an adapter class (menus.md §3): integrated GPUs tier L at 67 % with FXAA
+## (PERFORMANCE.md G5: SMAA's three passes are estimated at 1.5 to 3 ms on an Intel UHD 620 at 1080p), the Steam
+## Deck tier L at Auto (native on its screen) with SMAA, everything else the plain defaults (tier M, Auto, SMAA).
 static func device_graphics(gpu: Gpu) -> Dictionary:
 	match gpu:
 		Gpu.INTEGRATED:
-			return {"quality": SeaQuality.Tier.L, "render_scale": INTEGRATED_RENDER_SCALE}
+			return {"quality": SeaQuality.Tier.L, "render_scale": INTEGRATED_RENDER_SCALE, "aa": "fxaa"}
 		Gpu.STEAM_DECK:
-			return {"quality": SeaQuality.Tier.L, "render_scale": 0.0}
+			return {"quality": SeaQuality.Tier.L, "render_scale": 0.0, "aa": "smaa"}
 	var d := Settings.new()
-	return {"quality": d.quality, "render_scale": d.render_scale}
+	return {"quality": d.quality, "render_scale": d.render_scale, "aa": d.aa}
 
 
 func apply_device_defaults(gpu: Gpu) -> void:
 	var g := device_graphics(gpu)
 	quality = g["quality"]
 	render_scale = g["render_scale"]
+	aa = g["aa"]
 
 
 ## The defaults for this device: Settings.new() with the device's graphics (Reset section, the first-launch Skip).
@@ -265,8 +267,6 @@ func _set_checked(f: String, v: Variant) -> void:
 
 func _clamp() -> void:
 	stick_dead_zone = clampf(stick_dead_zone, 0.0, 0.30)
-	stick_curve = clampf(stick_curve, 1.0, 3.0)
-	sheet_rate = clampf(sheet_rate, 0.5, 2.0)
 	vibration = clampf(vibration, 0.0, 1.0)
 	camera_speed = clampf(camera_speed, 0.25, 3.0)
 	heel_follow = clampf(heel_follow, 0.0, 1.0)
@@ -277,6 +277,8 @@ func _clamp() -> void:
 	quality = clampi(quality, 0, 2) as SeaQuality.Tier
 	render_scale = 0.0 if render_scale < 0.25 else clampf(render_scale, 0.5, 1.0)
 	fps_limit = maxi(fps_limit, 0)
+	if not aa in AA_MODES:
+		aa = "smaa"
 	if not capture_preset in CAPTURE_PRESETS:
 		capture_preset = "off"
 	for f in BUSES:
@@ -313,49 +315,55 @@ func load_file(p := "") -> Error:
 	return OK
 
 
-## Back to the defaults of one section (the settings screen's reset), or of everything with "".
+## the fields a section's reset leaves alone (menus.md §3 Reset section): the display is the player's window mode
+const RESET_KEEPS := ["fullscreen"]
+
+
+## Back to the defaults of one section (the settings screen's reset; the display stays, RESET_KEEPS), or of
+## everything with "".
 func reset(section := "") -> void:
 	var fresh := device_defaults() if section in ["", "graphics"] else Settings.new()
 	for s in FIELDS:
 		if section == "" or s == section:
 			for f in FIELDS[s]:
-				set(f, fresh.get(f))
+				if section == "" or not f in RESET_KEEPS:
+					set(f, fresh.get(f))
 	if section == "" or section == "graphics":
 		capture_preset = fresh.capture_preset  # session only, but Reset section turns it off too
 
 
 # ---- apply ----
 
+## The helm key mode, the stick dead zone, the held keys as toggles (let fly and fine helm here; the rankings in
+## the HUD, the camera boost in the camera rig) and the vibration.
 func apply_controls(pc: PlayerControls) -> void:
 	pc.helm_mode = helm_mode
 	pc.stick_dead_zone = stick_dead_zone
-	pc.stick_gamma = stick_curve
-	pc.sheet_rate_scale = sheet_rate
-	pc.let_fly_toggle = let_fly_toggle
-	pc.helm_fine_toggle = helm_fine_toggle
-	pc.sheet_turns_auto_trim_off = sheet_turns_auto_trim_off
+	pc.let_fly_toggle = keys_toggle
+	pc.helm_fine_toggle = keys_toggle
 	pc.rumble.strength = vibration
 
 
+## The camera speed, the one inversion per axis on the orbit and the look alike, reduced motion, the camera boost
+## as a toggle (keys_toggle) and the onboard heel follow.
 func apply_cameras(rig: CameraRig) -> void:
 	var o := rig.options
 	o.speed = camera_speed
-	o.invert_orbit_x = invert_orbit_x
-	o.invert_orbit_y = invert_orbit_y
-	o.invert_look_x = invert_look_x
-	o.invert_look_y = invert_look_y
-	o.smooth_switch = smooth_switch
+	o.invert_orbit_x = invert_x
+	o.invert_orbit_y = invert_y
+	o.invert_look_x = invert_x
+	o.invert_look_y = invert_y
 	o.reduced_motion = reduced_motion
-	o.boost_toggle = camera_boost_toggle
+	o.boost_toggle = keys_toggle
 	rig.onboard.heel_follow = heel_follow
 
 
-## The assist preset, the rankings hold or toggle, the colour-blind palette (hud.md §16.2.1) and the instrument
-## density; the density key's choice is stored here and saved at once (kept per device: the settings file is the
-## device's).
+## The assist preset, the rankings key as a toggle (keys_toggle), the colour-blind palette (hud.md §16.2.1) and
+## the instrument density; the density key's choice is stored here and saved at once (kept per device: the
+## settings file is the device's).
 func apply_hud(hud: Hud) -> void:
 	hud.assist = assist
-	hud.rankings_toggle = rankings_toggle
+	hud.rankings_toggle = keys_toggle
 	HudStyle.set_palette(palette)
 	hud.density_auto = hud_density < 0
 	if hud_density >= 0:
@@ -481,18 +489,21 @@ static func upscaler(scale: float) -> Viewport.Scaling3DMode:
 	return Viewport.SCALING_3D_MODE_FSR if rd else Viewport.SCALING_3D_MODE_BILINEAR
 
 
-## Anti-aliasing (water_render.md §7): SMAA 1x on every tier, at the 3D render resolution after tone mapping and
-## before a spatial upscaler (FSR 1.0, MetalFX spatial), which wants an antialiased input. A temporal upscaler
-## (FSR 2, MetalFX temporal) antialiases by itself, so SMAA is off with it.
-static func screen_space_aa(mode: Viewport.Scaling3DMode) -> Viewport.ScreenSpaceAA:
+## Anti-aliasing (water_render.md §7): SMAA 1x on every tier, or FXAA where the `aa` setting says so (the device
+## default on an integrated GPU, menus.md §3), at the 3D render resolution after tone mapping and before a spatial
+## upscaler (FSR 1.0, MetalFX spatial), which wants an antialiased input. A temporal upscaler (FSR 2, MetalFX
+## temporal) antialiases by itself, so both are off with it. The sail scene's `--aa` wins for its run.
+static func screen_space_aa(mode: Viewport.Scaling3DMode, setting := "smaa") -> Viewport.ScreenSpaceAA:
 	match aa_override:
 		"off":
 			return Viewport.SCREEN_SPACE_AA_DISABLED
 		"fxaa":
 			return Viewport.SCREEN_SPACE_AA_FXAA
+		"smaa":
+			return Viewport.SCREEN_SPACE_AA_SMAA
 	if mode in [Viewport.SCALING_3D_MODE_FSR2, Viewport.SCALING_3D_MODE_METALFX_TEMPORAL]:
 		return Viewport.SCREEN_SPACE_AA_DISABLED
-	return Viewport.SCREEN_SPACE_AA_SMAA
+	return Viewport.SCREEN_SPACE_AA_FXAA if setting == "fxaa" else Viewport.SCREEN_SPACE_AA_SMAA
 
 
 static func upscaler_name(mode: Viewport.Scaling3DMode) -> String:
@@ -516,7 +527,7 @@ func apply_render_scale(win: Window) -> void:
 	var sc := effective_render_scale(win)
 	win.scaling_3d_scale = sc
 	win.scaling_3d_mode = upscaler(sc)
-	win.screen_space_aa = screen_space_aa(win.scaling_3d_mode)
+	win.screen_space_aa = screen_space_aa(win.scaling_3d_mode, aa)
 	if _resize_hooked != win:
 		if is_instance_valid(_resize_hooked) and _resize_hooked.size_changed.is_connected(_window_resized):
 			_resize_hooked.size_changed.disconnect(_window_resized)
@@ -564,24 +575,51 @@ func apply_audio() -> void:
 func apply_to_scene(scene: Node) -> void:
 	if scene == null:
 		return
-	var pc: Variant = scene.get("controls")
-	if pc is PlayerControls:
-		apply_controls(pc)
-	var rig: Variant = scene.get("rig")
-	if rig is CameraRig:
-		apply_cameras(rig)
-	var hud: Variant = scene.get("hud")
-	if hud is Hud:
-		apply_hud(hud)
-		var cv: Variant = scene.get("course_view")
-		if cv is Object and cv != null and "show_laylines" in cv:
-			cv.show_laylines = assist != Hud.Assist.MINIMAL
-			cv.show_zone = assist != Hud.Assist.MINIMAL
-	var sea: Variant = scene.get("sea")
-	if sea is Sea:
-		var sky: Variant = scene.get("sky")
-		apply_sea(sea, sky if sky is SkyRig else null)
+	for section in ["controls", "cameras", "hud", "graphics"]:
+		_apply_section(scene, section)
 	if scene.is_inside_tree():
 		apply_display(scene.get_tree().root)
 	apply_audio()
 	apply_bindings()
+
+
+## One setting changed on the settings screen, applied to a running sail scene at once (menus.md §2, §3): its
+## section's part of apply_to_scene (the volumes on the buses, the quality on the sea and sky, the controls, the
+## cameras, the HUD). The display settings are the caller's (apply_display, which may set the window mode).
+func apply_live(scene: Node, key: String) -> void:
+	if key.ends_with("_volume"):
+		apply_audio()
+	elif key == "bindings":
+		apply_bindings()
+	elif scene != null:
+		if key in FIELDS["controls"] or key in FIELDS["cameras"] or key in FIELDS["hud"]:
+			for section in ["controls", "cameras", "hud"]:  # the held keys reach all three
+				_apply_section(scene, section)
+		elif key == "quality":
+			_apply_section(scene, "graphics")
+
+
+## The part of a sail scene a settings section drives (graphics: the quality on the sea and sky).
+func _apply_section(scene: Node, section: String) -> void:
+	match section:
+		"controls":
+			var pc: Variant = scene.get("controls")
+			if pc is PlayerControls:
+				apply_controls(pc)
+		"cameras":
+			var rig: Variant = scene.get("rig")
+			if rig is CameraRig:
+				apply_cameras(rig)
+		"hud":
+			var hud: Variant = scene.get("hud")
+			if hud is Hud:
+				apply_hud(hud)
+				var cv: Variant = scene.get("course_view")
+				if cv is Object and cv != null and "show_laylines" in cv:
+					cv.show_laylines = assist != Hud.Assist.MINIMAL
+					cv.show_zone = assist != Hud.Assist.MINIMAL
+		"graphics":
+			var sea: Variant = scene.get("sea")
+			if sea is Sea:
+				var sky: Variant = scene.get("sky")
+				apply_sea(sea, sky if sky is SkyRig else null)

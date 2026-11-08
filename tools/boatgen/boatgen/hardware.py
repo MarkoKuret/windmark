@@ -151,7 +151,7 @@ def _turnbuckle_lp(length, r):
     return p
 
 
-def _wheel_lp(d, grip):
+def _wheel_lp(d, grip, classic=False):
     """The game model's wheel (about 1,100 triangles; it is near the camera): a smooth rim, 48 segments round and 10
     round its section, five spokes, the hub."""
     p = Part()
@@ -159,10 +159,11 @@ def _wheel_lp(d, grip):
     with segment_scale(1.0):
         th = np.linspace(0, 2 * np.pi, 49)[:-1]
         ring = np.stack([np.zeros_like(th), R * np.cos(th), R * np.sin(th)], -1)
-        p.add("rubber" if grip else "carbon", sweep(np.vstack([ring, ring[:1]]), circle(0.018 * d / 0.9, 10), caps=False))
+        p.add("wood" if classic else ("rubber" if grip else "carbon"),
+              sweep(np.vstack([ring, ring[:1]]), circle(0.018 * d / 0.9, 10), caps=False))
         for k in range(5):
             a = 2 * np.pi * k / 5
-            p.add("carbon", tube(np.array([[0, 0, 0], [0, R * np.cos(a), R * np.sin(a)]]), 0.012, 6))
+            p.add("alloy" if classic else "carbon", tube(np.array([[0, 0, 0], [0, R * np.cos(a), R * np.sin(a)]]), 0.012, 6))
         p.add("metal", revolve([(0, -0.05), (0.06, -0.05), (0.06, 0.05), (0, 0.05)], 12)
               .transformed(rot_axis([0, 1, 0], np.pi / 2)))
     return p
@@ -214,6 +215,48 @@ def winch(d, handle=False):
     p.add("metal", superellipsoid_box((r * 0.35, r * 0.28, 0.12 * d), 0.4, 6, 4, center=(r * 1.45, 0, 0.72 * d)))
     if handle:
         p.extend(winch_handle(d), translate([0, 0, 0.99 * d]))
+    return p
+
+
+def grinder(h):
+    """Coffee-grinder pedestal, h = height of the crank axle above the floor (local origin on the floor, x forward):
+    a flanged base, a slim tapered carbon column flaring into a round gearbox drum with its axle athwartships, and
+    two cranks 180 degrees apart, each a round arm from a hub on the axle end to a grip pointing outboard. Smooth
+    profiles throughout; about 700 triangles in the game model."""
+    lp = _LP[0] is not None
+    n = 12 if lp else 24
+    p = Part()
+    R = 0.085 * h                       # the drum's radius
+    p.add("metal", revolve([(0, 0), (0.15 * h, 0), (0.15 * h, 0.012 * h), (0.12 * h, 0.03 * h),
+                            (0.075 * h, 0.045 * h), (0, 0.045 * h)], n, sharp=(1,)))
+    col = [(0.075 * h, 0.04 * h), (0.062 * h, 0.12 * h), (0.052 * h, 0.45 * h), (0.046 * h, 0.72 * h),
+           (0.05 * h, h - 1.15 * R), (0.07 * h, h - 0.85 * R), (0, h - 0.85 * R)]
+    p.add("carbon", revolve(col, n, cap_ends=False))
+    # the drum: a capsule about the axle (y)
+    half = 0.075 * h
+    k = 4 if lp else 7
+    prof = [(0, -half - R)]
+    prof += [(R * np.sin(a), -half - R * np.cos(a)) for a in np.linspace(0.25, np.pi / 2, k)]
+    prof += [(R * np.sin(a), half - R * np.cos(a)) for a in np.linspace(np.pi / 2, np.pi - 0.25, k)]
+    prof += [(0, half + R)]
+    drum = revolve(prof, n, cap_ends=False).transformed(translate([0, 0, h]) @ rot_axis([1, 0, 0], -np.pi / 2))
+    p.add("carbon", drum)
+    arm = 0.27 * h
+    ang = np.radians(35.0)
+    for side, sg in ((1.0, 1.0), (-1.0, -1.0)):
+        y0 = side * (half + 0.8 * R)
+        ya = side * (half + R + 0.03 * h)
+        p.add("metal", tube(np.array([[0, y0, h], [0, ya + side * 0.012 * h, h]]), 0.025 * h, 8 if lp else 12))
+        tip = np.array([sg * arm * np.cos(ang), ya, h + sg * arm * np.sin(ang)])
+        hub = np.array([0, ya, h])
+        p.add("metal", tube(np.array([hub, tip]), 0.018 * h, 6 if lp else 10))
+        p.add("metal", superellipsoid_box((0.06 * h, 0.04 * h, 0.06 * h), 0.9, 8 if lp else 12, 4 if lp else 8,
+                                          center=hub))
+        g0 = tip + np.array([0, side * 0.015 * h, 0])
+        g1 = tip + np.array([0, side * 0.16 * h, 0])
+        p.add("rubber", tube(np.array([g0, g1]), 0.026 * h, 8 if lp else 12))
+        p.add("rubber", superellipsoid_box((0.056 * h, 0.03 * h, 0.056 * h), 0.9, 8 if lp else 12, 4 if lp else 8,
+                                           center=g1))
     return p
 
 
@@ -449,24 +492,25 @@ def rounded_path(pts, r, n=6):
     return np.array(out)
 
 
-def wheel(d, grip=True):
+def wheel(d, grip=True, classic=False):
     """Racing wheel in the local frame, axis along x (forward), centre at the origin: carbon rim with a dark grip
-    wrap (`grip`), five spokes, hub."""
+    wrap (`grip`), five spokes, hub; `classic` (the bronze finish) a varnished wood rim on alloy spokes."""
     if _LP[0] is not None:
-        return _wheel_lp(d, grip)
+        return _wheel_lp(d, grip, classic)
     p = Part()
     R = d / 2
+    spoke = "alloy" if classic else "carbon"
     th = np.linspace(0, 2 * np.pi, seg(49, 6))[:-1]
     ring = np.stack([np.zeros_like(th), R * np.cos(th), R * np.sin(th)], -1)
     rim = sweep(np.vstack([ring, ring[:1]]), circle(0.018 * d / 0.9, 10), caps=False)
-    p.add("rubber" if grip else "carbon", rim)
-    if grip:
+    p.add("wood" if classic else ("rubber" if grip else "carbon"), rim)
+    if grip and not classic:
         # inner carbon rim the spokes run into
         ring2 = ring * (1 - 0.05)
         p.add("carbon", sweep(np.vstack([ring2, ring2[:1]]), circle(0.009 * d / 0.9, 8), caps=False))
     for k in range(5):
         a = 2 * np.pi * k / 5
-        p.add("carbon", tube(np.array([[0, 0, 0], [0, R * np.cos(a), R * np.sin(a)]]), 0.012, 8))
+        p.add(spoke, tube(np.array([[0, 0, 0], [0, R * np.cos(a), R * np.sin(a)]]), 0.012, 8))
     p.add("metal", revolve([(0, -0.05), (0.06, -0.05), (0.06, 0.05), (0, 0.05)], 16)
           .transformed(rot_axis([0, 1, 0], np.pi / 2)))
     return p
@@ -484,6 +528,36 @@ def hatch(lx, ly):
         p.add("metal", superellipsoid_box((0.05, 0.07, 0.02), 0.4, 8, 4, center=(-lx / 2 + 0.01, sy * ly, 0.03)))
         p.add("rubber", superellipsoid_box((0.035, 0.09, 0.012), 0.4, 8, 4, center=(lx * 0.38, sy * ly, 0.039)))
     return p
+
+
+def classic_hatch(lx, ly):
+    """A classic raised hatch (class character, `hatch_style` "classic"): a varnished wood coaming box with a
+    framed lens on top, about 9 cm proud; modelled in the game (few triangles), not painted."""
+    p = Part()
+    h = 0.07
+    p.add("wood", superellipsoid_box((lx, ly, h), 0.15, 8, 4, center=(0, 0, 0.5 * h)))
+    p.add("wood", superellipsoid_box((lx + 0.04, ly + 0.04, 0.02), 0.2, 8, 4, center=(0, 0, h + 0.01)))
+    p.add("glass", superellipsoid_box((lx - 0.06, ly - 0.06, 0.012), 0.1, 8, 4, center=(0, 0, h + 0.024)))
+    return p
+
+
+# the deck hardware a class finish changes (`hardware_finish`): their stainless parts become bronze (the
+# classics) or black anodised alloy (the carbon slot: dark, slightly glossy)
+FINISH_TAGS = ("winch_", "horn_cleat_", "cam_cleat_", "clutches_", "organiser_", "jib_track_", "jib_car_", "traveller",
+               "mast_block_", "mainsheet_lower", "runner_block_")
+
+
+def apply_finish(part, finish):
+    """Move the stainless pieces of the tagged fittings to the finish's slot (in place)."""
+    slot = {"stainless": None, "bronze": "bronze", "black": "carbon"}[str(finish)]
+    if slot is None or "metal" not in part.slots:
+        return part
+    keep, moved = [], []
+    for g in part.slots["metal"]:
+        (moved if (g.tag or "").startswith(FINISH_TAGS) else keep).append(g)
+    part.slots["metal"] = keep
+    part.slots.setdefault(slot, []).extend(moved)
+    return part
 
 
 def mooring_chock(length):
@@ -666,6 +740,8 @@ def place_all(cls, hull, deck, rig, lod=0):
     x_prim = deck.xc1 - 0.42 * (deck.xc1 - deck.xc0)
     d_prim = 0.14 * s if not small else 0.10 * s
     y_prim = float(deck.yc(x_prim)) + 0.11 * s + d_prim * 0.55
+    if deck.coaming is not None:                    # on the middle of the coaming's flat top
+        y_prim = float(deck.yc(x_prim)) + 0.5 * deck.coaming["w"]
     for side in (1, -1):
         hw.extend(on_surface(deck, winch(d_prim, handle=fine and side < 0), x_prim, side * y_prim, yaw=np.pi / 2 * side),
                   tag=f"winch_primary_{side}")
@@ -674,6 +750,8 @@ def place_all(cls, hull, deck, rig, lod=0):
     if not small:
         x_sec = deck.xc1 - 0.8 * s
         y_sec = float(deck.yc(x_sec)) + 0.12 * s + 0.4 * d_prim
+        if deck.coaming is not None:
+            y_sec = float(deck.yc(x_sec)) + 0.5 * deck.coaming["w"]
         for side in (1, -1):
             hw.extend(on_surface(deck, winch(d_prim * 0.8), x_sec, side * y_sec), tag=f"winch_secondary_{side}")
             hw.attach(f"winch_secondary_{side}", "deck")
@@ -899,46 +977,81 @@ def place_all(cls, hull, deck, rig, lod=0):
                 hw.extend(on_surface(deck, horn_cleat(0.2 * s), x, side * y), tag=f"horn_cleat_{side}_{x:.2f}")
                 hw.attach(f"horn_cleat_{side}_{x:.2f}", "deck")
 
+    # --- coffee-grinder pedestals on the cockpit's centreline forward of the traveller (visual.deck.grinders)
+    for k in range(int(d.get("grinders", 0) or 0)):
+        xg = x_tr + (0.85 + 0.9 * k) * s
+        if xg > deck.xc1 - 0.45 * s:
+            raise ValueError(f"grinder {k + 1} at {xg:.2f} m does not fit the cockpit forward of the traveller "
+                             "(visual.deck.grinders)")
+        hw.extend(on_surface(deck, grinder(0.88), xg, 0.0), tag=f"grinder_{k}")
+        hw.attach(f"grinder_{k}", "deck")
+
     # --- hatches
+    # the foredeck hatch (a flush deck has it too, its sail hatch forward of the mast)
+    x_fh = max(deck.xk1 + 0.55 * s, rig.x_mast + 0.55 * s)
+    classic = d.get("hatch_style", "flush") == "classic"
+    # a classic raised hatch is modelled (tag `skylight`), a flush one painted with its box on the deck node
+    mk, pre = (classic_hatch, "skylight") if classic else (hatch, "hatch")
+    if x_fh < L - 1.2 * s:
+        hw.extend(on_surface(deck, mk(0.6 * s, 0.6 * s), x_fh, 0.0, conform=not classic), tag=f"{pre}_fore")
+        hw.attach(f"{pre}_fore", "deck")
     if deck.has_cabin:
-        x_fh = max(deck.xk1 + 0.55 * s, rig.x_mast + 0.55 * s)
-        if x_fh < L - 1.2 * s:
-            hw.extend(on_surface(deck, hatch(0.6 * s, 0.6 * s), x_fh, 0.0, conform=True), tag="hatch_fore")
-            hw.attach("hatch_fore", "deck")
         x_rh = _cabin_hatch_x(deck, d)
         if x_rh is not None:
-            hw.extend(on_surface(deck, hatch(0.5 * s, 0.5 * s), x_rh, 0.0, conform=True), tag="hatch_cabin")
-            hw.attach("hatch_cabin", "deck")
+            hw.extend(on_surface(deck, mk(0.5 * s, 0.5 * s), x_rh, 0.0, conform=not classic), tag=f"{pre}_cabin")
+            hw.attach(f"{pre}_cabin", "deck")
+
+    # --- shorthanded-offshore fittings (data_format.md 3.7.4): hard dodger, foot braces, liferaft, autopilot ram
+    from . import offshore
+    if d.get("dodger") and deck.has_cabin:
+        hw.extend(offshore.dodger(deck, d["dodger"], s, lod))
+    off = d.get("offshore") or {}
+    if off.get("foot_braces"):
+        hw.extend(offshore.foot_braces(deck, [deck.xc1 - float(f) for f in off["foot_braces"]], s))
+    if off.get("liferaft"):
+        hw.extend(offshore.liferaft(deck, s))
+    if off.get("autopilot"):
+        hw.extend(offshore.autopilot_ram(deck, float(cls["rudder"]["x_stock"]) + 0.25 * s, s))
 
     # --- lifelines, pulpit and pushpit
     if d.get("lifelines"):
         lifelines = _lifelines(hw, hull, deck, s, lod)
+    apply_finish(hw, d.get("hardware_finish", "stainless"))
 
     # --- helm: a regatta helm (data_format.md 3.7.3), the wheel on a slim pedestal with a small head round its
     # shaft (no guard, no instrument pod), its lower part in a slot in the floor with `well`; or a tiller on the
     # rudder head
     helm = Part()
+    helms = []
     if deck.helm is not None:
         hm = deck.helm
-        x_w, zf, dw, hub = hm["x"], hm["floor_z"], hm["diameter"], hm["hub"]
+        x_w, dw = hm["x"], hm["diameter"]
         # the pedestal stands forward of the wheel, clear of the slot
-        xp = x_w + 0.12 if hm["slot"] is None else max(x_w + 0.12, hm["slot"]["x1"] + 0.1 * s)
+        # (clear of the wheel: the shaft shows between them and ends inside the head)
+        xp = x_w + 0.12 + 0.1 * s if hm["slot"] is None else max(x_w + 0.12, hm["slot"]["x1"] + 0.1 * s)
         zp = float(deck.floor_z(xp))
-        hw.add("carbon", revolve([(0, 0), (0.09 * s, 0), (0.085 * s, 0.02 * s), (0.045 * s, 0.08 * s),
-                                  (0.04 * s, hub[2] - zp - 0.04), (0, hub[2] - zp - 0.04)], 16, sharp=(1,))
-               .transformed(translate([xp, 0, zp])), tag="pedestal")
-        hw.attach("pedestal", "deck")
-        hw.add("carbon", superellipsoid_box((0.16 * s, 0.11 * s, 0.11 * s), 0.4, 12, 6, center=[xp - 0.02, 0, hub[2]]),
-               tag="binnacle")
-        hw.attach("binnacle", "pedestal")
-        hw.add("metal", tube(np.array([[x_w + 0.02, 0, hub[2]], [xp - 0.02, 0, hub[2]]]), 0.02, 10), tag="wheel_shaft")
-        hw.attach("wheel_shaft", "binnacle")
-        helm.extend(wheel(dw, grip=mid), translate(hub), tag="wheel")
-        helm.attach("wheel", "wheel_shaft")
-        helm_pivot = hub
+        for k, hub in enumerate(hm["hubs"]):
+            # twin wheels (data_format.md 3.7.3): the second one's pieces tagged with a suffix
+            sfx = "" if k == 0 else f"_{k + 1}"
+            yh = float(hub[1])
+            hw.add("carbon", revolve([(0, 0), (0.09 * s, 0), (0.085 * s, 0.02 * s), (0.045 * s, 0.08 * s),
+                                      (0.04 * s, hub[2] - zp - 0.04), (0, hub[2] - zp - 0.04)], 16, sharp=(1,))
+                   .transformed(translate([xp, yh, zp])), tag="pedestal" + sfx)
+            hw.attach("pedestal" + sfx, "deck")
+            hw.add("carbon", superellipsoid_box((0.16 * s, 0.11 * s, 0.11 * s), 0.4, 12, 6,
+                                                center=[xp - 0.02, yh, hub[2]]), tag="binnacle" + sfx)
+            hw.attach("binnacle" + sfx, "pedestal" + sfx)
+            hw.add("metal", tube(np.array([[x_w + 0.02, yh, hub[2]], [xp - 0.02, yh, hub[2]]]), 0.02, 10),
+                   tag="wheel_shaft" + sfx)
+            hw.attach("wheel_shaft" + sfx, "binnacle" + sfx)
+            h = Part()
+            h.extend(wheel(dw, grip=mid, classic=d.get("hardware_finish") == "bronze"), translate(hub), tag="wheel" + sfx)
+            h.attach("wheel" + sfx, "wheel_shaft" + sfx)
+            helms.append((h, hub))
+        helm, helm_pivot = helms[0]
     else:
         helm_pivot = None
-    return {"hardware": hw, "helm": helm, "helm_pivot": helm_pivot, "boom_hardware": boom_hw, "mainsheet": sheet,
+    return {"hardware": hw, "helm": helm, "helm_pivot": helm_pivot, "helms": helms, "boom_hardware": boom_hw, "mainsheet": sheet,
             "mainsheet_ends": (lower, upper, w_tr, s), "leads": leads, "rope_paths": rope_paths,
             "lifelines": lifelines}
 
@@ -983,14 +1096,16 @@ def tiller(app, deck, hull, s):
         p.add("metal", superellipsoid_box((0.16 * s, 0.07 * s, 0.07 * s), 0.35, 10, 5, center=head + [0.06 * s, 0, 0.0]),
               tag="tiller_socket")
         p.attach("tiller_socket", "tiller_stock")
+    # the tiller: carbon, or varnished wood on a classic (the bronze hardware finish)
+    tslot = "wood" if deck.cls["deck"].get("hardware_finish") == "bronze" else "carbon"
     length = 1.25 * s * (1.0 if app.transom_hung else 1.1)
     end = head + np.array([length, 0, 0.18 * s])
     t = np.linspace(0, 1, seg(12, 2))
     # straight out of the head, then a gentle rise to the hand
     path = head[None] + t[:, None] * (end - head)[None]
     path[:, 2] = head[2] + (end[2] - head[2]) * t ** 1.6 + 0.06 * s * np.sin(np.pi * t)
-    p.add("carbon", sweep(path, rounded_rect(ht, wt, 0.3 * wt, 3), scale_along=1.0 - 0.35 * t,
-                          up=np.array([0, 0, 1.0])), tag="tiller")
+    p.add(tslot, sweep(path, rounded_rect(ht, wt, 0.3 * wt, 3), scale_along=1.0 - 0.35 * t,
+                       up=np.array([0, 0, 1.0])), tag="tiller")
     p.attach("tiller", "tiller_socket")
     # extension lying along the tiller, universal joint at the end
     p.add("rubber", superellipsoid_box((0.05, 0.04, 0.04), 0.6, 8, 5, center=end), tag="tiller_joint")

@@ -33,7 +33,13 @@ enum Density { GLANCE, RACE, DATA }
 const DENSITY_NAMES := ["GLANCE", "RACE", "DATA"]
 const REFRESH := 0.25
 const FLASH_TIME := 1.2
+## hud.md §5.3: at Glance the sail strip shows this long after a sail key, a sail step or a busy press
+const STRIP_TIME := 3.0
 const MESSAGE_TIME := 3.0
+## the notes of the `boat_names` states (hud.md §16.4)
+const NOTE_NAMES_ALL := "Name tags: every boat nearby"
+const NOTE_NAMES_OFF := "Name tags: off"
+const NOTE_NAMES_WATCH := "Name tags: boats to watch"
 const TOAST_TIME := 1.5
 const ROUNDING_TIME := 6.0
 ## hud.md §16.4: name tags within this range of the viewed boat, m
@@ -53,14 +59,21 @@ const LADDER_STEP := 4.0
 const LADDER_CLEAR := 6.0
 ## controls.md §3: a View press shorter than this is a tap (density), longer the ranking list
 const VIEW_TAP := 0.3
-const RANK_W := [70.0, 260.0, 130.0, 120.0, 120.0]
-const RESULT_W := [70.0, 220.0, 200.0, 120.0, 170.0, 110.0, 90.0, 90.0]
+const RANK_W := [70.0, 90.0, 260.0, 170.0, 130.0, 120.0]
+const RESULT_W := [70.0, 90.0, 220.0, 170.0, 170.0, 110.0, 90.0, 90.0]
 
-var assist := Assist.STANDARD
+var assist := Assist.STANDARD:
+	set(a):
+		if a != assist:
+			assist = a
+			_bump()
 ## the instrument density (hud.md §16.1); while `density_auto` it follows the screen (default_density)
 var density := Density.RACE:
 	set(d):
-		density = clampi(d, 0, 2) as Density
+		var nd := clampi(d, 0, 2) as Density
+		if nd != density:
+			density = nd
+			_bump()
 var density_auto := true
 var values := HudValues.new()
 var race := RaceHudValues.new()
@@ -77,8 +90,10 @@ var camera_rig: Object = null
 ## a camera without a rig (previews, tests) and its kind ("chase", "onboard", "aerial", "free")
 var camera: Camera3D = null
 var camera_kind := "chase"
-## name tags on (the `boat_names` action) and the boats the player selected for a tag
+## name tags on (the `boat_names` action, hud.md §16.4) and the boats the player selected for a tag
 var show_names := true
+## the all state of `boat_names`: every boat within TAG_RANGE gets a tag; off (watch): those with a rules relation
+var names_all := false
 ## controls.md §7 world_tags: the world tags (mark tag, next-mark arrow, tack point, name tags, edge pointers) shown
 var world_tags := true
 ## the selected boat (hud.md §16.4.1): boat -> true, at most one; see selected_boat, select, clear_selection
@@ -86,8 +101,7 @@ var selected := {}
 ## the pointer picks (off while the scene's pause menu is open)
 var pick_enabled := true
 ## hud.md §16.7: the selected boat's card, refreshed with the texts; empty without one. Keys: boat, head, name,
-## place, fleet, dist [value, unit], brg [value, unit], speed [value, unit], hdg [value, tack letter], course,
-## rules, rules_col, rule_text, penalty, col (her tag colour), and the raw values d_m, brg_rad, rel_rad, v, psi
+## place, fleet, course (her standing), gap_m, rules, rules_col, rule, penalty, col (her tag colour)
 var card := {}
 var sim: SimSource
 ## the screen the HUD lays out for, when set (tests, previews); zero: its viewport's
@@ -100,7 +114,6 @@ var world: HudCanvas
 var inst_page: HudCanvas
 var toast_block: HudCanvas
 var bug_block: HudCanvas
-var wind_page: HudCanvas
 var feed_block: HudCanvas
 ## the top centre lane: start block, penalty panel, rules line, banner, prompt (visible while the sim has a race)
 var race_panel: Control
@@ -141,6 +154,9 @@ var rankings_toggle := false
 
 var _refresh_t := INF
 var _flash_t := 0.0
+var _strip_t := 0.0
+## the gamepad's highlighted sail slot (PlayerControls.sail_highlight), -1 none (hud.md §5.3)
+var sail_highlight := -1
 var _message_t := 0.0
 var _toast_t := 0.0
 var _rounded_t := 0.0
@@ -152,19 +168,37 @@ var _wired: PlayerControls = null
 var _map_sim: SimSource = null
 var _k := 1.0
 var _ladder_shapes: Array = []
+## items() for the density, phase and assist of `_items_key`
+var _items: Array[String] = []
+var _items_key := []
+var _canvases: Array[HudCanvas] = []
+## the content version of the blocks that read only the tick's values, the texts and the settings (hud.md §1):
+## raised by _bump whenever those may have changed; the frame keys (HudCanvas.memo_frame) come from the same
+## counter, so a block that turns dynamic never meets a key it was built under
+static var _versions := 0
+var _version := 0
+var _phase_seen := ""
+var _palette_seen := ""
+var _camera_seen := false
 ## where edge pointers run in portrait (hud.md §16.5), screen px; empty in landscape (HudPaint.edge_pointer's own box)
 var edge_box := Rect2()
 
 
-
-## HudValues.Colour -> token, in the colour-blind palette in use (hud.md §16.2.1)
+## HudValues.Colour -> token, in the colour-blind palette in use (hud.md §16.2.1); read only
 static func colours() -> Dictionary:
-	return {
-		HudValues.Colour.NONE: HudStyle.PAPER,
-		HudValues.Colour.GREEN: HudStyle.STBD,
-		HudValues.Colour.YELLOW: HudStyle.MARK,
-		HudValues.Colour.RED: HudStyle.PORT,
-	}
+	if _colours_palette != HudStyle.palette:
+		_colours = {
+			HudValues.Colour.NONE: HudStyle.PAPER,
+			HudValues.Colour.GREEN: HudStyle.STBD,
+			HudValues.Colour.YELLOW: HudStyle.MARK,
+			HudValues.Colour.RED: HudStyle.PORT,
+		}
+		_colours_palette = HudStyle.palette
+	return _colours
+
+
+static var _colours := {}
+static var _colours_palette := ""
 
 func _init() -> void:
 	name = "Hud"
@@ -172,16 +206,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	race.hud_event.connect(func(kd: String, d: Dictionary) -> void: hud_event.emit(kd, d))
 	world = _block("World", HudPaint.world)
+	world.dynamic = true
 	inst_page = _block("Instruments", HudPaint.instruments)
 	toast_block = _block("InstrumentsChip", HudPaint.toast)
 	toast_block.visible = false
 	bug_block = _block("RaceBug", HudPaint.bug)
-	wind_page = _block("Wind", HudPaint.wind)
 	feed_block = _block("Feed", HudPaint.feed)
 	map_view = CourseMapView.new()
 	map_view.name = "CourseMap"
 	map_view.values = race
 	map_view.visible = false
+	map_view.dynamic = true
 	add_child(map_view)
 	race_panel = Control.new()
 	race_panel.name = "Race"
@@ -201,11 +236,13 @@ func _init() -> void:
 	arrow_view.name = "Rounding"
 	next_panel.add_child(arrow_view)
 	mark_arrow_block = _block("MarkArrow", HudPaint.mark_arrow)
+	mark_arrow_block.dynamic = true
 	card_block = _block("BoatCard", HudPaint.boat_card)
 	card_block.visible = false
 	radar = RadarView.new()
 	radar.name = "Radar"
 	radar.values = race
+	radar.dynamic = true
 	add_child(radar)
 	map_view.radar = radar
 	helm_block = _block("Boat", HudPaint.helm)
@@ -241,7 +278,18 @@ func _block(n: String, painter: Callable, parent: Node = self, bind_hud := true)
 # ---- texts ----
 
 func _put(key: String, text: String, colour := HudStyle.PAPER, value := "", unit := "") -> void:
+	var old: Variant = texts.get(key)
 	texts[key] = {"text": text, "col": colour, "value": value, "unit": unit}
+	if old == null or old["text"] != text or old["col"] != colour or old["value"] != value or old["unit"] != unit:
+		_bump()
+
+
+## What the blocks read may have changed (hud.md §1): the blocks that do not follow the camera or the frame time
+## build again at their next refresh.
+func _bump() -> void:
+	_versions += 1
+	_version = _versions
+	HudCanvas.content_version = _version
 
 
 ## the full text of an item ("" when it shows nothing)
@@ -293,52 +341,37 @@ func set_density(d: int) -> void:
 ## the phase the density table uses: "free" (no race), "pre", "beat", "run", "reach", "rounding", "penalty"
 func phase() -> String:
 	var r := race
-	if not r.active:
+	if not r.on_course():
 		return "free"
 	if not r.started:
 		return "pre"
 	if r.penalty_visible:
 		return "penalty"
-	if r.next_step > 0 and not r.finished and (r.next_dist <= 6.0 * r._loa or _rounded_t > 0.0):
+	if r.next_step >= 0 and not r.finished and (r.next_dist <= 6.0 * r._loa or _rounded_t > 0.0):
 		return "rounding"
 	return r.leg_type if r.leg_type != "" else "beat"
 
 
 ## The items the density and the assist show now (hud.md §16.1, §14): instrument cells ("bsp", "twa_dial",
-## "twa", "hdg", "vmg_kn", "awa", "sog", "cog", "aws", "heel_bar"; no target speed, hud.md §4), "bug", "bug_lap",
-## "bug_gaps", "wind_page", "shift", "feed", "feed_own", "start_min", "start_full", "hint", "radar", "helm".
+## "twa", "hdg", "tws", "heel_bar", "vmg_kn", "awa", "sog", "cog", "twd", "aws"; no target speed, hud.md §4), "bug",
+## "bug_lap", "bug_gap" (the leader gap), "bug_ahead" (the boat ahead), "bug_gaps" (the boat behind), "shift" (the
+## chip in the heading cell),
+## "feed" (every event, 6 lines), "feed_own" (the viewed boat's events, 3 lines), "start_min", "start_full", "hint",
+## "mark_eta", "mark_brg" (the mark tag's second line), "radar", "helm". Race is the racer's list: speed, the dial,
+## heading, heel, the true wind speed, the mark's distance and time, rank and gap; the rest is Data.
 func items() -> Array[String]:
-	var out: Array[String] = ["bsp", "twa_dial", "twa", "radar", "helm"]
 	var ph := phase()
-	var lvl := density
-	var data := ["vmg_kn", "awa", "sog", "cog", "aws", "heel_bar"]
-	match ph:
-		"free":
-			if lvl >= Density.RACE:
-				out.append_array(["hdg", "wind_page"])
-			if lvl == Density.DATA:
-				out.append_array(["awa", "sog", "cog", "aws", "heel_bar"])
-		"pre":
-			out.append("start_min" if lvl == Density.GLANCE else "start_full")
-			if lvl >= Density.RACE:
-				out.append_array(["hdg", "wind_page", "bug", "feed"])
-			if lvl == Density.DATA:
-				out.append_array(data)
-				out.append("bug_lap")
-		_:
-			out.append("bug")
-			if lvl == Density.GLANCE:
-				out.append("feed_own")
-			else:
-				out.append_array(["hdg", "wind_page", "shift", "bug_lap", "feed"])
-				if lvl == Density.DATA:
-					out.append_array(data)
-					out.append_array(["bug_gaps", "hint"])
-	if not shows("shift"):
-		out.erase("shift")
-	if not shows("sail_hint"):
-		out.erase("hint")
-	return out
+	var key := [int(density), ph, int(assist), race.free]
+	if key != _items_key:
+		_items = HudItems.of(self, ph)
+		_items_key = key
+	return _items
+
+
+## hud.md §16.1, §16.3: the shift chip shows now in the page's heading cell (the shift item, a lift or a header of
+## 2 degrees or more)
+func shift_chip_shown() -> bool:
+	return has_item("shift") and text_of("shift") != "" and race.shift_kind != ""
 
 
 func has_item(what: String) -> bool:
@@ -352,7 +385,7 @@ func dial_reference() -> float:
 	var dn := values.vmg_dn_twa
 	if is_nan(up) or is_nan(dn):
 		return NAN
-	if race.active and race.started and race.next_step > 0 and race.leg_type != "":
+	if race.on_course() and race.started and race.next_step >= 0 and race.leg_type != "":
 		match race.leg_type:
 			"beat":
 				return up
@@ -412,12 +445,13 @@ func flag_rule() -> String:
 	return RaceText.PREP_MEANING[clampi(race.prep_flag, 0, 4)].to_upper()
 
 
-## the feed lines the density shows: 6 at Data, 3 at Race, the own ones at Glance
+## the feed lines the density shows: every event, 6 lines, at Data; the viewed boat's own, 3 lines, at Glance and Race
 func feed_lines() -> Array:
 	var out := []
-	var n := 6 if has_item("feed") and density == Density.DATA else 3
+	var all := has_item("feed")
+	var n := 6 if all else 3
 	for l in race.feed:
-		if has_item("feed") or (has_item("feed_own") and l.own):
+		if all or (has_item("feed_own") and l.own):
 			out.append(l)
 	return out.slice(maxi(out.size() - n, 0))
 
@@ -440,6 +474,7 @@ func tick(s: SimSource, boat: int) -> void:
 	race.tick(s, boat)
 	radar.sim = s
 	_since_tick = 0.0
+	_bump()
 
 
 ## The HUD keys of this frame (controls.md §2): rankings (Tab, or a long View press), the course map (M), radar zoom
@@ -473,7 +508,7 @@ func ui_input(raw: RawInput, dt := 1.0 / 60.0) -> void:
 	if raw.was_pressed(&"boat_select"):
 		select_next()
 	if raw.was_pressed(&"boat_names"):
-		show_names = not show_names
+		cycle_names()
 	if raw.was_pressed(&"boat_pick") and pick_enabled:
 		if not is_nan(raw.pointer.x):
 			pick_at(raw.pointer)
@@ -509,11 +544,22 @@ func frame(dt: float, controls: PlayerControls = null) -> void:
 		if controls.busy_flash:
 			controls.busy_flash = false
 			_flash_t = FLASH_TIME
+			_strip_t = STRIP_TIME
+		if controls.sail_pressed:
+			controls.sail_pressed = false
+			_strip_t = STRIP_TIME
+			_bump()
+		if controls.sail_highlight != sail_highlight:
+			sail_highlight = controls.sail_highlight
+			_bump()
 		if not controls.messages.is_empty():
 			_put("message", controls.messages.back())
 			controls.messages.clear()
 			_message_t = MESSAGE_TIME
+	if _flash_t > 0.0 or (_strip_t > 0.0 and _strip_t <= dt):
+		_bump()  # the busy flash blinks; the strip goes at Glance (hud.md §5.3)
 	_flash_t = maxf(_flash_t - dt, 0.0)
+	_strip_t = maxf(_strip_t - dt, 0.0)
 	_message_t = maxf(_message_t - dt, 0.0)
 	_toast_t = maxf(_toast_t - dt, 0.0)
 	_rounded_t = maxf(_rounded_t - dt, 0.0)
@@ -535,18 +581,33 @@ func frame(dt: float, controls: PlayerControls = null) -> void:
 	radar.advance(dt)
 	_race_frame()
 	_map_frame()
+	# the other inputs of the blocks that build per content version (hud.md §1)
+	var ph := phase()
+	var cam := world_camera() != null
+	if ph != _phase_seen or HudStyle.palette != _palette_seen or cam != _camera_seen:
+		_phase_seen = ph
+		_palette_seen = HudStyle.palette
+		_camera_seen = cam
+		_bump()
+	start_block.dynamic = finish_card_shown()
+	# from here the blocks' inputs are set for the frame: each is built once (HudCanvas.memo_frame)
+	_versions += 1
+	HudCanvas.memo_frame = _versions
+	HudCanvas.content_version = _version
 	_layout()
 	_redraw()
+	HudCanvas.memo_frame = -1
 
 
-## PlayerControls asks the HUD whether the protest prompt shows and whether a hail can be made or answered.
+## PlayerControls asks the HUD whether the protest prompt shows and whether a hail can be made or answered (online
+## only, controls.md §2: no while Bindings.online_play is off).
 func _wire(c: PlayerControls) -> void:
 	if c == _wired:
 		return
 	_wired = c
-	c.protest_prompt = func() -> bool: return race.active and race.protest_prompt()
-	c.hail_available = func() -> bool: return race.active and race.hail_available
-	c.hailed = func() -> bool: return race.active and race.hailed_by >= 0
+	c.protest_prompt = func() -> bool: return Bindings.online_play and race.active and race.protest_prompt()
+	c.hail_available = func() -> bool: return Bindings.online_play and race.active and race.hail_available
+	c.hailed = func() -> bool: return Bindings.online_play and race.active and race.hailed_by >= 0
 
 
 # ---- course map (hud.md §8.1) ----
@@ -555,7 +616,7 @@ func _wire(c: PlayerControls) -> void:
 func toggle_map() -> void:
 	if map_open:
 		close_map()
-	elif race.active and sim != null:
+	elif race.on_course() and sim != null:
 		map_open = true
 		_map_sim = sim
 
@@ -570,7 +631,7 @@ func close_map() -> bool:
 ## Every frame: the map closes by itself without a race, on a new sim, or when the results or the finish card show;
 ## it follows the radar's pose blend, the felt wind, the assist, the name tags and the selection.
 func _map_frame() -> void:
-	if map_open and (not race.active or sim != _map_sim or results_panel.visible or finish_card_shown()):
+	if map_open and (not race.on_course() or sim != _map_sim or results_panel.visible or finish_card_shown()):
 		map_open = false
 	map_view.sim = sim
 	map_view.alpha = radar.alpha
@@ -586,12 +647,12 @@ func toggle_hidden() -> void:
 
 
 ## hud.md §14: whether the assist preset shows a race element ("laylines", "layline_distance", "zone",
-## "radar_colours", "shift", "burn_bias", "sail_hint", "shadow_view"; everything else always)
+## "radar_colours", "shift", "burn_bias", "sail_hint"; everything else always)
 func shows(what: String) -> bool:
 	match what:
 		"laylines", "layline_distance", "zone", "radar_colours", "shift", "burn_bias":
 			return assist != Assist.MINIMAL
-		"sail_hint", "shadow_view":
+		"sail_hint":
 			return assist == Assist.FULL
 	return true
 
@@ -600,6 +661,7 @@ func shows(what: String) -> bool:
 
 ## Rewrites every number from the values of the last tick.
 func refresh_text() -> void:
+	_bump()
 	var v := values
 	for kv in [["bsp", "BSP", v.bsp], ["sog", "SOG", v.sog], ["tws", "TWS", v.tws], ["aws", "AWS", v.aws]]:
 		var s := HudFormat.speed_kn(kv[2])
@@ -622,9 +684,25 @@ func refresh_text() -> void:
 	var sheet := "AUTO" if v.auto_trim else "%s %%" % HudFormat.percent(100.0 * v.sheet_cmd)
 	_put("sheet", "Sheet  %s%s" % [sheet, "   LET FLY" if v.let_fly else ""], HudStyle.PAPER,
 		sheet + (", LET FLY" if v.let_fly else ""))
+	# hud.md §5.2 the sail state word, §3.1 the bad air line
+	_put("sail_state", v.sail_state.to_upper(), HudStyle.PORT if v.sail_state == HudValues.STATE_LET_FLY \
+		or v.sail_state == HudValues.STATE_IRONS else HudStyle.MARK)
+	var bad := int(HudFormat.round_half_away(100.0 * v.shadow))
+	_put("bad_air", "Bad air −%d %%" % bad if v.shadow >= HudValues.BAD_AIR_MIN else "")
 	_put("vmg_kn", "", HudStyle.PAPER, "--")
-	_race_text()
-	_card_text()
+	HudText.race(self)
+	HudText.card(self)
+
+
+## hud.md §5.3: the sail strip shows at Race and Data, at Glance for STRIP_TIME after a sail key, a sail step or a
+## busy press; never for a class without front sails.
+func sail_strip_shown() -> bool:
+	return not values.slot_names.is_empty() and (density != Density.GLANCE or _strip_t > 0.0)
+
+
+## hud.md §5.3 the busy flash: the running change's slots blink while it lasts (on at the flash's start)
+func busy_flash_on() -> bool:
+	return _flash_t > 0.0 and fmod(FLASH_TIME - _flash_t, 0.25) < 0.125
 
 
 static func _sail_name(n: String) -> String:
@@ -634,8 +712,8 @@ static func _sail_name(n: String) -> String:
 static func _signed_pct(h: float) -> String:
 	var p := int(HudFormat.round_half_away(100.0 * absf(h)))
 	if p == 0:
-		return "0"
-	return "%d %s" % [p, "S" if h > 0.0 else "P"]
+		return "0 %"
+	return "%d %% %s" % [p, "S" if h > 0.0 else "P"]
 
 
 func _bars() -> void:
@@ -656,8 +734,10 @@ func _bars() -> void:
 		if i >= v.gauges.size():
 			continue
 		var g: HudValues.Gauge = v.gauges[i]
-		gv.name = "Gauge" + g.name.capitalize().replace(" ", "")
-		gv.title = g.name.capitalize()
+		var title := g.name.capitalize()
+		if gv.title != title:
+			gv.title = title
+			gv.name = "Gauge" + title.replace(" ", "")
 		gv.auto = g.auto
 		gv.greyed = g.greyed
 		gv.needle = g.needle
@@ -686,6 +766,12 @@ func _race_frame() -> void:
 	if not r.active:
 		if race_panel.visible:
 			_show_race(false)
+		if r.free:  # hud.md §7.2: free sail's laid course, the mark tag's rounding arrows and the rounding phase
+			if r.next_step != _last_step and _last_step > 0:
+				_rounded_t = ROUNDING_TIME
+			_last_step = r.next_step
+			arrow_view.sides = r.next_sides
+			arrow_view.visible = r.next_step >= 0
 		return
 	if not race_panel.visible:
 		_show_race(true)
@@ -702,15 +788,18 @@ func _race_frame() -> void:
 	turn_view.tack_done = r.turn_tack
 	turn_view.gybe_done = r.turn_gybe
 	penalty_panel.visible = r.penalty_visible
-	# the prompt (protest, hail) and the banner answer at once
+	# the prompt (protest, hail: online only, hud.md §11) and the banner answer at once
 	var prompt := ""
-	if r.protest_prompt():
-		prompt = "Protest %s (rule %s)? [P]  %d" % [r.name_of(r.protest_culprit), RaceText.code(r.protest_rule),
-			ceili(r.protest_ticks * SimSource.DT)]
+	if not Bindings.online_play:
+		pass
+	elif r.protest_prompt():
+		prompt = "Protest %s (rule %s)? [%s]  %d" % [r.name_of(r.protest_culprit), RaceText.code(r.protest_rule),
+			Bindings.prompt(&"protest", "P"), ceili(r.protest_ticks * SimSource.DT)]
 	elif r.hailed_by >= 0:
-		prompt = "%s hails for room to tack: tack, or reply [H] you tack" % r.name_of(r.hailed_by)
+		prompt = "%s hails for room to tack: tack, or reply [%s] you tack" % [r.name_of(r.hailed_by),
+			Bindings.prompt(&"hail", "H")]
 	elif r.hail_available:
-		prompt = "Hail: room to tack [H]"
+		prompt = "Hail: room to tack [%s]" % Bindings.prompt(&"hail", "H")
 	_put("prompt", prompt, HudStyle.TINTS[RaceHudValues.Tint.YELLOW])
 	if r.banner != null:
 		_put("banner", r.banner.text, HudStyle.TINTS[r.banner.tint])
@@ -728,12 +817,12 @@ func _race_frame() -> void:
 		results_title = "Results" if r.results_final else "Provisional results"
 
 
-## the ranking list as text rows (tests, previews)
+## the ranking list as text rows (tests, previews): "2  12  Nora  [AI · Expert]  +45 m  "
 func ranking_text() -> Array[String]:
 	var out: Array[String] = []
 	for rw in race.ranking_rows():
-		out.append("%d  %s%s  %s  %s" % [rw["rank"], rw["name"], "  [%s]" % rw["ai"] if rw["ai"] != "" else "",
-			rw["gap"], rw["status"]])
+		out.append("%d  %s%s%s  %s  %s" % [rw["rank"], rw["sail"] + "  " if rw["sail"] != "" else "", rw["name"],
+			"  [%s]" % rw["skipper"] if rw["skipper"] != "" else "", rw["gap"], rw["status"]])
 	return out
 
 
@@ -743,8 +832,8 @@ func _paint_ranking(b: HudCanvas) -> void:
 	for rw in race.ranking_rows():
 		if int(rw.get("boat", -1)) == race.boat:
 			own = rows.size()
-		rows.append([str(rw["rank"]), rw["name"], rw["gap"], rw["ai"], rw["status"]])
-	HudPaint.table(b, "Ranking", ["", "Boat", "Gap", "", "Status"], rows, RANK_W, own)
+		rows.append([str(rw["rank"]), rw["sail"], rw["name"], rw["skipper"], rw["gap"], rw["status"]])
+	HudPaint.table(b, "Ranking", ["", "Sail", "Boat", "Skipper", "Gap", "Status"], rows, RANK_W, own)
 
 
 func _paint_results(b: HudCanvas) -> void:
@@ -752,11 +841,12 @@ func _paint_results(b: HudCanvas) -> void:
 	for i in race.result_rows.size():
 		if int(race.result_rows[i].get("boat", -1)) == race.boat:
 			own = i
-	HudPaint.table(b, results_title, ["Place", "Boat", "Skipper", "", "Time", "Gap", "Code", "Points"],
+	HudPaint.table(b, results_title, ["Place", "Sail", "Boat", "Skipper", "Time", "Gap", "Code", "Points"],
 		results_text_rows(), RESULT_W, own)
 
 
-## hud.md §13 results rows as text cells: place, boat, skipper, AI badge, finish time, gap, code, points
+## hud.md §13 results rows as text cells, as the results screen's (menus.md §5): place, sail, boat, skipper (You or
+## the AI badge), finish time, gap, code, points
 func results_text_rows() -> Array:
 	var out := []
 	for r in race.result_rows:
@@ -767,141 +857,11 @@ func results_text_rows() -> Array:
 		var g := "" if is_nan(r["gap"]) or float(r["gap"]) <= 0.0 else HudFormat.gap(r["gap"])
 		var pts := ""
 		if not is_nan(r["points"]):
-			pts = "%d" % int(r["points"]) if fmod(r["points"], 1.0) == 0.0 else "%.1f" % r["points"]
-		out.append([place, r["name"], r["skipper"], r["ai"], t, g, r["code"], pts])
+			pts = HudFormat.points(r["points"])
+		var bi := int(r["boat"])
+		out.append([place, str(race.sail_numbers.get(bi, "")), race.boat_label(bi), race.skipper_label(bi), t, g,
+			r["code"], pts])
 	return out
-
-
-## The race numbers at 4 Hz (hud.md §1 formats, §14 assists).
-func _race_text() -> void:
-	var r := race
-	if not r.active:
-		return
-	var red: Color = HudStyle.PORT
-	var white: Color = HudStyle.PAPER
-	# clock (§9.1)
-	var clock := ""
-	var clock_v := ""
-	if r.state <= RaceText.RaceState.FREE_SAILING or (r.state == RaceText.RaceState.SEQUENCE
-			and r.race_time < -r.warning_time):
-		clock_v = HudFormat.countdown(-r.race_time - r.warning_time)
-		clock = "Warning in %s" % clock_v
-	elif r.state == RaceText.RaceState.SEQUENCE:
-		clock_v = HudFormat.countdown(-r.race_time)
-		clock = "Start in %s" % clock_v
-	elif r.finished:
-		clock_v = HudFormat.finish_time(r.t_finish)
-		clock = "Finished  %s" % clock_v
-	elif r.state == RaceText.RaceState.ABANDONED:
-		clock = "Abandoned"
-	else:
-		clock_v = HudFormat.clock(r.race_time)
-		clock = "Race  %s" % clock_v
-	_put("clock", clock, white, clock_v)
-	# the finish card (§13.1)
-	_put("finish", r.card.get("line", "") if finish_card_shown() else "", HudStyle.PAPER)
-	# start line panel (§9.2)
-	if r.start_panel:
-		var dv := HudStyle.split_unit(HudFormat.signed_distance(r.line_dist) if not r.line_end
-			else HudFormat.distance(r.line_dist))
-		var d := "Line  %s" % HudFormat.signed_distance(r.line_dist) if not r.line_end \
-			else "Line  %s (end)" % HudFormat.distance(r.line_dist)
-		_put("line", d, white, dv[0], dv[1] + (" END" if r.line_end else ""))
-		var full := shows("burn_bias")
-		var tl := "--" if is_nan(r.t_line) else HudFormat.clock(r.t_line)
-		_put("tline", ("To line  %s" % tl) if full else "", white, tl)
-		var burn := ""
-		var burn_v := "--"
-		if full and r.race_time < 0.0:
-			burn = "Burn  --" if is_nan(r.burn) else "Burn  %s" % signed_seconds(r.burn)
-			if not is_nan(r.burn):
-				burn_v = signed_seconds(r.burn).trim_suffix(" s")
-		_put("burn", burn, white if is_nan(r.burn) or r.burn >= 0.0 else HudStyle.OWE, burn_v,
-			"" if burn_v == "--" else "S")
-		var bias := ""
-		if full and r.bias_end != "":
-			bias = "Bias  %s +%d° · %s" % [r.bias_end, int(HudFormat.round_half_away(rad_to_deg(r.bias))),
-				HudFormat.distance(r.bias_m)]
-		_put("bias", bias, white, r.bias_end)
-		if bias != "":
-			texts["bias"]["sub"] = ("+%d° · %s" % [int(HudFormat.round_half_away(rad_to_deg(r.bias))),
-				HudFormat.distance(r.bias_m)]).to_upper()
-	else:
-		for k in ["line", "tline", "burn", "bias"]:
-			_put(k, "")
-	_put("over", "OVER  %s" % r.over_text if r.over else "", red)
-	# next mark (§7) and performance (§4, §6, §3.2)
-	if r.next_step > 0:
-		_put("next", r.next_name, HudStyle.MARK)
-		_put("lap", "Lap %d/%d · Leg %d/%d" % [r.lap, r.laps, r.leg, r.legs])
-		var md := HudStyle.split_unit(HudFormat.distance(r.next_dist))
-		_put("mark_dist", HudFormat.distance(r.next_dist), white, md[0], md[1])
-		_put("bearing", "Bearing  %s  (%s)" % [HudFormat.compass_deg(r.next_bearing),
-			HudFormat.relative_bearing(r.next_rel)])
-		var eta := "--:--" if is_nan(r.eta) else HudFormat.clock(r.eta)
-		_put("leg", "%s  ·  ETA %s" % [r.leg_type.capitalize(), eta])
-		if r.leg_type == "reach":
-			_put("vmg", "VMC  %s kn" % HudFormat.speed_kn(r.vmc), white, HudFormat.speed_kn(r.vmc), "KN")
-			_put("vmg_kn", "", white, HudFormat.speed_kn(r.vmc), "KN")
-		else:
-			_put("vmg", "VMG  %s kn" % HudFormat.speed_kn(r.vmg), white, HudFormat.speed_kn(r.vmg), "KN")
-			_put("vmg_kn", "", white, HudFormat.speed_kn(r.vmg), "KN")
-		var lay := ""
-		if shows("layline_distance"):
-			if not is_nan(r.overstood):
-				lay = "OVERSTOOD %s" % HudFormat.distance(r.overstood)
-			elif not is_nan(r.layline_dist):
-				lay = "Layline %s · %s" % [HudFormat.distance(r.layline_dist), HudFormat.clock(r.layline_time)]
-		_put("layline", lay, red if lay.begins_with("OVER") else white)
-		var sh := ""
-		if shows("shift") and r.leg_type != "reach":
-			sh = "Shift  --"
-			if r.shift_kind != "":
-				sh = "%s %d°" % [r.shift_kind.to_upper(), int(HudFormat.round_half_away(rad_to_deg(absf(r.shift))))]
-		var sh_col := white
-		if r.shift_kind == "lift":
-			sh_col = HudStyle.STBD
-		elif r.shift_kind == "header":
-			sh_col = red
-		_put("shift", sh, sh_col)
-		_put("hint", r.sail_hint if shows("sail_hint") else "", HudStyle.HAVE)
-	else:
-		for k in ["next", "lap", "mark_dist", "bearing", "leg", "layline", "hint", "vmg", "shift"]:
-			_put(k, "")
-	# position (§10)
-	_put("rank", "%d / %d" % [r.rank, r.fleet] if r.rank > 0 else "")
-	var gap := ""
-	if r.leader >= 0 and r.leader != r.boat and r.started:
-		gap = "Leader  +%s" % HudFormat.distance(r.gap_dist)
-		if not is_nan(r.gap_time):
-			gap += "  %s%s%s" % ["~" if r.gap_estimate else "", HudFormat.gap(r.gap_time),
-				" @ %s" % r.gap_at if r.gap_at != "" and not r.gap_estimate else ""]
-	elif r.leader == r.boat and r.started and r.fleet > 1:
-		gap = "Leading"
-	_put("gap", gap)
-	_put("ahead", "Ahead  %s  %s" % [r.name_of(r.ahead), HudFormat.signed_distance(r.ahead_dist)]
-		if r.ahead >= 0 and r.started else "")
-	_put("behind", "Behind  %s  %s" % [r.name_of(r.behind), HudFormat.signed_distance(r.behind_dist)]
-		if r.behind >= 0 and r.started else "")
-	# penalties (§12.1)
-	if r.pending > 0:
-		var other := " (%s)" % r.name_of(r.penalty_other) if r.penalty_other >= 0 else ""
-		var head := "Penalty" if r.pending == 1 else "Penalty 1 of %d" % r.pending
-		_put("pen_head", "%s: %s%s" % [head, RaceText.rule_text(r.penalty_rule), other], red)
-	else:
-		_put("pen_head", "Penalty done" if r.penalty_visible else "")
-	_put("pen_turn", r.turn_text)
-	var dl := ""
-	if r.deadline >= 0.0 and r.pending > 0:
-		dl = "Deadline  %s" % HudFormat.clock(r.deadline)
-	_put("pen_deadline", dl, red if r.deadline < 30.0 else white, HudFormat.clock(maxf(r.deadline, 0.0)))
-	_put("pen_dsq", "One more penalty = disqualification" if r.dsq_warning and r.pending > 0 else "", red)
-
-
-## "+10 s", "-3 s"
-static func signed_seconds(s: float) -> String:
-	var t := int(HudFormat.round_half_away(absf(s)))
-	return "%s%d s" % ["-" if s < 0.0 and t > 0 else "+", t]
 
 
 # ---- world: camera, projection, tags (hud.md §16.4) ----
@@ -964,7 +924,7 @@ func mark_world() -> Vector3:
 	var o := own_world(0.0)
 	var c := Vector2(o.x, o.y)
 	var best := pts[0]
-	if int(r.course()["steps"][r.next_step]["kind"]) == RaceText.Step.FINISH:
+	if RaceHudMarks.is_line(int(r.course()["steps"][r.next_step]["kind"])):
 		best = Geometry2D.get_closest_point_to_segment(c, pts[0], pts[1])
 	else:
 		for p in pts:
@@ -975,7 +935,7 @@ func mark_world() -> Vector3:
 
 ## the next mark on screen, null when off screen or there is none
 func mark_screen() -> Variant:
-	if not race.active or race.next_step <= 0 or race.finished or world_camera() == null:
+	if not race.on_course() or race.next_step < 0 or race.finished or world_camera() == null:
 		return null
 	var p: Variant = project(mark_world())
 	return p if _on_screen(p, 20.0 * _k) else null
@@ -984,7 +944,7 @@ func mark_screen() -> Variant:
 ## the tack point (ENU) where the current COG meets the other tack's layline, null when not shown
 func world_tack_point() -> Variant:
 	var r := race
-	if world_camera() == null or sim == null or not r.active or r.next_step <= 0 or is_nan(r.layline_dist) \
+	if world_camera() == null or sim == null or not r.on_course() or r.next_step < 0 or is_nan(r.layline_dist) \
 			or not is_nan(r.overstood):
 		return null
 	if not shows("layline_distance") or not (r.leg_type in ["beat", "run"]):
@@ -999,8 +959,37 @@ func world_tack_point() -> Variant:
 	return Vector2(o.x, o.y) + g.normalized() * r.layline_dist
 
 
-## the name tags to draw now: [{boat, p (screen), name, col, solid, outline}] (hud.md §16.4: within 50 m or
-## selected, off with `boat_names`)
+## `boat_names` (hud.md §16.4): watch (a rules relation or selected, the default) -> all (every boat within
+## TAG_RANGE) -> off -> watch, each with its note.
+func cycle_names() -> void:
+	if show_names and not names_all:
+		names_all = true
+		note(NOTE_NAMES_ALL)
+	elif show_names:
+		show_names = false
+		names_all = false
+		note(NOTE_NAMES_OFF)
+	else:
+		show_names = true
+		note(NOTE_NAMES_WATCH)
+
+
+## A note in the helm notes for MESSAGE_TIME (the line the controls' notes use).
+func note(text: String) -> void:
+	_put("message", text)
+	_message_t = MESSAGE_TIME
+
+
+## hud.md §16.4: the boat has a rules relation to the viewed boat now (a radar colour other than white, not a ghost)
+func has_relation(b: int) -> bool:
+	for ct in race.contacts:
+		if ct.boat == b:
+			return not ct.ghost and ct.tint != RaceHudValues.Tint.WHITE
+	return false
+
+
+## the name tags to draw now: [{boat, p (screen), name, col, solid, outline}] (hud.md §16.4: within 50 m with a
+## rules relation, every boat within 50 m with `names_all`, or selected; none with `show_names` off)
 func name_tags() -> Array:
 	var out := []
 	if not show_names or sim == null or world_camera() == null:
@@ -1015,7 +1004,8 @@ func name_tags() -> Array:
 	return out
 
 
-## the boats that get a name tag now, on screen or not: within TAG_RANGE of the viewed boat, or selected
+## the boats that get a name tag now, on screen or not: within TAG_RANGE of the viewed boat with a rules relation
+## (every boat within it in the all state), or selected
 func tag_boats() -> Array[int]:
 	var out: Array[int] = []
 	if not show_names or sim == null:
@@ -1029,7 +1019,8 @@ func tag_boats() -> Array[int]:
 		var p := sim.render_pose(b, radar.alpha)
 		if p == null:
 			continue
-		if selected.has(b) or Vector2(p.pos_x - me.pos_x, p.pos_y - me.pos_y).length() <= TAG_RANGE:
+		var near := Vector2(p.pos_x - me.pos_x, p.pos_y - me.pos_y).length() <= TAG_RANGE
+		if selected.has(b) or (near and (names_all or has_relation(b))):
 			out.append(b)
 	return out
 
@@ -1096,7 +1087,7 @@ func select(b: int) -> void:
 	selected.clear()
 	if b >= 0:
 		selected[b] = true
-	_card_text()
+	HudText.card(self)
 
 
 ## clears the selection; whether there was one (Esc clears it before it pauses, hud.md §16.4.1)
@@ -1228,9 +1219,9 @@ func selected_marker() -> Dictionary:
 ## the ladder axis (ENU unit vector pointing "ahead"): upwind on a beat, before the start and free sailing, downwind
 ## on a run, to the next mark on a reach
 func ladder_axis() -> Vector2:
-	var twd := race.twd10() if race.active else values.twd
+	var twd := race.twd10() if race.on_course() else values.twd
 	var up := Vector2(sin(twd), cos(twd))
-	if race.active and race.started and race.next_step > 0 and not race.finished:
+	if race.on_course() and race.started and race.next_step >= 0 and not race.finished:
 		if race.leg_type == "run":
 			return -up
 		if race.leg_type == "reach":
@@ -1242,8 +1233,16 @@ func ladder_axis() -> Vector2:
 	return up
 
 
-## the ladder lines while a boat is selected: {own: [PackedVector2Array], her: [...], gain (her lead along the axis
-## in the viewed boat's hull lengths), text, label (px or null)}; empty with none
+## hud.md §16.4.2: the bow of boat `b` on the water (ENU, x and y): the bow point of her hull as she floats
+func bow_water(b: int) -> Vector2:
+	var w := boat_point(b, Vector3(0.5 * sim.class_info(b).loa, 0.0, 0.0))
+	return Vector2(w.x, w.y)
+
+
+## the ladder lines while a boat is selected (hud.md §16.4.2): each from its boat's bow, square to the axis, towards
+## the other boat and past her line. {own: [PackedVector2Array], her: [...], gain (her lead along the axis, bow to
+## bow, in the viewed boat's hull lengths), text, label (px or null), axis, own_w and her_w (each line's ends, ENU,
+## the bow first)}; empty with none
 func ladder_lines() -> Dictionary:
 	var b := selected_boat()
 	if b < 0 or sim == null or viewed < 0 or world_camera() == null or map_open or not world_tags or race.race_over:
@@ -1254,10 +1253,8 @@ func ladder_lines() -> Dictionary:
 		return {}
 	var a := ladder_axis()
 	var p := Vector2(a.y, -a.x)
-	var o := Vector2(me.pos_x, me.pos_y)
-	var s := Vector2(her.pos_x, her.pos_y)
-	var lo := minf(o.dot(p), s.dot(p)) - LADDER_PAST
-	var hi := maxf(o.dot(p), s.dot(p)) + LADDER_PAST
+	var o := bow_water(viewed)
+	var s := bow_water(b)
 	var loa := sim.class_info(viewed).loa
 	var gain := (s - o).dot(a) / maxf(loa, 0.1)
 	_ladder_shapes = []
@@ -1266,38 +1263,36 @@ func ladder_lines() -> Dictionary:
 		if tri.size() == 3:
 			_ladder_shapes.append(tri)
 	var text := "EVEN" if absf(gain) < 0.05 else "%.1f L %s" % [absf(gain), "AHEAD" if gain > 0.0 else "BEHIND"]
-	var side := 1.0 if s.dot(p) >= o.dot(p) else -1.0
-	var lab := s + p * side * 2.0 * sim.class_info(b).loa
-	return {"own": _ladder(o, p, lo, hi, loa), "her": _ladder(s, p, lo, hi, sim.class_info(b).loa), "gain": gain,
-		"text": text, "label": project(Vector3(lab.x, lab.y, 0.0)), "axis": a,
-		"own_w": [o + p * (minf(lo, o.dot(p) - LADDER_MIN) - o.dot(p)), o + p * (maxf(hi, o.dot(p) + LADDER_MIN) - o.dot(p))],
-		"her_w": [s + p * (minf(lo, s.dot(p) - LADDER_MIN) - s.dot(p)), s + p * (maxf(hi, s.dot(p) + LADDER_MIN) - s.dot(p))]}
+	# towards the other boat across the axis, past her line by LADDER_PAST, at least LADDER_MIN
+	var across := (s - o).dot(p)
+	var to_her := p if across >= 0.0 else -p
+	var length := maxf(absf(across) + LADDER_PAST, LADDER_MIN)
+	var own_end := o + to_her * length
+	var her_end := s - to_her * length
+	var lab := s - to_her * 2.0 * sim.class_info(b).loa
+	return {"own": _ladder(o, own_end), "her": _ladder(s, her_end), "gain": gain, "text": text,
+		"label": project(Vector3(lab.x, lab.y, 0.0)), "axis": a, "own_w": [o, own_end], "her_w": [s, her_end]}
 
 
-## a line on the water through `c` along `p`, from `lo` to `hi` (ENU along p), at least LADDER_MIN each side of `c`,
-## with a gap of one hull length `l` at `c`: its runs on screen (the parts in front of the camera)
-func _ladder(c: Vector2, p: Vector2, lo: float, hi: float, l: float) -> Array:
-	var t0 := c.dot(p)
-	lo = minf(lo, t0 - LADDER_MIN)
-	hi = maxf(hi, t0 + LADDER_MIN)
+## a line on the water from `from` to `to` (ENU): its runs on screen (the parts in front of the camera and not over
+## a boat's hull and rig)
+func _ladder(from: Vector2, to: Vector2) -> Array:
 	var out := []
-	for half in [[lo, t0 - 0.5 * l], [t0 + 0.5 * l, hi]]:
-		var run := PackedVector2Array()
-		var n := maxi(1, ceili((half[1] - half[0]) / LADDER_STEP))
-		for i in n + 1:
-			var t: float = lerpf(half[0], half[1], float(i) / n)
-			var w := c + p * (t - t0)
-			var q: Variant = project(Vector3(w.x, w.y, 0.0))
-			if q != null and _over_boat(q):
-				q = null
-			if q == null:
-				if run.size() >= 2:
-					out.append(run)
-				run = PackedVector2Array()
-				continue
-			run.append(q)
-		if run.size() >= 2:
-			out.append(run)
+	var run := PackedVector2Array()
+	var n := maxi(1, ceili(from.distance_to(to) / LADDER_STEP))
+	for i in n + 1:
+		var w := from.lerp(to, float(i) / n)
+		var q: Variant = project(Vector3(w.x, w.y, 0.0))
+		if q != null and _over_boat(q):
+			q = null
+		if q == null:
+			if run.size() >= 2:
+				out.append(run)
+			run = PackedVector2Array()
+			continue
+		run.append(q)
+	if run.size() >= 2:
+		out.append(run)
 	return out
 
 
@@ -1312,11 +1307,11 @@ func _over_boat(q: Vector2) -> bool:
 # ---- world labels keep clear of the HUD's blocks (hud.md §16.4) ----
 
 ## the screen rects the HUD's own blocks draw now (instrument page and chip, radar, helm strip and notes, the
-## next-mark arrow, race bug, wind page, feed, alert lane, boat card)
+## next-mark arrow, race bug, feed, alert lane, boat card)
 func keep_clear_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for blk in [inst_page, toast_block, radar, helm_notes, mark_arrow_block, bug_block, wind_page, feed_block,
-			start_block, penalty_panel, alerts_block, card_block]:
+	for blk in [inst_page, toast_block, radar, helm_notes, mark_arrow_block, bug_block, feed_block, start_block,
+			penalty_panel, alerts_block, card_block]:
 		var c := blk as HudCanvas
 		if not c.visible or not c.is_visible_in_tree() and c.is_inside_tree():
 			continue
@@ -1344,141 +1339,13 @@ func label_clear(r: Rect2, rects: Array[Rect2] = []) -> bool:
 	return true
 
 
-# ---- selected boat card (hud.md §16.7) ----
-
-## the selected boat's card from the boat states and the race and rules records of the last tick
-func _card_text() -> void:
-	card = {}
-	var b := selected_boat()
-	if b < 0 or sim == null or viewed < 0 or b == viewed or b >= sim.boat_count():
-		return
-	var me := sim.state(viewed)
-	var s := sim.state(b)
-	if me == null or s == null:
-		return
-	var r := race
-	var c := {"boat": b}
-	# header
-	var head: Array[String] = []
-	var sail := str(r.sail_numbers.get(b, ""))
-	if sail != "":
-		head.append(sail.to_upper())
-	var ai := r.ai_badge(b)
-	var skipper := str(r.skippers.get(b, ""))
-	if ai != "":
-		head.append(("%s · AI %s" % [skipper, ai] if skipper != "" else "AI " + ai).to_upper())
-	else:
-		head.append(skipper.to_upper() if skipper != "" else "PLAYER")
-	c["head"] = " · ".join(head)
-	c["name"] = r.name_of(b).to_upper()
-	# cells
-	var d := Vector2(s.pos_x - me.pos_x, s.pos_y - me.pos_y)
-	var brg := Frames.compass(d.x, d.y)
-	var rel := Frames.wrap_pi(brg - me.psi)
-	c["d_m"] = d.length()
-	c["brg_rad"] = brg
-	c["rel_rad"] = rel
-	c["v"] = s.v
-	c["psi"] = s.psi
-	c["dist"] = HudStyle.split_unit(HudFormat.distance(d.length()))
-	c["brg"] = [HudFormat.compass_deg(brg), "· " + HudFormat.relative_bearing(rel).to_upper()]
-	c["speed"] = [HudFormat.speed_kn(s.v), "KN"]
-	c["hdg"] = [HudFormat.compass_deg(s.psi), "S" if s.twa > 0.0 else "P"]
-	var col := HudStyle.PAPER
-	var ct := r.contact(b)
-	if ct != null:
-		col = HudStyle.TINTS[RaceHudValues.Tint.GREY] if ct.ghost else (HudStyle.TINTS[ct.tint] if radar.colours
-			else HudStyle.PAPER)
-	c["col"] = col
-	if r.active:
-		_card_race(c, b)
-	card = c
-
-
-## the card's race rows: place, course and gap, the rules relation, penalties
-func _card_race(c: Dictionary, b: int) -> void:
-	var r := race
-	var rb := sim.race_boat(b)
-	var fin := bool(rb.get("finished", false))
-	if r.started:
-		var idx := r.shown_order.find(b)
-		var place := int(rb.get("place", idx + 1)) if fin else idx + 1
-		if place > 0:
-			c["place"] = str(place)
-			c["fleet"] = r.fleet
-	var course := ""
-	if fin:
-		course = "Finished"
-	elif bool(rb.get("dsq", false)):
-		course = "DSQ"
-	elif bool(rb.get("retired", false)):
-		course = "RET"
-	else:
-		var k := int(rb.get("next", 0))
-		var lab := "start" if k <= 0 or not bool(rb.get("started", false)) else r._step_label(k)
-		course = "Next " + (lab.capitalize() if lab in ["start", "gate", "finish"] else lab)
-		if bool(rb.get("ocs", false)) or bool(rb.get("ocs_i", false)):
-			course = "OCS · " + course
-		if r._racing_on_course(sim, b) and r._racing_on_course(sim, viewed) \
-				and not bool(sim.race_boat(viewed).get("finished", false)):
-			var g := float(rb.get("D", 0.0)) - float(sim.race_boat(viewed).get("D", 0.0))
-			c["gap_m"] = g
-			if absf(g) < 0.5:
-				course += " · level with you"
-			else:
-				course += " · %s %s" % [HudFormat.distance(absf(g)), "behind you" if g > 0.0 else "ahead of you"]
-	c["course"] = course
-	# the rules relation with the viewed boat (the radar colour's meaning, §8)
-	if shows("radar_colours"):
-		for p in sim.pairs():
-			var i := int(p["i"])
-			var j := int(p["j"])
-			if not ((i == viewed and j == b) or (i == b and j == viewed)):
-				continue
-			var text := ""
-			var rule := 0
-			var st := 0
-			var tint := RaceHudValues.Tint.WHITE
-			if int(p["room_rule"]) != 0 and int(p["room_giver"]) == viewed:
-				text = "YOU GIVE ROOM"
-				rule = int(p["room_rule"])
-				st = int(p["room_state"])
-				tint = RaceHudValues.Tint.ORANGE
-			elif int(p["room_rule"]) != 0 and int(p["room_entitled"]) == viewed:
-				text = "SHE GIVES YOU ROOM"
-				rule = int(p["room_rule"])
-				st = int(p["room_state"])
-				tint = RaceHudValues.Tint.CYAN
-			elif int(p["kc_rule"]) != 0 and int(p["kc_giver"]) == viewed:
-				text = "YOU KEEP CLEAR"
-				rule = int(p["kc_rule"])
-				st = int(p["kc_state"])
-				tint = RaceHudValues.Tint.RED
-			elif int(p["kc_rule"]) != 0 and int(p["kc_holder"]) == viewed:
-				text = "SHE KEEPS CLEAR"
-				rule = int(p["kc_rule"])
-				st = int(p["kc_state"])
-				tint = RaceHudValues.Tint.GREEN
-			if text != "":
-				c["rules"] = text + (" · BREACH" if st == RaceText.Kc.BREACH else "")
-				c["rules_col"] = HudStyle.TINTS[tint]
-				c["rule_text"] = "%s (%s)" % [RaceText.rule_text(rule), RaceText.code(rule)]
-				c["rule"] = rule
-			break
-	# penalties owed
-	var br := sim.boat_rules(b)
-	var n: int = br.get("pending", []).size()
-	if n > 0:
-		c["penalty"] = "%d %s OWED" % [n, "PENALTY" if n == 1 else "PENALTIES"]
-		if bool(br.get("turning_for_penalty", false)):
-			c["penalty"] += " · TURNING"
-
+# ---- next-mark arrow (hud.md §7.1) ----
 
 ## hud.md §7.1: the next-mark arrow, in the onboard, aerial and free cameras while the mark tag would show and the
 ## mark is off screen
 func mark_arrow_shown() -> bool:
 	var r := race
-	if not world_tags or map_open or not r.active or r.next_step <= 0 or r.finished or text_of("next") == "":
+	if not world_tags or map_open or not r.on_course() or r.next_step < 0 or r.finished or text_of("next") == "":
 		return false
 	if world_camera() == null or own_pose() == null:
 		return false
@@ -1527,334 +1394,23 @@ func layout_now() -> void:
 
 
 func _layout() -> void:
-	_layout_blocks()
-	_layout_map()
-
-
-## hud.md §8.1: the map over the whole screen; while it shows only the alert lane stays over it, the other blocks
-## and the world tags are hidden.
-func _layout_map() -> void:
-	map_view.visible = map_open
-	map_view.position = Vector2.ZERO
-	map_view.size = _screen_size()
-	map_view.k = _k
-	map_view.lane_rect = Rect2()
-	map_view.lane_top = 0.0
-	if map_open:
-		# the alert lane clear of the course, at the HUD's scale: a column on the left under the map's header
-		# (landscape), or a band under the header (portrait)
-		var sc := map_view.size
-		var m := HudStyle.margins(sc)
-		var top := m.y + (CourseMapView.HEADER + 8.0) * _k
-		_place_lane(_k)
-		if HudStyle.portrait(sc):
-			race_panel.position = Vector2(sc.x * 0.5 - HudPaint.LANE_W * _k * 0.5, top)
-			map_view.lane_top = MAP_LANE_BAND * _k
-		else:
-			# the lane's drawn area left under the header; the frame moves right of it only when needed
-			race_panel.position = Vector2(m.x, top)
-			var lr := Rect2()
-			for blk in [start_block, penalty_panel, alerts_block]:
-				var c := blk as HudCanvas
-				if not c.visible:
-					continue
-				var e := c.extent()
-				if e.size == Vector2.ZERO:
-					continue
-				var r := Rect2(e.position + c.position + race_panel.position, e.size)
-				lr = r if not lr.has_area() else lr.merge(r)
-			map_view.lane_rect = lr
-	var on := not map_open
-	if on:
-		world.visible = world_tags
-	for b in [inst_page, helm_block, helm_notes]:
-		(b as CanvasItem).visible = on
-	if map_open:
-		for b in [world, toast_block, bug_block, wind_page, feed_block, next_panel, card_block, radar, ranking_panel,
-				mark_arrow_block]:
-			(b as CanvasItem).visible = false
-
-
-func _layout_blocks() -> void:
-	var sc := _screen_size()
-	var k := HudStyle.ui_k(sc)
-	var m := HudStyle.margins(sc)
-	_k = k
-	if density_auto:
-		density = default_density(sc)
-	for b in _all_canvases():
-		b.k = k
-	var its := items()
-	world.position = Vector2.ZERO
-	world.size = sc
-	edge_box = Rect2()
-	if HudStyle.portrait(sc):
-		_layout_portrait(sc, k, m, its)
-		return
-	# instrument page, bottom left
-	var ps := HudPaint.page_size(self) * k
-	inst_page.position = Vector2(m.x, sc.y - m.y - ps.y)
-	inst_page.size = ps
-	toast_block.visible = _toast_t > 0.0
-	toast_block.position = inst_page.position - Vector2(0, 40.0 * k)
-	toast_block.size = Vector2(300, 32) * k
-	toast_block.modulate.a = clampf(_toast_t / 0.24, 0.0, 1.0)
-	# race bug, top left
-	bug_block.visible = race.active and its.has("bug")
-	bug_block.position = m
-	bug_block.size = Vector2(520, 200) * k
-	# wind page and feed, top right
-	wind_page.visible = its.has("wind_page")
-	wind_page.size = Vector2(HudPaint.WIND.x, 160) * k
-	wind_page.position = Vector2(sc.x - m.x - HudPaint.WIND.x * k, m.y)
-	feed_block.visible = race.active and (its.has("feed") or its.has("feed_own"))
-	feed_block.size = Vector2(620, 170) * k
-	feed_block.position = Vector2(sc.x - m.x - feed_block.size.x, m.y + (172.0 * k if wind_page.visible else 0.0))
-	# radar, bottom right
-	radar.visible = race.active
-	radar.compact = density == Density.GLANCE
-	var d := 300.0 * k * (0.72 if radar.compact else 1.0)
-	radar.size = Vector2(d, d + (0.0 if radar.compact else 30.0 * k))
-	radar.position = Vector2(sc.x - m.x - d, sc.y - m.y - radar.size.y)
-	# helm strip between the page and the radar
-	var left := inst_page.position.x + ps.x + 24.0 * k
-	var right := (radar.position.x if radar.visible else sc.x - m.x) - 24.0 * k
-	var hw := minf(HudPaint.HELM.x * k, maxf(right - left, 160.0 * k))
-	_place_helm(Vector2((left + right) * 0.5 - hw * 0.5, sc.y - m.y - HudPaint.HELM.y * k), hw, k)
-	# top centre lane: start block, penalty panel, alerts
-	race_panel.position = Vector2(sc.x * 0.5 - HudPaint.LANE_W * k * 0.5, m.y)
-	_place_lane(k)
-	# the next mark tag: on the mark, or docked under the race bug without a camera
-	next_panel.size = Vector2(330, 120) * k
-	next_panel.visible = race.active and race.next_step > 0 and not race.finished and text_of("next") != ""
-	world.visible = world_tags
-	if not world_tags and world_camera() != null:
-		next_panel.visible = false
-	if next_panel.visible and world_camera() != null:
-		var mp: Variant = mark_screen()
-		if mp == null:
-			next_panel.visible = false
-		else:
-			var p: Vector2 = mp
-			next_panel.position = Vector2(clampf(p.x - 30.0 * k, m.x, sc.x - m.x - next_panel.size.x),
-				clampf(p.y - 150.0 * k, m.y, sc.y - m.y - next_panel.size.y))
-	else:
-		next_panel.position = Vector2(m.x, m.y + 230.0 * k)
-	arrow_view.position = Vector2.ZERO
-	arrow_view.size = Vector2(26, 22) * k
-	# the next-mark arrow (hud.md §7.1): centred over the helm notes
-	mark_arrow_block.visible = mark_arrow_shown()
-	mark_arrow_block.size = HudPaint.MARK_ARROW * k
-	mark_arrow_block.position = Vector2(helm_block.position.x + helm_block.size.x * 0.5 - mark_arrow_block.size.x * 0.5,
-		helm_notes.position.y - 8.0 * k - mark_arrow_block.size.y)
-	# the selected boat's card (hud.md §16.7): left, 48 px over the page, never above 16 px under the race bug
-	if _card_shown():
-		var ch := HudPaint.card_height(self) * k
-		var y_min := m.y
-		if bug_block.visible:
-			y_min = bug_block.position.y + bug_block.extent().end.y + 16.0 * k
-		var x := m.x
-		if next_panel.visible and world_camera() == null:
-			x = next_panel.position.x + next_panel.size.x + 16.0 * k  # beside the docked mark tag (no camera)
-		card_block.position = Vector2(x, maxf(y_min, inst_page.position.y - 48.0 * k - ch))
-		card_block.size = Vector2(HudPaint.CARD_W * k, ch)
-	_place_mark_tag(sc, k, m)
-	# tables, centred
-	var rs := HudPaint.table_size(RANK_W, race.ranking_rows().size() if ranking_panel.visible else 0) * k
-	ranking_panel.size = rs
-	ranking_panel.position = (sc - rs) * 0.5
-	var qs := HudPaint.table_size(RESULT_W, race.result_rows.size()) * k
-	results_panel.size = qs
-	results_panel.position = (sc - qs) * 0.5
-
-
-## hud.md §16.4: the mark tag on the mark keeps clear of the HUD's blocks: above-right of it, else under it, else
-## left of it; hidden when none is clear (the mark's diamond stays)
-func _place_mark_tag(sc: Vector2, k: float, m: Vector2) -> void:
-	if not next_panel.visible or world_camera() == null or HudStyle.portrait(sc):
-		return
-	var mp: Variant = mark_screen()
-	if mp == null:
-		return
-	var p: Vector2 = mp
-	var sz := next_panel.size
-	var rects := keep_clear_rects()
-	for at in [Vector2(p.x - 30.0 * k, p.y - 150.0 * k), Vector2(p.x - 30.0 * k, p.y + 24.0 * k),
-			Vector2(p.x - sz.x - 24.0 * k, p.y - 150.0 * k)]:
-		var pos := Vector2(clampf(at.x, m.x, sc.x - m.x - sz.x), clampf(at.y, m.y, sc.y - m.y - sz.y))
-		var e := next_panel.extent()
-		var r := Rect2(pos + e.position, e.size) if e.size != Vector2.ZERO else Rect2(pos, sz)
-		if label_clear(r, rects):
-			next_panel.position = pos
-			return
-	next_panel.visible = false
-
-
-## hud.md §16.7: the card shows while a boat is selected, not with the results
-func _card_shown() -> bool:
-	card_block.visible = not card.is_empty() and not race.race_over and not results_panel.visible \
-		and not (race.active and race.results_visible and race.results_final)
-	return card_block.visible
-
-
-## The helm strip at `pos`, `hw` wide: its bars and trim gauges inside it, the notes over it.
-func _place_helm(pos: Vector2, hw: float, k: float) -> void:
-	helm_block.size = Vector2(hw, HudPaint.HELM.y * k)
-	helm_block.position = pos
-	rudder_bar.position = Vector2(0, 116.0 * k)
-	rudder_bar.size = Vector2(hw, 12.0 * k)
-	sheet_bar.position = Vector2(hw * 0.3, 72.0 * k)
-	sheet_bar.size = Vector2(hw * 0.4, 10.0 * k)
-	var gw := (hw - 20.0 * k) * 0.5
-	for i in gauge_views.size():
-		gauge_views[i].position = Vector2(i * (gw + 20.0 * k), 0)
-		gauge_views[i].size = Vector2(gw, 56.0 * k)
-	helm_notes.size = Vector2(hw + 240.0 * k, 56.0 * k)
-	helm_notes.position = helm_block.position + Vector2(-120.0 * k, -60.0 * k)
-
-
-## The alert lane's blocks inside `race_panel` (placed by the caller) at the lane's scale `k`: the start block with
-## its flags, the penalty panel with its ring, the alert lines; returns the lane's height (px).
-func _place_lane(k: float) -> float:
-	race_panel.size = Vector2(HudPaint.LANE_W, 600) * k
-	for b in [start_block, flags_view, penalty_panel, turn_view, alerts_block]:
-		(b as HudCanvas).k = k
-	var y := 0.0
-	var sh := HudPaint.start_height(self)
-	start_block.visible = sh > 0.0
-	start_block.position = Vector2.ZERO
-	start_block.size = Vector2(HudPaint.LANE_W, maxf(sh, 1.0)) * k
-	var cw := 240.0
-	if countdown_shown():
-		var ct := text_of("clock")
-		cw = HudCanvas.text_width(ct.substr(ct.rfind(" ") + 1), int(roundf(128.0 * k))) / k
-	flags_view.position = Vector2(HudPaint.LANE_W * 0.5 + cw * 0.5 + 28.0, 44.0) * k
-	flags_view.size = Vector2(flags_view.width() + 2.0, 50.0 * k)
-	y += sh + (8.0 if sh > 0.0 else 0.0)
-	if penalty_panel.visible:
-		penalty_panel.position = Vector2((HudPaint.LANE_W - HudPaint.PEN.x) * 0.5, y) * k
-		penalty_panel.size = HudPaint.PEN * k
-		turn_view.position = Vector2(12, 10) * k
-		turn_view.size = Vector2(150, 96) * k
-		y += HudPaint.PEN.y + 12.0
-	var ah := HudPaint.alerts_height(self)
-	alerts_block.visible = ah > 0.0
-	alerts_block.position = Vector2(0, y) * k
-	alerts_block.size = Vector2(HudPaint.LANE_W, maxf(ah, 1.0)) * k
-	return (y + ah) * k
-
-
-# ---- portrait layout (hud.md §16.5) ----
-
-## hud.md §8.1: the band the alert lane keeps on top of the course map in portrait (design px)
-const MAP_LANE_BAND := 440.0
-
-## the alert lane's scale over the rest in portrait, at most (hud.md §16.5)
-const PORTRAIT_LANE_MAX := 1.15
-
-
-## Portrait: the race bug and wind page on top, the alert lane large under them, the instruments compact at the
-## bottom (page left, compact radar right, helm strip, notes, chip and feed over them), tables fitted to the width.
-func _layout_portrait(sc: Vector2, k: float, m: Vector2, its: Array[String]) -> void:
-	var mb := HudStyle.bottom_margin(sc)
-	var inner := sc.x - 2.0 * m.x
-	# top row: race bug left, wind page right
-	bug_block.visible = race.active and its.has("bug")
-	bug_block.position = m
-	bug_block.size = Vector2(520, 200) * k
-	wind_page.visible = its.has("wind_page")
-	wind_page.size = Vector2(HudPaint.WIND.x, 160) * k
-	wind_page.position = Vector2(sc.x - m.x - HudPaint.WIND.x * k, m.y)
-	var top := 0.0
-	if bug_block.visible:
-		top = maxf(top, bug_block.extent().end.y)
-	if wind_page.visible:
-		top = maxf(top, wind_page.extent().end.y)
-	# the alert lane under them, as large as fits
-	var kl := minf(k * PORTRAIT_LANE_MAX, inner / HudPaint.LANE_W)
-	race_panel.position = Vector2(sc.x * 0.5 - HudPaint.LANE_W * kl * 0.5, m.y + top + (16.0 * k if top > 0.0 else 0.0))
-	var lane_h := _place_lane(kl)
-	# bottom row: instrument page left, compact radar right
-	var ps := HudPaint.page_size(self) * k
-	radar.visible = race.active
-	radar.compact = true
-	var d := 300.0 * k * 0.72
-	radar.size = Vector2(d, d)
-	radar.position = Vector2(sc.x - m.x - d, sc.y - mb - d)
-	inst_page.position = Vector2(m.x, sc.y - mb - ps.y)
-	inst_page.size = ps
-	var row_top := minf(inst_page.position.y, radar.position.y if radar.visible else INF)
-	# helm strip centred over the row, notes over it, the density chip over the page
-	var hw := minf(HudPaint.HELM.x * k, inner)
-	_place_helm(Vector2(sc.x * 0.5 - hw * 0.5, row_top - 12.0 * k - HudPaint.HELM.y * k), hw, k)
-	toast_block.visible = _toast_t > 0.0
-	toast_block.position = inst_page.position - Vector2(0, 40.0 * k)
-	toast_block.size = Vector2(300, 32) * k
-	toast_block.modulate.a = clampf(_toast_t / 0.24, 0.0, 1.0)
-	# the feed right-aligned over the helm notes, its last line nearest them
-	feed_block.visible = race.active and (its.has("feed") or its.has("feed_own"))
-	var lines := feed_lines().size() if feed_block.visible else 0
-	feed_block.size = Vector2(minf(620.0 * k, inner), (lines * 26.0 + 2.0) * k)
-	feed_block.position = Vector2(sc.x - m.x - feed_block.size.x, helm_notes.position.y - 8.0 * k - feed_block.size.y)
-	# the next mark tag: on the mark, or docked under the alert lane without a camera
-	next_panel.size = Vector2(330, 120) * k
-	next_panel.visible = race.active and race.next_step > 0 and not race.finished and text_of("next") != ""
-	if next_panel.visible and world_camera() != null:
-		var mp: Variant = mark_screen()
-		if mp == null:
-			next_panel.visible = false
-		else:
-			var p: Vector2 = mp
-			# kept under the alert lane, so it never covers the rule text
-			var y_min := race_panel.position.y + lane_h + 12.0 * k if lane_h > 0.0 else m.y + top
-			if mark_arrow_shown():  # and under the next-mark arrow (hud.md §7.1)
-				y_min = race_panel.position.y + lane_h + (24.0 + HudPaint.MARK_ARROW.y + 12.0) * k
-			next_panel.position = Vector2(clampf(p.x - 30.0 * k, m.x, sc.x - m.x - next_panel.size.x),
-				clampf(p.y - 150.0 * k, y_min, maxf(y_min, sc.y - mb - next_panel.size.y)))
-	else:
-		next_panel.position = Vector2(m.x, race_panel.position.y + lane_h + 12.0 * k)
-	arrow_view.position = Vector2.ZERO
-	arrow_view.size = Vector2(26, 22) * k
-	# the selected boat's card (hud.md §16.7): left, over the helm notes, beside the feed
-	var card_top := INF
-	if _card_shown():
-		var ch := HudPaint.card_height(self) * k
-		card_block.size = Vector2(HudPaint.CARD_W * k, ch)
-		card_block.position = Vector2(m.x, helm_notes.position.y - 8.0 * k - ch)
-		card_top = card_block.position.y
-	# edge pointers between the alert lane and the feed, helm notes and card
-	var e_top := race_panel.position.y + lane_h + 24.0 * k
-	var e_bottom := minf(minf(helm_notes.position.y, feed_block.position.y if lines > 0 else INF), card_top) - 56.0 * k
-	# the next-mark arrow (hud.md §7.1) centred at the top of that box, the edge pointers under it
-	mark_arrow_block.visible = mark_arrow_shown()
-	mark_arrow_block.size = HudPaint.MARK_ARROW * k
-	mark_arrow_block.position = Vector2(sc.x * 0.5 - mark_arrow_block.size.x * 0.5, e_top)
-	if mark_arrow_block.visible:
-		e_top += mark_arrow_block.size.y + 12.0 * k
-	edge_box = Rect2(70.0 * k, e_top, sc.x - 140.0 * k, maxf(e_bottom - e_top, 1.0))
-	# tables centred, scaled down to the width
-	_place_table(ranking_panel, RANK_W, race.ranking_rows().size() if ranking_panel.visible else 0, k, inner, sc)
-	_place_table(results_panel, RESULT_W, race.result_rows.size(), k, inner, sc)
-
-
-func _place_table(b: HudCanvas, widths: Array, rows: int, k: float, inner: float, sc: Vector2) -> void:
-	var ds := HudPaint.table_size(widths, rows)
-	b.k = minf(k, inner / ds.x)
-	b.size = ds * b.k
-	b.position = (sc - b.size) * 0.5
+	HudLayout.blocks(self)
+	HudLayout.map(self)
 
 
 func _all_canvases() -> Array[HudCanvas]:
-	var out: Array[HudCanvas] = [world, inst_page, toast_block, bug_block, wind_page, feed_block, start_block,
-		flags_view, penalty_panel, turn_view, alerts_block, next_panel, card_block, arrow_view, mark_arrow_block, radar,
-		helm_block, helm_notes,
-		rudder_bar, sheet_bar, ranking_panel, results_panel, map_view]
-	for g in gauge_views:
-		out.append(g)
-	return out
+	var n := 22 + gauge_views.size()
+	if _canvases.size() != n:
+		_canvases = [world, inst_page, toast_block, bug_block, feed_block, start_block,
+			flags_view, penalty_panel, turn_view, alerts_block, next_panel, card_block, arrow_view, mark_arrow_block, radar,
+			helm_block, helm_notes,
+			rudder_bar, sheet_bar, ranking_panel, results_panel, map_view]
+		for g in gauge_views:
+			_canvases.append(g)
+	return _canvases
 
 
-## hud.md §17: every visible block built again, redrawn only when what it draws changed.
+## hud.md §1: every visible block built again (once per frame), redrawn only when what it draws changed.
 func _redraw() -> void:
 	for n in _all_canvases():
 		if n.is_visible_in_tree():

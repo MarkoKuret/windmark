@@ -121,9 +121,15 @@ class PoseTest(unittest.TestCase):
     def test_reach_clew(self):
         # 7.4, 12 test 20: on the reach the upper leech is pushed off the main locally, not the whole kite turned:
         # the clew stays aft of the mast and at most 0.3 LOA outboard of the widest beam, with no ease
+        # (on the hinge model: wm7's kite is lofted, 6.5, and cleared by turning it out whole: test_kite_loft.py)
         for cid, sid in (("wm7", "kite"), ("wm12", "a2")):
             b = boat(cid)
-            grids, shapes = sail_set.set_sails(b, set_pose("spinnaker_asym", "reach"))
+            keep = b.sails[sid].set_override
+            b.sails[sid].set_override = {k: v for k, v in keep.items() if k not in ("model", "shape")}
+            try:
+                grids, shapes = sail_set.set_sails(b, set_pose("spinnaker_asym", "reach"))
+            finally:
+                b.sails[sid].set_override = keep
             clew = grids[sid][0, -1]
             self.assertLess(clew[0], b.rig.x_mast, cid)
             self.assertLessEqual(abs(clew[1]) - 0.5 * b.cls["hull"]["beam_max"], 0.3 * b.hull.L, cid)
@@ -150,3 +156,51 @@ class PoseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SetParamsTest(unittest.TestCase):
+    """sail_visuals.md 4.1: the kite set parameters of visual.sails.<id>.set."""
+
+    def _raw(self, cid="wm7"):
+        with open(CLASSES[cid]) as f:
+            return json.load(f)
+
+    def test_defaults_draw_the_same(self):
+        # every default given as a key draws what no keys draw
+        for t, mode in (("spinnaker_asym", sail_set.SPRIT), ("spinnaker_sym", sail_set.POLE)):
+            a = sail_set.SailSet(rect(), t, RECT_LOOK, mode, RIG, 7.2)
+            b = sail_set.SailSet(rect(), t, RECT_LOOK, mode, RIG, 7.2, dict(sail_set.SET_DEFAULTS[t]))
+            for awa in (90, 150):
+                ma = a.update(-np.radians(0.45 * awa), -0.3, np.radians(awa), 6.0)
+                mb = b.update(-np.radians(0.45 * awa), -0.3, np.radians(awa), 6.0)
+                self.assertEqual(float(np.abs(ma - mb).max()), 0.0, t)
+
+    def test_parameters_move_the_kite(self):
+        a = sail_set.SailSet(rect(), "spinnaker_asym", RECT_LOOK, sail_set.SPRIT, RIG, 7.2)
+        b = sail_set.SailSet(rect(), "spinnaker_asym", RECT_LOOK, sail_set.SPRIT, RIG, 7.2,
+                             {"depth_foot": 1.0, "forward": 0.1, "head_drop": 0.05})
+        ma = a.update(-0.7, 0.0, 1.6, 6.0)
+        mb = b.update(-0.7, 0.0, 1.6, 6.0)
+        self.assertGreater(float(np.abs(ma - mb).max()), 0.2)
+
+    def test_validation(self):
+        raw = self._raw()
+        raw["visual"]["sails"]["kite"] = {"set": {"forward": 0.1, "depth_foot": 0.9}}
+        self.assertIsNotNone(classfile.resolve(raw))
+        for bad in ({"nope": 1.0}, {"forward": 2.0}, {"twist_awa_lo": 2.0, "twist_awa_hi": 1.5}, {"depth_foot": True}):
+            raw["visual"]["sails"]["kite"] = {"set": bad}
+            with self.assertRaises(classfile.ClassFileError):
+                classfile.resolve(raw)
+        raw["visual"]["sails"]["kite"] = {}
+        raw["visual"]["sails"]["main"]["set"] = {"forward": 0.1}
+        with self.assertRaises(classfile.ClassFileError):
+            classfile.resolve(raw)
+
+    def test_sidecar_block(self):
+        # the sidecar's set block: the class file's keys over the defaults, on the kite only
+        b = boat("wm7")
+        kite = b.sails["kite"]
+        want = {k: round(float(v), 6) for k, v in sail_set.SET_DEFAULTS[kite.type].items()}
+        want.update(model="loft", shape="ac33_asym")     # wm7's kite flies the AC33 surface (sail_visuals.md 6.5)
+        self.assertEqual(kite.set_block(), want)
+        self.assertIsNone(b.sails["main"].set_block())

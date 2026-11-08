@@ -47,6 +47,11 @@ class SailShape : public godot::RefCounted {
   double get_backed_factor() const { return s_b_; }
   void set_backed_factor(double v) { s_b_ = static_cast<float>(v); }
   double get_twist_side() const { return tl_; }
+  // §6.5 a lofted kite: the turn about the luff of the last update (before the ease)
+  double get_turn() const { return turn_; }
+  // §6.5 the time since the last drawn update, for the turn's rate (0: no limit)
+  void set_turn_step(double dt) { turn_step_ = static_cast<float>(dt); }
+  bool is_loft() const { return loft_; }
   void set_twist_side(double v) {
     tl_ = static_cast<float>(v);
     tl_set_ = true;
@@ -76,7 +81,7 @@ class SailShape : public godot::RefCounted {
   godot::Vector3 furl(int k, float p, float d_cam, float amp, float shiver) const;
   godot::Vector3 fly(int k, int i, const godot::Vector3& w, float shiver) const;
   godot::Vector3 hoist(int k, float c, const godot::Vector3& f) const;
-  godot::Vector3 drop(int k, float c, const godot::Vector3& f) const;
+  godot::Vector3 drop(int k, float c, const godot::Vector3& f, bool slide = false) const;
   // rows 0 .. rows_to - 1 (all with -1)
   void locals(int64_t phase, bool up_shape, float p, float d_cam, float amp, float shiver, const godot::Vector3& w,
               int rows_to = -1);
@@ -89,6 +94,16 @@ class SailShape : public godot::RefCounted {
   void clew_set(float beta, float base, const godot::Vector3& piv, const godot::Vector3& ax,
                 const godot::Transform3D& s_t, const godot::Vector3& w);
   void layers(const godot::Vector3& np);
+  // §6.5 the lofted kite's update, its clearance over the margin (and the vertex it is at) and its turn off the
+  // obstacles
+  void update_loft(int64_t phase, float progress, float beta, float gamma, float shiver, float awa, float aws);
+  void loft_clear(const std::vector<godot::Vector3>& pts, const godot::Vector3& hd, const godot::Vector3& lee,
+                  const std::vector<int>& idx, std::vector<float>& out) const;
+  float stay_x(const godot::Vector3& pt) const;
+  float loft_turn(float dir, float beta, float awa, const godot::Vector3& piv, const godot::Vector3& ax, float th,
+                  const godot::Vector3& hd, float& left);
+  float loft_ease(float beta, float awa, const godot::Transform3D& s_t, const godot::Vector3& piv,
+                  const godot::Vector3& ax, float th, const godot::Vector3& hd);
   // §7.4 clearance
   struct Section {
     const SailShape* s = nullptr;
@@ -105,6 +120,8 @@ class SailShape : public godot::RefCounted {
              float base, const godot::Vector3& hd) const;
   void spread(std::vector<float>& d) const;
   void push(float awa, const godot::Vector3& hd);
+  void stay();
+  void shift();
   void encode();
 
   int rows_ = 0, cols_ = 0, n_ = 0;
@@ -115,6 +132,24 @@ class SailShape : public godot::RefCounted {
   float furl_radius_ = 0.05f;
   float clearance_ = 0.0f, ease_ = 0.0f;
   bool has_mast_head_ = false;
+  bool has_stay_ = false;  // §7.4 a flying sail on a pole: the forestay (tack fitting, hounds), half width, margin
+  godot::Vector3 stay0_, stay1_;
+  float stay_w_ = 0.0f, stay_c_ = 0.0f, loft_stay_c_ = 0.0f;
+  bool loft_stay_ = false, stay_on_ = true, turn_set_ = false;
+  float turn_step_ = 0.0f, turn_prev_ = 0.0f, side_prev_ = 1.0f;
+  // §4.1 the kite set parameters (defaults by kind in configure); the ones read per update
+  float belly_aft_ = 0.5f, belly_up_ = 0.5f, twist_exp_ = 1.5f, twist_lo_ = 0.0f, twist_hi_ = 0.0f, twist_run_ = 0.0f;
+  float foot_sag_ = 0.0f, foot_sag_h_ = 0.35f, head_drop_ = 0.0f, clew_lift_ = 0.0f, clew_out_ = 0.0f;
+  float forward_ = 0.0f, tack_rise_ = 0.0f, stay_head_ = 0.3f, stay_luff_ = 0.5f, stay_leech_ = 0.3f;
+  // §6.5 a lofted kite: its measured AWAs (rising), the shapes (n_ per AWA, grid order), depth scale and trim
+  bool loft_ = false;
+  std::vector<float> loft_awa_;
+  std::vector<godot::Vector3> loft_pts_, fly_, lq_, lp_;
+  std::vector<int> lidx_;
+  std::vector<float> lx_;
+  float loft_depth_ = 1.0f, loft_trim_ = 0.0f, turn_ = 0.0f;
+  std::vector<float> grow_;                // per row: the girth scale
+  std::vector<float> hold_, rise_;         // per vertex: the corners' hold of `forward`, the share of `tack_rise`
   godot::Vector3 mast_head_;
   std::vector<godot::Ref<SailShape>> obs_;
   std::vector<Section> secs_;

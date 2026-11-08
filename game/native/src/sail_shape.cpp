@@ -33,6 +33,18 @@ constexpr float DT_MAX = 0.1f;
 constexpr float PUSH_SLOPE = 0.3f;
 constexpr float PUSH_EASE = 2.0f;
 constexpr float EASE_MAX = 0.35f;
+// §7.4 a flying sail on a pole flies forward of the forestay: margin c_s and the stay's half width (of the
+// foretriangle base), the top share of the height the shift fades out over, the chord share it is taken in full
+// from (none at the luff) and the share it loses toward the leech
+constexpr float STAY_CLEAR = 0.25f;
+constexpr float STAY_WIDTH = 0.6f;
+constexpr float STAY_HEAD = 0.3f;
+constexpr float STAY_LUFF = 0.5f;
+constexpr float STAY_LEECH = 0.3f;
+// §6.4 the belly of a symmetric spinnaker's foot sags down by this share of its depth, fading out over the lower
+// SYM_SAG_H of the height
+constexpr float SYM_SAG = 0.35f;
+constexpr float SYM_SAG_H = 0.35f;
 // §7.7 the clew set: corner reach (grid steps), fade height (of Sl), bounds of the draw-in and draw-down, the
 // difference step and the Newton steps of the solve
 constexpr int CLEW_REACH = 2;
@@ -43,6 +55,38 @@ constexpr float CLEW_STEP = 0.01f;
 constexpr int CLEW_ITER = 2;
 constexpr float CLEW_FADE0 = 75.0f * PI_F / 180.0f, CLEW_FADE1 = 105.0f * PI_F / 180.0f;  // round the bow
 constexpr float CLEW_AWA0 = 45.0f * PI_F / 180.0f, CLEW_AWA1 = 65.0f * PI_F / 180.0f;     // the lowest AWA
+// §4.1 the luff and leech curl reach this share of the chord in from the edge; `forward` holds the corners over
+// this share of Sl; `tack_rise` fades out over this share of Sl from the tack
+constexpr float CURL_BAND = 0.25f;
+constexpr float HOLD = 0.35f;
+constexpr float TACK_REACH = 0.5f;
+constexpr double DEG = 3.14159265358979323846 / 180.0;
+// §6.5 the lofted belly crosses to the other side as sin(beta + awa) passes +-LOFT_SIDE; the whole kite's turn off
+// the main, the jib and the mast: at most LOFT_EASE_MAX (rad; LOFT_STAY_MAX for a kite on a pole, which also keeps
+// off the forestay, a last resort), in at most LOFT_EASE_STEPS steps
+constexpr float LOFT_SIDE = 0.1f;
+constexpr float LOFT_EASE_MAX = 0.5f;
+constexpr float LOFT_STAY_MAX = 1.8f;
+// §6.5 the drawn whole-kite turn moves at most this fast (rad/s) from the last update's
+constexpr float LOFT_EASE_RATE = 0.6f;
+// §6.5 ... and its belly crosses to the other side at most this fast (per second; 2: a full crossing in 1 s)
+constexpr float LOFT_SIDE_RATE = 2.0f;
+// §6.5 a flogging kite: its side held to leeward forward of the beam (faded out from |AWA| LOFT_FLOG_UP0 over
+// LOFT_FLOG_UP1, rad), its luff collapsing over this share of the chord
+constexpr float LOFT_FLOG_UP0 = 70.0f * 3.14159265f / 180.0f;
+constexpr float LOFT_FLOG_UP1 = 40.0f * 3.14159265f / 180.0f;
+constexpr float LOFT_FLOG_LUFF = 0.35f;
+// §6.5 a lofted kite on a pole keeps this share of the foretriangle base ahead of the forestay (the hard rule)
+constexpr float LOFT_STAY_CLEAR = 0.04f;
+constexpr int LOFT_EASE_STEPS = 12;
+// §6.5 after its first step, the turn's solve looks only at vertices this many clearances near the worst
+constexpr float LOFT_NEAR = 2.0f;
+// §6.5 the turn keeps this many margins (horizontal, §7.4), so the true distance up by the head, where the sails
+// lean, keeps one
+constexpr float LOFT_MARGIN = 1.2f;
+// §6.5 |beta| over which the trim and the turn off the obstacles fade in from the centreline, and from where and over
+// how much they fade out round the bow (rad)
+constexpr float LOFT_FADE0 = 0.1f, LOFT_FADE1 = 1.7453293f, LOFT_FADE2 = 1.0471976f;
 
 inline float sgn(float x) { return x >= 0.0f ? 1.0f : -1.0f; }
 inline float wrap_pi(float x) {
@@ -64,6 +108,10 @@ inline Transform3D about(const Vector3& p, const Vector3& axis, float angle) {
 
 float getf(const Dictionary& d, const char* key, float def) {
   return d.has(key) ? static_cast<float>(static_cast<double>(d[key])) : def;
+}
+
+double getd(const Dictionary& d, const char* key, double def) {
+  return d.has(key) ? static_cast<double>(d[key]) : def;
 }
 
 Vector3 getv(const Dictionary& d, const char* key, const Vector3& def) {
@@ -133,8 +181,72 @@ bool SailShape::configure(const PackedVector3Array& rest, int64_t rows, int64_t 
   sheet_lead_ = getv(p, "sheet_lead", Vector3());
   has_mast_head_ = p.has("mast_head");
   mast_head_ = getv(p, "mast_head", mast_step_ + mast_axis_);
+  // §4.1 the kite set parameters: the keys given over the defaults of the kind (none on a main or headsail)
+  const bool kite = kind_ == ASYM || kind_ == SYM;
+  const bool asym = kind_ == ASYM;
+  auto kp = [&](const char* key, double def) { return kite ? getd(p, key, def) : def; };
+  const double peak = kp("depth_peak_h", asym ? 0.3 : 0.5), foot = kp("depth_foot", asym ? 0.8 : 1.0);
+  const double headd = kp("depth_head", asym ? 0.45 : 0.7);
+  const double dlow = kp("draft_low", asym ? std::pow(0.5, 1.0 / 0.8) : 0.5);
+  const double dhead = kp("draft_head", asym ? std::pow(0.5, 1.0 / 1.4) : 0.5);
+  const double dfrom = kp("draft_from_h", 0.55);
+  const double lc = kp("luff_curl", 0.0), rc = kp("leech_curl", 0.0);
+  const double gf = kp("girth_foot", 1.0), gm = kp("girth_mid", 1.0), gh = kp("girth_head", 1.0);
+  const float clew_h = static_cast<float>(kp("clew_h", CLEW_H));
+  belly_aft_ = static_cast<float>(kp("belly_aft", 0.5));
+  belly_up_ = static_cast<float>(kp("belly_up", 0.5));
+  twist_exp_ = static_cast<float>(kp("twist_exp", asym ? 2.5 : 1.5));
+  twist_lo_ = static_cast<float>(kp("twist_awa_lo", 60.0 * DEG));
+  twist_hi_ = static_cast<float>(kp("twist_awa_hi", 130.0 * DEG));
+  twist_run_ = static_cast<float>(kp("twist_run", 25.0 * DEG));
+  foot_sag_ = static_cast<float>(kp("foot_sag", kind_ == SYM ? SYM_SAG : 0.0));
+  foot_sag_h_ = static_cast<float>(kp("foot_sag_h", SYM_SAG_H));
+  head_drop_ = static_cast<float>(kp("head_drop", 0.0));
+  clew_lift_ = static_cast<float>(kp("clew_lift", 0.0));
+  clew_out_ = static_cast<float>(kp("clew_out", 0.0));
+  forward_ = static_cast<float>(kp("forward", 0.0));
+  tack_rise_ = static_cast<float>(kp("tack_rise", 0.0));
+  stay_head_ = static_cast<float>(kp("stay_head", STAY_HEAD));
+  stay_luff_ = static_cast<float>(kp("stay_luff", STAY_LUFF));
+  stay_leech_ = static_cast<float>(kp("stay_leech", STAY_LEECH));
+  loft_depth_ = static_cast<float>(kp("loft_depth", 1.0));
+  loft_trim_ = static_cast<float>(kp("loft_trim", 0.0));
+  // §6.5 the lofted shapes, when the set block picks the loft and the sidecar has them
+  loft_ = false;
+  turn_ = 0.0f;
+  loft_awa_.clear();
+  loft_pts_.clear();
+  if (kite && p.has("model") && String(p["model"]) == String("loft") && p.has("loft_awa") && p.has("loft_shapes")) {
+    const PackedFloat32Array la = p["loft_awa"];
+    const PackedVector3Array ls = p["loft_shapes"];
+    if (la.size() >= 1 && ls.size() == la.size() * rows * cols) {
+      loft_awa_.assign(la.ptr(), la.ptr() + la.size());
+      loft_pts_.assign(ls.ptr(), ls.ptr() + ls.size());
+      loft_ = true;
+    }
+  }
+  has_stay_ = mode_ == POLE && clearance_ > 0.0f && p.has("forestay_tack") && p.has("hounds");
+  if (has_stay_) {
+    stay0_ = getv(p, "forestay_tack", Vector3());
+    stay1_ = getv(p, "hounds", Vector3());
+    const Vector3 dm = stay0_ - mast_step_;
+    const float jb = (dm - mast_axis_ * dm.dot(mast_axis_)).length();  // the foretriangle base
+    stay_w_ = static_cast<float>(kp("stay_width", STAY_WIDTH)) * jb;
+    stay_c_ = std::max(static_cast<float>(kp("stay_clear", STAY_CLEAR)) * jb, clearance_);
+  }
+  // §6.5 a lofted kite, on a pole or a sprit, keeps ahead of the forestay (the hard rule)
+  loft_stay_ = loft_ && clearance_ > 0.0f && p.has("forestay_tack") && p.has("hounds");
+  if (loft_stay_) {
+    stay0_ = getv(p, "forestay_tack", Vector3());
+    stay1_ = getv(p, "hounds", Vector3());
+    const Vector3 dm = stay0_ - mast_step_;
+    loft_stay_c_ = LOFT_STAY_CLEAR * (dm - mast_axis_ * dm.dot(mast_axis_)).length();
+  }
   obs_.clear();
   ease_ = 0.0f;
+  turn_set_ = false;
+  turn_prev_ = 0.0f;
+  side_prev_ = 1.0f;
 
   const Vector3* r = rest.ptr();
   tack_ = r[0];
@@ -174,6 +286,16 @@ bool SailShape::configure(const PackedVector3Array& rest, int64_t rows, int64_t 
   d0row_.assign(rows_, 0.0f);
   kd_ = kl_ = 0.0f;
   prof_.assign(n_, 0.0f);
+  grow_.assign(rows_, 1.0f);
+  // §6.3, §6.4, §4.1: the camber's height profile and the draft's exponent (coefficients in double, so the
+  // defaults give the constants they replace exactly)
+  const float pk = static_cast<float>(peak), pk1 = static_cast<float>(1.0 - peak);
+  const float cf = static_cast<float>(1.0 - foot), chd = static_cast<float>(1.0 - headd);
+  const double ql = std::log(0.5) / std::log(dlow), qh = std::log(0.5) / std::log(dhead);
+  const float q0 = static_cast<float>(ql), dq = static_cast<float>(qh - ql);
+  const float df = static_cast<float>(dfrom), df1 = static_cast<float>(1.0 - dfrom);
+  const float fgm = static_cast<float>(gm), fgf = static_cast<float>(gf - gm), fgh = static_cast<float>(gh - gm);
+  const float flc = static_cast<float>(lc), frc = static_cast<float>(rc);
   for (int i = 0; i < rows_; ++i) {
     for (int j = 0; j < cols_; ++j) {
       const int k = i * cols_ + j;
@@ -184,30 +306,57 @@ bool SailShape::configure(const PackedVector3Array& rest, int64_t rows, int64_t 
     c_[i] = r[i * cols_ + cols_ - 1].distance_to(r[i * cols_]);
     amid_[i] = 0.5f * (a_[i * cols_] + a_[i * cols_ + cols_ - 1]);
     hrow_[i] = h_[i * cols_];
-    const float cr = clampf(1.0f - hrow_[i] / CLEW_H, 0.0f, 1.0f);
+    const float cr = clampf(1.0f - hrow_[i] / clew_h, 0.0f, 1.0f);
     crow_[i] = cr * cr * cr;
     u0row_[i] = u_[i * cols_];
     ulrow_[i] = u_[i * cols_ + cols_ - 1];
-    // §6.3 (asymmetric: deepest at 0.3 of the height, the draft forward) and §6.4 (symmetric)
+    // §6.3 (asymmetric: deepest at 0.3 of the height, the draft forward) and §6.4 (symmetric: full depth from the
+    // foot to mid height, the draft in the middle), by the set parameters of §4.1
     const float hr = hrow_[i];
-    if (kind_ == ASYM) {
-      const float lo = (0.3f - hr) / 0.3f, hi = (hr - 0.3f) / 0.7f;
-      prow_[i] = hr < 0.3f ? 1.0f - 0.2f * lo * lo : 1.0f - 0.55f * hi * hi;
-      const float t = clampf((hr - 0.55f) / 0.45f, 0.0f, 1.0f);
-      const float q = 0.8f + 0.6f * t * t * (3.0f - 2.0f * t);
-      for (int j = 0; j < cols_; ++j) prof_[i * cols_ + j] = std::sin(PI_F * std::pow(uc_[i * cols_ + j], q));
-    } else {
-      const float hh = 2.0f * hr - 1.0f;
-      prow_[i] = 1.0f - 0.45f * hh * hh;
+    if (kite) {
+      const float lo = (pk - hr) / pk, hi = (hr - pk) / pk1;
+      prow_[i] = hr < pk ? 1.0f - cf * lo * lo : 1.0f - chd * hi * hi;
+      const float t = clampf((hr - df) / df1, 0.0f, 1.0f);
+      const float q = q0 + dq * t * t * (3.0f - 2.0f * t);
+      const float b = hr < 0.5f ? 1.0f - 2.0f * hr : 2.0f * hr - 1.0f;
+      grow_[i] = fgm + (hr < 0.5f ? fgf : fgh) * b * b;
+      const float fh = 4.0f * hr * (1.0f - hr);  // the edge curls, none at the corners
       for (int j = 0; j < cols_; ++j) {
         const float uc = uc_[i * cols_ + j];
-        prof_[i * cols_ + j] = 4.0f * uc * (1.0f - uc);
+        float pr;
+        if (kind_ == ASYM) {
+          pr = std::sin(PI_F * std::pow(uc, q));
+        } else {
+          const float x = q == 1.0f ? uc : std::pow(uc, q);
+          pr = 4.0f * x * (1.0f - x);
+        }
+        if (flc != 0.0f) {
+          const float bl = clampf(1.0f - uc / CURL_BAND, 0.0f, 1.0f);
+          pr += flc * bl * bl * fh;
+        }
+        if (frc != 0.0f) {
+          const float br = clampf(1.0f - (1.0f - uc) / CURL_BAND, 0.0f, 1.0f);
+          pr += frc * br * br * fh;
+        }
+        prof_[i * cols_ + j] = pr;
       }
     }
   }
   furl_radius_ = getf(p, "furl_radius", 0.02f + 0.006f * sa_);
   tack_d_.assign(n_, 0.0f);
   for (int k = 0; k < n_; ++k) tack_d_[k] = r[k].distance_to(r[0]);
+  // §4.1 the corners' hold of `forward` and the share of `tack_rise`, from the rest distances to the corners
+  hold_.assign(n_, 0.0f);
+  rise_.assign(n_, 0.0f);
+  if (kite) {
+    const float rr = HOLD * sl_;
+    const Vector3 hc = r[(rows_ - 1) * cols_], cc = r[cols_ - 1];
+    for (int k = 0; k < n_; ++k) {
+      hold_[k] = smooth01(tack_d_[k] / rr) * smooth01(r[k].distance_to(hc) / rr) * smooth01(r[k].distance_to(cc) / rr);
+      const float w = 1.0f - std::min(tack_d_[k] / (TACK_REACH * sl_), 1.0f);
+      rise_[k] = w * w;
+    }
+  }
   fa_ = 0.0f;
   // §7.4 rest distances between grid neighbours, for the spread of the push
   ec_.assign(n_, 0.0f);
@@ -310,16 +459,24 @@ Vector3 SailShape::furl(int k, float p, float d_cam, float amp, float shiver) co
 
 Vector3 SailShape::fly(int k, int i, const Vector3& w, float shiver) const {
   const float uc = uc_[k];
-  const float s = srow_[i], a0 = a_[i * cols_];
-  const float e = drow_[i] * s * c_[i] * prof_[k];
+  const float s = srow_[i], a0 = a_[i * cols_], gi = grow_[i];
+  const float e = drow_[i] * s * gi * c_[i] * prof_[k];
   const float i2 = 0.33f * flutter_amp_ * shiver;
   const float q = phi_ - 7.0f * uc;
   const Vector3 m(w.x + 0.1f * i2 * std::sin(q), w.y, w.z + i2 * std::cos(q));
-  Vector3 r = Vector3(a0 + (a_[k] - a0) * s, l_[k] - kl_ * c_[0] * crow_[i] * uc * uc, 0.0f) - m * e;
+  // §7.7 the draw-down; §4.1 the clew raised and let out, the head dropped, the girth
+  Vector3 r = Vector3(a0 + (a_[k] - a0) * s * gi + clew_out_ * c_[0] * crow_[i] * uc * uc,
+                      l_[k] - (kl_ - clew_lift_) * c_[0] * crow_[i] * uc * uc - head_drop_ * sl_ * h_[k], 0.0f) -
+              m * e;
+  if (foot_sag_ != 0.0f) {
+    // §6.4, §4.1 the lower panels' belly sags, so the foot curves round and down
+    const float fs = clampf(1.0f - hrow_[i] / foot_sag_h_, 0.0f, 1.0f);
+    r.y -= foot_sag_ * e * fs * fs;
+  }
   if (kind_ == SYM) {
     const float hh = 2.0f * h_[k] - 1.0f;
     const float g = std::max(0.0f, shiver - uc) * (1.0f - hh * hh);
-    r.x += (a0 + (amid_[i] - a0) * s - r.x) * 0.5f * g;
+    r.x += (a0 + (amid_[i] - a0) * s * gi - r.x) * 0.5f * g;
     r.z += g * flutter_amp_ * 0.1f * sa_ * std::sin(phi_ - a_[k]);
   }
   return r;
@@ -339,7 +496,9 @@ Vector3 SailShape::hoist(int k, float c, const Vector3& f) const {
   return bundle + (f - bundle) * (kk * kk);
 }
 
-Vector3 SailShape::drop(int k, float c, const Vector3& f) const {
+// §8.5; slide (a lofted kite, §6.5): the cloth still up slides down the luff keeping its flying shape instead of
+// relaxing to the flat sail (which, near the centreline, would cross the forestay)
+Vector3 SailShape::drop(int k, float c, const Vector3& f, bool slide) const {
   const float thr = l_min_ + sl_ * c;
   const float kk = std::pow(c, 0.3f);
   const float r = 1.0f - h_[k];
@@ -350,7 +509,10 @@ Vector3 SailShape::drop(int k, float c, const Vector3& f) const {
   } else {
     const float t2 = (l - thr) / sl_;
     const float w = flutter_amp_ * 0.1f * sa_ * 0.63f * std::atan(8.0f * r) * (1.0f - t2) * 2.0f * std::sin(l + phi_);
-    tg = Vector3(a_[k] + (f.x - a_[k]) * t2 + w, l - (thr - l_min_), t2 * f.z + w);
+    if (slide)
+      tg = Vector3(f.x + w, f.y - (thr - l_min_), f.z + w);
+    else
+      tg = Vector3(a_[k] + (f.x - a_[k]) * t2 + w, l - (thr - l_min_), t2 * f.z + w);
   }
   return f + (tg - f) * kk;
 }
@@ -365,6 +527,10 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
     tl_set_ = true;
   }
   const float shiver = clampf(static_cast<float>(luff_shiver), 0.0f, 1.0f);
+  if (loft_) {
+    update_loft(phase, static_cast<float>(progress), beta, gamma, shiver, awa, aws);
+    return;
+  }
   const float amp = flutter_amp_ * sa_;
 
   // §7: the swing S, then the rotation about the (swung) luff or the boom axis
@@ -411,7 +577,7 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
     else
       f_fly = fill_gain_ * clampf(aws / KNOT, 3.0f, 6.0f) / 6.0f;
     const Vector3 uw = fwd_ * std::cos(awa) - port_ * std::sin(awa);
-    w = Vector3(uw.dot(ap) * 0.5f / fill_curve_, uw.dot(lp) * 0.5f, uw.dot(np));
+    w = Vector3(uw.dot(ap) * belly_aft_ / fill_curve_, uw.dot(lp) * belly_up_, uw.dot(np));
     w = w.length_squared() > 1e-12f ? w.normalized() : Vector3(0, 0, 1);
     const float fc = camber_ * std::min(f_fly, 1.15f);
     for (int i = 0; i < rows_; ++i) d0row_[i] = fc * prow_[i];
@@ -421,14 +587,14 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
   {
     float tw = twist_top_;
     if (kind_ == ASYM) {
-      const float ta = clampf((std::fabs(awa) - 60.0f * PI_F / 180.0f) / (70.0f * PI_F / 180.0f), 0.0f, 1.0f);
-      const float tr = clampf((PI_F - std::fabs(awa)) / (25.0f * PI_F / 180.0f), 0.0f, 1.0f);
+      const float ta = clampf((std::fabs(awa) - twist_lo_) / (twist_hi_ - twist_lo_), 0.0f, 1.0f);
+      const float tr = clampf((PI_F - std::fabs(awa)) / twist_run_, 0.0f, 1.0f);
       tw *= ta * ta * (3.0f - 2.0f * ta) * tr * tr * (3.0f - 2.0f * tr);
     }
     // (signed; the asymmetric spinnaker's on the side away from the wind at once: zero where awa changes sign)
     for (int i = 0; i < rows_; ++i)
-      trow_[i] = kind_ == ASYM ? -sgn(awa) * tw * (1.0f - std::pow(1.0f - hrow_[i], 2.5f))
-                               : tl_ * tw * std::pow(hrow_[i], 1.5f);
+      trow_[i] = kind_ == ASYM ? -sgn(awa) * tw * (1.0f - std::pow(1.0f - hrow_[i], twist_exp_))
+                               : tl_ * tw * std::pow(hrow_[i], kind_ == SYM ? twist_exp_ : 1.5f);
   }
 
   // §8.1 which shape in which phase
@@ -445,7 +611,7 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
   }
   locals(phase, up_shape, p, d_cam, amp, shiver, w);
   // §7.4 the ease of a flying sail off the other sails (the head lies on the luff axis)
-  const Vector3 hd = s_t.xform(head_);
+  const Vector3 hd = s_t.xform(head_ - lh_ * (head_drop_ * sl_));  // §4.1 the head as dropped
   tack_at_ = s_t.xform(tack_);
   const bool clearing = clearance_ > 0.0f && (!obs_.empty() || has_mast_head_);
   ease_ = 0.0f;
@@ -495,8 +661,259 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
     }
   }
   clew0_ = mid_[cols_ - 1];
+  if (fa_ > 0.0f && (forward_ != 0.0f || tack_rise_ != 0.0f)) shift();
+  if (has_stay_ && fa_ > 0.0f) stay();
   if (clearing) push(awa, hd);
   layers(np);
+}
+
+// §6.5 a lofted kite: the measured shapes blended by the AWA, scaled by the fill, the belly on the side the wind
+// blows it to, then placed whole: turned about its luff by the core's sheet angle (and the trim), and further out
+// only as far as the main, the jib and the mast need. No local bending.
+void SailShape::update_loft(int64_t phase, float progress, float beta, float gamma, float shiver, float awa,
+                            float aws) {
+  Transform3D s_t;
+  float ge = 0.0f;
+  if (mode_ == SPRIT) {
+    const float lim = std::asin(std::min(1.0f, tack_line_max_ * sl_ / r_h_));
+    ge = sgn(gamma) * std::min(std::fabs(gamma), lim);
+    s_t = about(head_, up_, ge);
+  } else if (mode_ == POLE) {
+    ge = gamma;
+    s_t = about(mast_step_, mast_axis_, ge);
+  }
+  const Vector3 piv = s_t.xform(tack_);
+  const Vector3 ax = s_t.basis.xform(lh_).normalized();
+  // the measured shapes by the AWA (smoothstep between neighbours, held beyond the ends)
+  const int m = static_cast<int>(loft_awa_.size());
+  const float x = std::fabs(wrap_pi(awa));
+  int i0 = 0, i1 = 0;
+  float t = 0.0f;
+  if (x >= loft_awa_[m - 1]) {
+    i0 = i1 = m - 1;
+  } else if (x > loft_awa_[0]) {
+    while (i0 + 2 < m && x >= loft_awa_[i0 + 1]) ++i0;
+    i1 = i0 + 1;
+    t = smooth01((x - loft_awa_[i0]) / (loft_awa_[i1] - loft_awa_[i0]));
+  }
+  const float dep = std::min(fill_gain_ * clampf(aws / KNOT, 3.0f, 6.0f) / 6.0f, 1.0f) * loft_depth_;
+  const float sd = clampf(std::sin(wrap_pi(beta + awa)) / LOFT_SIDE, -1.0f, 1.0f);
+  // a flogging kite (the shiver: on the wind line, or flown beyond its usable angle) keeps its belly to leeward
+  // forward of the beam, its fill breathing and its luff collapsing and refilling, the flutter three times as hard
+  const float w_up = 1.0f - smooth01((std::fabs(wrap_pi(awa)) - LOFT_FLOG_UP0) / LOFT_FLOG_UP1);
+  const float kf = shiver * w_up;  // forward of the beam: abaft it a luffing kite (a gybe) only shivers
+  const float side = sd * (3.0f - sd * sd) / 2.0f;
+  float side_f = side + (sgn(awa) - side) * std::min(1.0f, 2.0f * kf);
+  // the belly crosses over at most at LOFT_SIDE_RATE per second (a gybe turns it inside out over a visible time)
+  if (turn_set_ && turn_step_ > 0.0f) {
+    const float lim = LOFT_SIDE_RATE * turn_step_;
+    side_f = side_prev_ + clampf(side_f - side_prev_, -lim, lim);
+  }
+  side_prev_ = side_f;
+  const float breath = 1.0f - kf * (0.3f + 0.2f * std::sin(phi_) + 0.15f * std::sin(2.3f * phi_ + 1.0f));
+  const float luff_c = kf * (0.5f + 0.5f * std::sin(1.7f * phi_ + 0.5f));
+  const float i2 = 0.33f * flutter_amp_ * shiver * (1.0f + 2.0f * kf);
+  fly_.resize(n_);
+  const Vector3* l0 = loft_pts_.data() + static_cast<size_t>(i0) * n_;
+  const Vector3* l1 = loft_pts_.data() + static_cast<size_t>(i1) * n_;
+  for (int k = 0; k < n_; ++k) {
+    const Vector3 lf = l0[k] + (l1[k] - l0[k]) * t;
+    Vector3 fl(a_[k], l_[k], 0.0f);
+    fl += (lf - fl) * (dep * breath);
+    fl.z *= side_f;
+    if (luff_c > 0.0f && uc_[k] < LOFT_FLOG_LUFF) {
+      const float r = 1.0f - uc_[k] / LOFT_FLOG_LUFF;
+      fl.z *= 1.0f - luff_c * r * r;
+    }
+    if (i2 > 0.0f) {  // luffing: the belly breathes, strongest where it is deep, travelling aft
+      const float q = phi_ - 7.0f * uc_[k];
+      fl += Vector3(0.1f * i2 * std::sin(q) * std::fabs(fl.z), 0.0f, i2 * std::cos(q) * fl.z);
+    }
+    fly_[k] = fl;
+  }
+  // the turn about the luff: the core's sheet angle (as the hinge model's, §7.3), plus the trim
+  // the trim and the turn off the obstacles fade out where sgn(beta) flips: on the centreline and round the bow
+  const float wb = std::fabs(wrap_pi(beta));
+  const float es = sgn(beta) * smooth01(wb / LOFT_FADE0) * (1.0f - smooth01((wb - LOFT_FADE1) / LOFT_FADE2));
+  const float th = beta - ge + es * loft_trim_;
+  turn_ = th;
+  // §8.1 which shape: the hoist and drop of §8.4, §8.5 toward the flying shape, the tack on its fitting
+  const bool up_shape = phase == 3 || phase == 4;
+  float p = 1.0f;
+  if (!up_shape) p = (phase == 2 || phase == 5) ? clampf(progress, 0.0f, 1.0f) : 0.0f;
+  for (int k = 0; k < n_; ++k) {
+    if (up_shape)
+      loc_[k] = fly_[k];
+    else if (phase == 5)
+      loc_[k] = drop(k, p, fly_[k], true);
+    else
+      loc_[k] = hoist(k, p, fly_[k]);
+  }
+  if (!up_shape) {
+    const Vector3 dt0 = loc_[0] - Vector3(a_[0], l_[0], 0.0f);
+    if (dt0.length_squared() > 0.0f) {
+      for (int k = 0; k < n_; ++k) {
+        const float wt = 1.0f - clampf(tack_d_[k] / (TACK_PIN * sl_), 0.0f, 1.0f);
+        if (wt > 0.0f) loc_[k] -= dt0 * (wt * wt);
+      }
+    }
+  }
+  std::fill(trow_.begin(), trow_.end(), 0.0f);
+  kd_ = kl_ = 0.0f;
+  const Vector3 hd = s_t.xform(head_);
+  tack_at_ = piv;
+  ease_ = 0.0f;
+  if (clearance_ > 0.0f && (!obs_.empty() || has_mast_head_ || loft_stay_)) {
+    if (!obs_.empty())
+      sections(s_t, piv, ax, th);
+    else
+      secs_.clear();
+    stay_on_ = wb <= LOFT_FADE1;  // not while an asymmetric goes round the bow in a gybe
+    ease_ = loft_ease(es, awa, s_t, piv, ax, th, hd);
+  } else {
+    secs_.clear();
+  }
+  // the drawn turn moves at most LOFT_EASE_RATE from the last update's over the time since (a placement's first
+  // update, or a step of 0, takes it at once)
+  float turned = es * ease_;  // the turn as drawn, out to the side of sgn(beta)
+  if (turn_set_ && turn_step_ > 0.0f) {
+    const float lim = LOFT_EASE_RATE * turn_step_;
+    turned = turn_prev_ + clampf(turned - turn_prev_, -lim, lim);
+  }
+  turn_prev_ = turned;
+  turn_set_ = true;
+  const Transform3D xr = about(piv, ax, th + turned) * s_t;
+  for (int k = 0; k < n_; ++k) {
+    const Vector3& lc = loc_[k];
+    mid_[k] = xr.xform(tack_ + ah_ * lc.x + lh_ * lc.y + nh_ * lc.z);
+  }
+  fa_ = 0.0f;
+  if (up_shape) {
+    fa_ = 1.0f;
+  } else if (phase == 2) {
+    const float kh = clampf((p - 0.9f) / 0.1f, 0.0f, 1.0f);
+    fa_ = kh * kh;
+  } else if (phase == 5) {
+    fa_ = 1.0f - std::pow(p, 0.3f);
+  }
+  clew0_ = mid_[cols_ - 1];
+  layers(xr.basis.xform(nh_));
+}
+
+void SailShape::loft_clear(const std::vector<Vector3>& pts, const Vector3& hd, const Vector3& lee,
+                           const std::vector<int>& idx, std::vector<float>& out) const {
+  out.resize(idx.size());
+  Vector3 g;
+  for (size_t q = 0; q < idx.size(); ++q) {
+    const Vector3& pt = pts[idx[q]];
+    const float cp = LOFT_MARGIN * margin_at(pt, hd);
+    float x = has_mast_head_ ? mast_x(pt, lee, g) - cp : INFINITY;
+    for (const Section& o : secs_) x = std::min(x, clear_x(o, pt, cp, g) - cp);
+    if (loft_stay_ && stay_on_) x = std::min(x, stay_x(pt) - loft_stay_c_);
+    out[q] = x;
+  }
+}
+
+// §6.5 how far a point lies ahead of the forestay, a wall LOFT_NEAR clearances either side of the stay between its
+// tack fitting and the hounds (INFINITY beside or above it)
+float SailShape::stay_x(const Vector3& pt) const {
+  const float z0 = stay0_.dot(up_), z1 = stay1_.dot(up_), pz = pt.dot(up_);
+  if (pz < z0 || pz > z1) return INFINITY;
+  const Vector3 q = stay0_ + (stay1_ - stay0_) * ((pz - z0) / (z1 - z0));
+  if (std::fabs((pt - q).dot(port_)) > LOFT_NEAR * clearance_) return INFINITY;
+  return (pt - q).dot(fwd_);
+}
+
+float SailShape::loft_ease(float beta, float awa, const Transform3D& s_t, const Vector3& piv, const Vector3& ax,
+                           float th, const Vector3& hd) {
+  lq_.resize(n_);
+  lp_.resize(n_);
+  for (int k = 0; k < n_; ++k) {
+    const Vector3& lc = loc_[k];
+    lq_[k] = s_t.xform(tack_ + ah_ * lc.x + lh_ * lc.y + nh_ * lc.z);
+  }
+  float left = 0.0f;
+  return loft_turn(1.0f, beta, awa, piv, ax, th, hd, left);
+}
+
+// §6.5 the turn's solve one way (dir +1 out, -1 in): the turn (rad, >= 0) and, in `left`, the worst clearance over
+// its margin there (>= 0 when clear). After the first step only the vertices then within LOFT_NEAR clearances of the
+// worst are looked at again, but with the forestay every vertex (the whole kite may come round it).
+float SailShape::loft_turn(float dir, float es_f, float awa, const Vector3& piv, const Vector3& ax, float th,
+                           const Vector3& hd, float& left) {
+  // the turn as it is drawn: es_f, the out side times the fade where sgn(beta) flips (update_loft)
+  const float es = es_f * dir;
+  left = 0.0f;
+  if (std::fabs(es_f) < 0.05f) return 0.0f;
+  const Vector3 lee = port_ * sgn(awa);
+  const float cap = loft_stay_ ? LOFT_STAY_MAX : LOFT_EASE_MAX;
+  float delta = 0.0f;
+  lidx_.resize(n_);
+  for (int k = 0; k < n_; ++k) lidx_[k] = k;
+  left = INFINITY;
+  for (int it = 0; it <= LOFT_EASE_STEPS; ++it) {
+    const Transform3D xr = about(piv, ax, th + es * delta);
+    for (int k : lidx_) lp_[k] = xr.xform(lq_[k]);
+    loft_clear(lp_, hd, lee, lidx_, lx_);
+    float worst = INFINITY;
+    int at = -1;
+    for (size_t m = 0; m < lx_.size(); ++m) {
+      if (lx_[m] < worst) {
+        worst = lx_[m];
+        at = lidx_[m];
+      }
+    }
+    left = worst;
+    if (!(worst < 0.0f) || it == LOFT_EASE_STEPS || delta >= cap) break;
+    if (it == 0 && !loft_stay_) {
+      size_t w = 0;
+      for (size_t m = 0; m < lx_.size(); ++m)
+        if (lx_[m] < worst + LOFT_NEAR * clearance_) lidx_[w++] = lidx_[m];
+      lidx_.resize(w);
+    }
+    const Vector3 d = lp_[at] - piv;
+    const float rr = (d - ax * d.dot(ax)).length();
+    delta = std::min(delta + (-worst) / (std::max(rr, 0.5f) * std::fabs(es)), cap);
+  }
+  return delta;
+}
+
+// §7.4 a flying sail on a pole flies forward of the forestay: per row the shift forward that brings its cloth
+// within the stay's half width at least c_s ahead of the stay, the largest of its own and the rows' above (so it
+// grows down to the foot), faded out over the top STAY_HEAD of the height, taken in full at the middle of the
+// chord, none at the luff and 1 - STAY_LEECH of it at the leech; times the flying shape's share.
+void SailShape::stay() {
+  const float z0 = stay0_.dot(up_), z1 = stay1_.dot(up_);
+  std::vector<float> sw(cols_), d_row(rows_, 0.0f);
+  for (int j = 0; j < cols_; ++j) {
+    const float uc = uc_[j];
+    sw[j] = smooth01(uc / stay_luff_) * (1.0f - stay_leech_ * smooth01((uc - stay_luff_) / (1.0f - stay_luff_)));
+  }
+  for (int i = 0; i + 1 < rows_; ++i) {
+    for (int j = 0; j < cols_; ++j) {
+      const Vector3& pt = mid_[i * cols_ + j];
+      const float pz = pt.dot(up_);
+      if (pz < z0 || pz > z1 || sw[j] < 0.25f) continue;
+      const Vector3 q = stay0_ + (stay1_ - stay0_) * ((pz - z0) / (z1 - z0));
+      const float dy = std::fabs((pt - q).dot(port_));
+      const float k = 1.0f - smooth01((dy - stay_w_) / stay_c_);
+      const float d = (stay_c_ - (pt - q).dot(fwd_)) * k;
+      if (d > 0.0f) d_row[i] = std::max(d_row[i], d / std::max(sw[j], 0.5f));
+    }
+  }
+  for (int i = rows_ - 2; i >= 0; --i) d_row[i] = std::max(d_row[i], d_row[i + 1]);  // never less than above
+  for (int i = 0; i < rows_; ++i) {
+    const float s = d_row[i] * smooth01((1.0f - hrow_[i]) / stay_head_) * fa_;
+    if (s <= 0.0f) continue;
+    for (int j = 0; j < cols_; ++j) mid_[i * cols_ + j] += fwd_ * (s * sw[j]);
+  }
+}
+
+// §4.1 the cloth projected forward (the corners held) and the tack raised, times the flying shape's share
+void SailShape::shift() {
+  const float f = forward_ * sl_ * fa_, t = tack_rise_ * sl_ * fa_;
+  for (int k = 0; k < n_; ++k) mid_[k] += fwd_ * (f * hold_[k]) + up_ * (t * rise_[k]);
+  tack_at_ += up_ * t;
 }
 
 // §6, §8 the local shape of every vertex, with the tack pin of §7.5
@@ -566,9 +983,15 @@ Vector3 SailShape::fly_at(int k, const Vector3& w, float kd, float kl) const {
     s = std::min(s * (1.0f - kd * crow_[i]), 1.0f);
     d = std::sqrt(std::max(1.0f / s - 1.0f, 0.0f) * 3.0f / 8.0f);
   }
-  const float a0 = a_[i * cols_], uc = uc_[k];
-  const float e = d * s * c_[i] * prof_[k];
-  return Vector3(a0 + (a_[k] - a0) * s, l_[k] - kl * c_[0] * crow_[i] * uc * uc, 0.0f) - w * e;
+  const float a0 = a_[i * cols_], uc = uc_[k], gi = grow_[i];
+  const float e = d * s * gi * c_[i] * prof_[k];
+  Vector3 r(a0 + (a_[k] - a0) * s * gi + clew_out_ * c_[0] * crow_[i] * uc * uc,
+            l_[k] - (kl - clew_lift_) * c_[0] * crow_[i] * uc * uc - head_drop_ * sl_ * h_[k], 0.0f);
+  if (foot_sag_ != 0.0f) {
+    const float fs = clampf(1.0f - hrow_[i] / foot_sag_h_, 0.0f, 1.0f);
+    r.y -= foot_sag_ * e * fs * fs;
+  }
+  return r - w * e;
 }
 
 // §7.7 the corner's bisector b and the sheet's direction s with (kd, kl)
@@ -965,6 +1388,9 @@ void SailShape::_bind_methods() {
   ClassDB::bind_method(D_METHOD("get_backed_factor"), &SailShape::get_backed_factor);
   ClassDB::bind_method(D_METHOD("set_backed_factor", "s_b"), &SailShape::set_backed_factor);
   ClassDB::bind_method(D_METHOD("get_twist_side"), &SailShape::get_twist_side);
+  ClassDB::bind_method(D_METHOD("get_turn"), &SailShape::get_turn);
+  ClassDB::bind_method(D_METHOD("set_turn_step", "dt"), &SailShape::set_turn_step);
+  ClassDB::bind_method(D_METHOD("is_loft"), &SailShape::is_loft);
   ClassDB::bind_method(D_METHOD("set_twist_side", "tl"), &SailShape::set_twist_side);
   ClassDB::bind_method(D_METHOD("frame"), &SailShape::frame);
   ClassDB::bind_method(D_METHOD("local_shape"), &SailShape::local_shape);

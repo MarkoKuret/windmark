@@ -66,7 +66,7 @@ course also defines are overridden by the lobby.
 | --- | --- | --- |
 | `race_type` | `fleet`, `match` | `fleet` |
 | `sequence` | `5-4-1-0`, `3-2-1-0`, `match` | fleet `3-2-1-0` online quick race, `5-4-1-0` otherwise; `match` for match races |
-| `prep_flag` | `P`, `I`, `Z`, `U`, `black` (§3.3) | `I` fleet; `P` match |
+| `prep_flag` | `P`, `I`, `Z`, `U`, `black` (§3.3) | `I` fleet; `P` match; `P` in an offline quick race whatever the course says (`menus.md` §1) |
 | `free_sailing_s` | time between the boats' spawn and the warning signal | 30 s |
 | `general_recall` | off / on (§4.5) | off |
 | `rules_level` | `none`, `basic` (rules 10–16, 21, 31), `full` | `full` |
@@ -224,13 +224,19 @@ none, on an automatic grid:
 
 - Grid rows parallel to the start line on the pre-start side at distances `d_k = (4 + 3k)·L_max` from the line
   (`L_max` = the longest hull in the race), `k = 0, 1, 2, …`; slots along each row every `3·L_max`, the row
-  centred on the line midpoint and extended beyond the ends by at most half the line length. Slots closer than
-  `2·L_max` to a mark or obstruction are removed.
+  centred on the line midpoint and extended beyond the port end `A` by at most half the line length, not beyond
+  the starboard end `B` (the boats head for it, below). Slots closer than `2·L_max` to a mark or obstruction are
+  removed.
 - Slots are ordered by distance from the line, then by `u`. The boats are ordered by a Fisher–Yates shuffle of
   the entry list driven by the race seed (§10). Boat `k` of the shuffled order takes slot `k`; with more
   boats than slots, rows are added.
-- Heading: starboard tack at `twa = +100°` (a close reach), i.e. `ψ = wrap_2pi(TWD − 100°)` with the clean wind at
-  the slot. Speed: 60 % of the polar speed at that angle, so boats are sailing when they appear.
+- Heading: port tack at `twa = −60°` (a close reach), i.e. `ψ = wrap_2pi(TWD + 60°)` with the clean wind at the
+  slot: on a line square to the wind that is 30° towards the line and along it towards `B`, so every boat (the
+  slots run from beyond `A` to `B`) appears with the line ahead of her and in the chase camera's view (`hud.md`
+  §9.3, `cameras.md` §2) and sails towards it, not away. She is behind the line at the spawn and may cross it in
+  free sailing (no start rule applies before the last minute, §3.3). All boats are on the same tack and heading, so
+  neighbouring slots do not converge, and no rule but collisions applies before the warning signal. Speed: 60 % of
+  the polar speed at that angle, so boats are sailing when they appear.
 - Placement is `boat.md` §6.6 `reset(pos_x, pos_y, psi, v, front_sail, auto_trim)`: `front_sail` from the class's
   `start.front_sail` (`data_format.md` §3.7) unless the race says otherwise; `auto_trim` from the player's assist
   setting (always on for AI boats). At the same time the race layer sets the boat's `performance_scale`: 1.0 for
@@ -326,6 +332,9 @@ buoys). After starting, each boat has a **next step** index `k` (initially 1) an
 
 Every step has a reference point `R_k`: the buoy position for a mark, the midpoint of the two buoys for a gate, the
 midpoint of the line for the start and the finish.
+
+Free sail on a laid course (no race) uses the tests of §4.1, §5.1, §5.2 and §6.1 in the front end to lead the
+player round the course (`courses.md` §6.4).
 
 ### 5.1 Rounding a mark: the winding test
 
@@ -484,6 +493,11 @@ With `finish_window = on`, when the first boat finishes the race enters **Closin
 (an online-friendly version of the usual sailing-instruction limit after the first finisher). Humans still racing
 are warned at 60 s and 10 s before the window closes.
 
+An offline quick race (`menus.md` §1) runs with `finish_window = off`: nobody waits for the player there (the
+computer boats are projected the moment she finishes, §7.2), and a window that scores a slow first race `DNF` five
+minutes behind the winner would end the race before she learns to finish one. The time limit (§7.1) still closes
+it.
+
 ### 7.4 Abandonment
 
 The server may abandon a race (server stop, fewer than the minimum humans left in a ranked race). An abandoned race
@@ -536,6 +550,7 @@ shows it with hysteresis (`hud.md` §10) so it does not flicker between two boat
 - **Time to the leader (split)**: at each completed step the race records the step time of every boat; the gap at
   step k is `t_me(k) − t_leader(k)`. The HUD shows the latest common split.
 - **Estimated time gap** between splits: `(D_me − D_leader) / V_ref(leg of me)` (as §7.2). Labelled as an estimate.
+- The same gaps to the boat directly ahead in the ranking (`hud.md` §10), with her in place of the leader.
 
 ## 9. Results and scoring
 
@@ -655,7 +670,8 @@ The file is `data_format.md` §9; the front end starts it (offline only, never o
 
 1. **World.** The scenario's wind (`base_speed`, `base_from`, the shift preset, puffs, oscillation off) and seed,
    `free_sailing_s = 0`, `sequence = 3-2-1-0`, `prep_flag = P`; the other settings of §2 keep their defaults (rules
-   `full`, umpire `standard`, one-turn penalties). The boats are added in file order on the scenario's class: boat 0
+   `full`, umpire `standard`, one-turn penalties) except `weather_helm_enabled`, which a scenario world keeps **on**
+   whatever the player's setting: the scripts were written on the full model (`boat.md` §2). The boats are added in file order on the scenario's class: boat 0
    is the human entry (the player's boat), the others are not human. The race is created on the scenario's course
    (§3.1).
 2. **To the gun.** Before every tick each boat is placed (`wm_world_scenario_place`) on the pre-start side,

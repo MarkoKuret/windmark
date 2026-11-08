@@ -355,8 +355,9 @@ func _test_axes(boat: Dictionary, parts: Dictionary) -> void:
 	_check(h.end.y > 0.3, "sheer above the DWL (%.3f)" % h.end.y)
 	# Appendages and rig: total draft and masthead height set the vertical scale.
 	_near(_part_aabb(root, "keel").position.y, -float(fin["depth"]), 0.02, "keel bottom at -keel.depth")
-	if parts.has("rudder"):
-		_near(_mesh_aabb(parts["rudder"]).position.y, -float(boat["rudder"]["depth"]), 0.02, "rudder tip at -rudder.depth")
+	# twin rudders (rudder.count 2): each blade on its own node, the tiller alone in `rudder`
+	for rn in (["rudder_port", "rudder_starboard"] if int(boat["rudder"].get("count", 1)) == 2 else ["rudder"]):
+		_near(_mesh_aabb(parts[rn]).position.y, -float(boat["rudder"]["depth"]), 0.02, "%s tip at -rudder.depth" % rn)
 	# The masthead carries a wind wand up to about 1 m above mast_height.
 	var mast_top := _part_aabb(root, "mast").end.y
 	var mh := float(boat["rig"]["mast_height"])
@@ -411,9 +412,13 @@ func _test_materials(id: String, parts: Dictionary) -> void:
 	_check(found.size() == 3, "%s: the boat, sailcloth and shadow materials (%s)" % [id, found.keys()])
 	for k in slots:
 		_check(not String(k).begins_with("?"), "%s: slot %s is in the table" % [id, k])
+	# a flush deck (visual.deck.cabin null) has no coachroof aft face
+	var vis: Variant = _read_json(_class_file(id)).get("visual", {})
+	var dk: Variant = (vis as Dictionary).get("deck", {}) if vis is Dictionary else {}
+	var flush: bool = dk is Dictionary and (dk as Dictionary).has("cabin") and (dk as Dictionary)["cabin"] == null
 	for k in REQUIRED_SLOTS:
-		# the coachroof's aft face only on a boat with a coachroof (a catamaran has none)
-		if k == "deck_face" and not slots.has(k) and _class_has_no_cabin(id):
+		# the coachroof's aft face only on a boat with a coachroof (a flush deck, a catamaran)
+		if k == "deck_face" and (flush or (not slots.has(k) and _class_has_no_cabin(id))):
 			continue
 		_check(slots.has(k), "%s has slot %s" % [id, k])
 	if found.has("boat"):
@@ -434,15 +439,29 @@ func _test_materials(id: String, parts: Dictionary) -> void:
 
 func _test_pivots(side: Dictionary, parts: Dictionary) -> void:
 	var rig: Dictionary = side["rig"]
-	var pivots := {"rudder": "rudder_stock", "boom": "boom_pivot", "wheel": "wheel_hub", "pole": "pole_pivot"}
+	var pivots := {"rudder": "rudder_stock", "boom": "boom_pivot", "wheel": "wheel_hub", "wheel_2": "wheel_hubs",
+		"pole": "pole_pivot"}
+	var blades := {}                                  # twin rudders: node -> its stock (rig.rudders)
+	for r in rig.get("rudders", []):
+		blades[String(r["node"])] = r["stock"]
 	for node in side["model"]["pivots"]:
-		if not _check(pivots.has(node) and parts.has(node), "pivot node %s is known and present" % node):
+		if not _check((pivots.has(node) or blades.has(node)) and parts.has(node), "pivot node %s is known and present" % node):
 			continue
 		var mi: MeshInstance3D = parts[node]
-		_near_v(mi.position, _body_to_model(rig[pivots[node]]), POS_TOL, "%s pivot" % node)
+		# twin wheels (data_format.md §3.7.3): the second wheel's hub is the second of rig.wheel_hubs
+		var at: Variant = blades[node] if blades.has(node) else (rig[pivots[node]][1] if node == "wheel_2" else rig[pivots[node]])
+		_near_v(mi.position, _body_to_model(at), POS_TOL, "%s pivot" % node)
 		var local := mi.mesh.get_aabb()
 		print("  %s pivot %s, local aabb %s .. %s" % [node, mi.position, local.position, local.end])
 		match node:
+			"rudder_port", "rudder_starboard":
+				# Each twin blade hangs below its own stock, the axis through its top.
+				_check(local.position.x < 0.0 and local.end.x > 0.0 and local.position.z < 0.0 and local.end.z > 0.0,
+					"%s: its stock axis passes through the blade top" % node)
+				_check(local.position.y < -0.3, "%s hangs below its pivot" % node)
+			"rudder" when not blades.is_empty():
+				# Twin rudders: the tiller alone, forward from its stock on the centreline.
+				_check(local.end.z > 0.5 and local.position.y > -0.3, "the tiller runs forward from its stock")
 			"rudder":
 				# The stock (turning axis, local Y) runs through the blade.
 				_check(local.position.x < 0.0 and local.end.x > 0.0 and local.position.z < 0.0 and local.end.z > 0.0,
@@ -456,7 +475,7 @@ func _test_pivots(side: Dictionary, parts: Dictionary) -> void:
 				# Spinnaker pole runs forward from its pivot on the mast axis (local +Z) to the pole end.
 				_near(local.end.z, float(rig["pole_length"]) + float(rig["mast_chord"]) / 2.0, 0.1, "pole reaches its end")
 				_check(local.position.z > -0.2 and absf(local.get_center().x) < 0.05, "pole runs forward from the mast on the centreline")
-			"wheel":
+			"wheel", "wheel_2":
 				# Wheel turns about fore and aft (local Z): round in X/Y about the hub, thin along Z.
 				_near(local.get_center().x, 0.0, 0.02, "wheel centred on the hub in X")
 				_near(local.get_center().y, 0.0, 0.05, "wheel centred on the hub in Y")

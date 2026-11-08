@@ -48,11 +48,11 @@ void main() {
     vec2 g = wm_faded_slope(v_local, v_spacing, px) * v_expo;
     n_geo = normalize(n_geo + vec3(-g.x, 0.0, g.y));
 #endif
-    WmSurface S = wm_surface(v_local, v_eta, n_geo, view, dist, vec2(0.0), v_land);
+    WmSurface S = wm_surface(v_local, v_eta, n_geo, view, dist, px, vec2(0.0), v_land);
 #ifdef WM_WHITECAPS
     wm_apply_caps(S, v_local, px, v_expo, dist, n_geo);
 #endif
-    vec4 ov = wm_overlays(v_local, dist);
+    vec4 ov = wm_overlays(v_local, dist, view.y, v_eta, u_cam.y - (v_wpos.y - v_eta));
     vec3 albedo = mix(S.albedo, ov.rgb * 0.8, ov.a);
     vec3 emission = mix(S.emission, ov.rgb * 0.35, ov.a);
     float rough = mix(S.roughness, 0.5, ov.a);

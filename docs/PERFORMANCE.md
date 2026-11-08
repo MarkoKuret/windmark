@@ -15,13 +15,13 @@ per-feature ablation measurements are in "Measured cost per feature" (to be fill
 | --- | --- | --- |
 | GPU, tier L, Intel UHD 620 | about 25 to 35 ms (30 to 40 fps) | 60 fps not plausible at native 1080p; plausible but marginal at 67 to 75 % render scale |
 | GPU, tier L, Vega 8 | about 2x faster | tier L at native 1080p plausible |
-| Default tier | M for everyone (`scripts/settings.gd:56`) | a weak laptop starts on the heavier tier |
-| Auto render scale | 100 % on a non-HiDPI 1080p screen (`settings.gd:94-98, 347-352`) | |
+| Default tier | Done (WM-101): integrated GPUs and the Steam Deck start on L (`Settings.device_graphics`) | was M for everyone |
+| Auto render scale | Done (WM-101): 67 % on an integrated GPU at the first start, Auto (native) on the Deck | was 100 % on a non-HiDPI 1080p screen |
 | Game CPU per frame | 3.6 ms on M5 (tier H), about 3 ms tier L | 7 to 11 ms on i3/Ryzen 3, about 20 ms on Celeron |
 | Core tick, 16 AI boats | mean 0.59 ms, p99 4.1 ms, max 7.5 ms on M5; after WM-102 racing mean 0.12 ms, p99 0.42 ms, max 0.94 ms | 15 to 45 ms one-frame hitches on cheap CPUs at starts and roundings (before WM-102) |
 | VRAM, one class, 16 boats | about 190 MB (L), 235 MB (M), 270 MB (H) | |
-| Download | about 237 MB of imported content | most of it 4K liveries and duplicated boat textures |
-| Threads | everything on the main thread | no Thread or WorkerThreadPool in `game/scripts` or `game/native/src` |
+| Download | 115 MB of imported content for 4 classes (2026-10-17, fresh import) | liveries 25 MB per class at 2K (hull atlas, sails), boats 5.9 MB, shared tiling textures 7.5 MB, cloth 0.75 MB, audio 0.8 MB |
+| Threads | Done (WM-103): the core steps on a worker thread one tick ahead | |
 | Export | no build can be exported today | see A4 |
 
 ### GPU time on tier L, UHD 620, 1080p (estimate)
@@ -66,19 +66,19 @@ Effort: S (hours), M (a day or two), L (several days). Grouped into the work pac
 
 | # | What | Where | Gain | Effort |
 | --- | --- | --- | --- | --- |
-| G1 | Pick tier and render scale from the GPU at first launch: integrated GPU (`RenderingServer.get_video_adapter_name()` or the RenderingDevice device type) starts on tier L at 67 to 75 % render scale | `scripts/settings.gd:56, 94-98, 347-352` | 2 to 3x on the first experience | S |
-| G4 | Sky clouds at half or quarter resolution (`AT_HALF_RES_PASS` / `AT_QUARTER_RES_PASS`), or bake the sky to a panorama per preset (clouds are static per preset) | `sky.gdshader:15-17`, `sky_common.gdshaderinc:56-73` | 0.7 to 1 ms GPU on UHD | S |
+| G1 | Done (WM-101). Pick tier and render scale from the GPU at first launch: integrated GPU (`RenderingServer.get_video_adapter_name()` or the RenderingDevice device type) starts on tier L at 67 to 75 % render scale | `scripts/settings.gd:56, 94-98, 347-352` | 2 to 3x on the first experience | S |
+| G4 | Done 2026-10-17 on tier L: `sky_l.gdshader` draws the cumulus in Godot's half-resolution pass (a quarter of the pixels, premultiplied) over the full-resolution ramp and sun disc; M and H keep `sky.gdshader`. Gain on an integrated GPU: an estimate (no such GPU here), about 70 % of the cloud cost, 0.2 to 0.4 ms at 67 % of 1080p; the half-res pass covers the whole screen, but below the horizon the cloud code exits at once | `sky_l.gdshader`, `sky_common.gdshaderinc`, `SkyRig.apply_sky_shader` | 0.2 to 0.4 ms GPU on UHD (estimate) | S |
 | C2 | Done (WM-102). Hull gap geometry: squared distances and a bounding-box cull in `vertex_edge_min` (prototyped: mean 0.595 to 0.450 ms, -24 %; max 7.5 to 5.45 ms; checksum bit-identical c574b95525e4ea39) | `core/src/course/geometry.cpp:93-140` | -24 % tick | S |
 | C2b | Done (WM-102), plus samples taken nearest first with an oriented-box bound. Further: cull in the other boat's frame; precompute unit edge normals (`max_separation` takes a sqrt per edge per call); cache placed outlines per track sample instead of rebuilding them per candidate and neighbour; stop allocating a vector per call | `ai/ai_predict.cpp:67-83`, `ai_rules.cpp:440-475`, `rules/rules_geom.cpp:69-160` | another 30 to 50 % of the tick (untested) | M |
 | C3 | Done (WM-102): `wm_world_step` takes no checksum, C API version 3. Checksum on demand or every N ticks instead of serialising the whole world every tick (game ignores it); check the networking spec first | `core/src/world/world.cpp:206-212, 328` | 12 % of the tick | S |
-| A2 | Boatgen tiling textures VRAM-compressed (187 of 207 imported lossless, mode 0; `BoatMaterials._shared` keeps the first-loaded, lossless copy) | `game/generated/boats/*.jpg.import` | about 33 MB to 5 MB VRAM for wm7 | S |
-| C5 | Wakes and drawn shadows: build `shadow_state()` only for selected boats (built for all 16 every frame though tier H draws none and L draws one: 0.15 ms on L); no Dictionary per boat per frame in `_wake_state`; copy the about 10 shader uniforms (textures included) onto the 2 materials only when the sea changes; avoid sorting arrays of arrays in `_select` | `sail_test.gd:752-753`, `boat_view.gd:739-759`, `sea_wakes.gd:303-308` | 0.3 to 0.8 ms CPU on M5 | S |
-| C6 | Sails: full-rate update by screen size or for the nearest N boats, others at 30 Hz on tier L (today every boat within `NEAR_M` 200 m, about 1,250 vertices each, every frame); move `cam.get_frustum()` out of the per-sail loop (48 Array allocations per frame) | `boat_view.gd:17-20, 684-694` | 0.3 to 0.4 ms CPU on M5 | S |
-| C7 | Audio: boat voice parameters at 20 to 30 Hz, reuse the scene's poses (today a Dictionary copy per voice, `render_pose(b, 1.0)` per boat and a lambda sort every frame) | `scripts/audio/game_audio.gd:546-620` | about 0.3 ms CPU on M5 | S |
-| C8 | Sim bridge: one packed array of all poses per frame instead of a new object plus 9 dynamic `Object.set` calls per boat; integer cache keys instead of `"state:%d" % boat` | `core_sim_source.gd:320-321, 485-488` | 0.1 to 0.2 ms CPU on M5 | S |
-| A9a | Cloth detail PNGs to VRAM-compressed (lossless today) | `liveries/_cloth` | about 4 MB VRAM | S |
-| A6 | Bake load-time work to files: `BoatLivery.texture_mean/channel_mean` (GPU readback, CPU decompress and resize per texture at race start; boatgen can write the means to the sidecar); `SeaTextures` 256x256 noise built in GDScript loops; `LookFx.lut` 33^3 `grade()` calls per preset. `LiveryText` (16 images of 1024x512 on the CPU, about 11 MB VRAM) can stay | `scripts/livery/boat_livery.gd:782-825`, `scenes/sea/sea_textures.gd`, `scenes/sea/look_fx.gd` | shorter race load | S each |
-| A8 | Shader warm-up on the loading screen: draw the boat, sail, wake, bow-wave, spray and mist materials for 1 or 2 frames off camera (Godot 4.6 ubershaders and pipeline cache are on, but each of the 14 custom shaders still compiles on first use) | loading screen | no first-use stutter | S |
+| A2 | Done (WM-100): boatgen stages one shared tiling set in `generated/boats/_tex` with `compress/mode=2` (5 files, 7.5 MB imported, about 7 MB VRAM); the 120 lossless `.import` files still in an old checkout's `generated/boats` are stale output | `tools/boatgen/boatgen/textures.py` | about 33 MB to 7 MB VRAM | S |
+| C5 | Done (WM-103). Wakes and drawn shadows: build `shadow_state()` only for selected boats (built for all 16 every frame though tier H draws none and L draws one: 0.15 ms on L); no Dictionary per boat per frame in `_wake_state`; copy the about 10 shader uniforms (textures included) onto the 2 materials only when the sea changes; avoid sorting arrays of arrays in `_select` | `sail_test.gd:752-753`, `boat_view.gd:739-759`, `sea_wakes.gd:303-308` | 0.3 to 0.8 ms CPU on M5 | S |
+| C6 | Done (WM-103). Sails: full-rate update by screen size or for the nearest N boats, others at 30 Hz on tier L (today every boat within `NEAR_M` 200 m, about 1,250 vertices each, every frame); move `cam.get_frustum()` out of the per-sail loop (48 Array allocations per frame) | `boat_view.gd:17-20, 684-694` | 0.3 to 0.4 ms CPU on M5 | S |
+| C7 | Done (WM-103, formulas at 30 Hz). Audio: boat voice parameters at 20 to 30 Hz, reuse the scene's poses (today a Dictionary copy per voice, `render_pose(b, 1.0)` per boat and a lambda sort every frame) | `scripts/audio/game_audio.gd:546-620` | about 0.3 ms CPU on M5 | S |
+| C8 | Done (WM-103). Sim bridge: one packed array of all poses per frame instead of a new object plus 9 dynamic `Object.set` calls per boat; integer cache keys instead of `"state:%d" % boat` | `core_sim_source.gd:320-321, 485-488` | 0.1 to 0.2 ms CPU on M5 | S |
+| A9a | Cloth detail PNGs to VRAM-compressed (lossless today: 3 x 512² RGBA8, 0.75 MB imported, about 4 MB VRAM with mipmaps; `tools/liverybake` writes `compress/mode=0` for `_cloth/`, so the change is the livery tool's) | `liveries/_cloth` | about 3 MB VRAM | S |
+| A6 | Partly done 2026-10-17 (`BakeCache`, `user://cache/`): the whitecap foam texture (207 ms of GDScript on the M5, 0 ms from the cache) and the grade LUT (31 ms per light, 0 ms), keyed by the building script's md5, the parameters and the engine version. Open: the livery texture means, the venue build (192 ms), below; the pause menu and results screens are built on first open since 2026-11-07 (WM-180, "Loading behind the fade" below). Bake load-time work to files: `BoatLivery.texture_mean` (GPU readback, CPU decompress and resize per texture at race start; boatgen can write the means to the sidecar); `SeaTextures` 256x256 noise built in GDScript loops; `LookFx.lut` 33^3 `grade()` calls per preset. `LiveryText` (16 images of 1024x512 on the CPU, about 11 MB VRAM) can stay | `scripts/livery/boat_livery.gd:782-825`, `scenes/sea/sea_textures.gd`, `scenes/sea/look_fx.gd` | shorter race load | S each |
+| A8 | Done 2026-11-07 (WM-206), to be confirmed in a window: behind the navy fade the new scene draws under the opaque navy with a tiny copy of every new mesh and shader combination (`ShaderWarmup`: 18 copies in a 16-boat race, 0.7 ms to make) in front of its camera for 2 frames, and the navy holds until the renderer's mesh, surface and draw pipeline counters stop rising (3 frames to 1 s). Was: draw the boat, sail, wake, bow-wave, spray and mist materials for 1 or 2 frames off camera (Godot 4.6 ubershaders and pipeline cache are on, but each of the 14 custom shaders still compiles on first use) | `scripts/scene_fade.gd`, `scripts/shader_warmup.gd` | no first-use stutter | S |
 
 ### Package 2: texture diet
 
@@ -87,7 +87,7 @@ Effort: S (hours), M (a day or two), L (several days). Grouped into the work pac
 | A1 | Bake 2K hull/deck and 1K sail liveries by default, 4K only for tier H or an optional HD set (today hull 4096x2048, deck 4096x1336/1476, sails 2048 tall, BC7 albedo, BC5 normals, the same on every tier: about 89 MB wm12, 77 MB wm7) | `tools/liverybake`, `game/generated/liveries/<class>/navy/*`, `sails/*` | about 65 MB VRAM per class; about 120 MB off the download for both classes | M |
 | A1b | Liveries albedo DXT1 (`high_quality=false`) instead of BC7; check that lettering stays sharp | livery `.import` | about 20 MB more per class | S |
 | A3 | One shared boat texture set: every GLB (3 classes x LOD0/1/2) embeds the same about 22 images; 207 boat .jpg imported, 86 distinct, 24 used, 53.8 MB of imported .ctex. Boatgen writes `generated/boats/_tex/` referenced by URI, with a mode 2 import preset (also fixes A2) | `tools/boatgen` | about 48 MB off the download | S/M |
-| A9b | Shadow atlas 2048 instead of 4096 on tier M | `sea_quality.gd` | 24 MB VRAM | S |
+| A9b | Done (WM-101). Shadow atlas 2048 instead of 4096 on tier M | `sea_quality.gd` | 24 MB VRAM | S |
 
 ### Package 3: exportable build
 
@@ -102,7 +102,7 @@ Effort: S (hours), M (a day or two), L (several days). Grouped into the work pac
 | --- | --- | --- | --- | --- |
 | G3 | Boatgen emits LOD1 and LOD2 as 1 to 3 surfaces with one atlas or vertex-colour material, plus an impostor LOD3 beyond about 400 m. Today 32 to 36 surfaces at LOD0 (13 to 14 materials), 29 to 33 at LOD1 (from 30 m), 23 to 27 at LOD2 (from 100 m); Forward+ draws each in the depth prepass, colour pass and each shadow cascade: about 1,100 to 1,400 draws for 16 boats, about 5 to 10 ms render-thread CPU on a 15 W laptop | `tools/boatgen`, `generated/boats/wm*.physics.json`, `boat_view.gd:166-187` | about 60 % fewer draws | M |
 | A7 | LOD distances per tier (L: LOD1 from about 12 m). Triangles: wm12 LOD0 93.7k (hardware alone 37k), LOD1 35k, LOD2 11.6k; wm7 LOD0 72.8k; 16 boats inside 30 m at a start is about 1.5M triangles plus the shadow pass | `boat_view.gd:342-360` | fewer triangles on L | S |
-| A7b | Turn off `meshes/generate_lods` and `create_shadow_meshes` on the `_lod1`/`_lod2` GLBs (a second automatic LOD system and extra index buffers: 3.1 / 1.1 / 0.35 MB scene files); consider `visibility_range` instead of the per-boat LOD script (all three levels are instanced per boat) | boat GLB `.import`, `boat_view.gd` | less memory, simpler | S |
+| A7b | Superseded by WM-100 (one model, the engine's LOD). Turn off `meshes/generate_lods` and `create_shadow_meshes` on the `_lod1`/`_lod2` GLBs (a second automatic LOD system and extra index buffers: 3.1 / 1.1 / 0.35 MB scene files); consider `visibility_range` instead of the per-boat LOD script (all three levels are instanced per boat) | boat GLB `.import`, `boat_view.gd` | less memory, simpler | S |
 
 Already fine: meshes and materials are shared across identical boats; sails are per-boat dynamic meshes; wake and bow
 meshes are written in place with `mesh_surface_update_*_region` (ribbons 80x15 vertices, two per boat; bow sheets
@@ -112,7 +112,7 @@ meshes are written in place with `mesh_surface_update_*_region` (ribbons 80x15 v
 
 | # | What | Where | Gain | Effort |
 | --- | --- | --- | --- | --- |
-| C1 | Step the core on a worker thread one tick ahead; CoreSim keeps double-buffered render poses, sails and wakes so the frame never reads the world while it steps. Also spread the `_on_tick` work (HUD tick, audio tick, `_snapshot_sails`), which all lands on one frame in three | `scripts/sim/sim_runner.gd:29-53`, `native/src/core_sim.cpp:223`, `scenes/sail_test.gd:593-611` | removes the 7.5 ms (M5) / 15 to 45 ms (cheap) hitches, uses a second core | M/L |
+| C1 | Done (WM-103). Step the core on a worker thread one tick ahead; CoreSim keeps double-buffered render poses, sails and wakes so the frame never reads the world while it steps. Also spread the `_on_tick` work (HUD tick, audio tick, `_snapshot_sails`), which all lands on one frame in three | `scripts/sim/sim_runner.gd:29-53`, `native/src/core_sim.cpp:223`, `scenes/sail_test.gd:593-611` | removes the 7.5 ms (M5) / 15 to 45 ms (cheap) hitches, uses a second core | M/L |
 | C6b | Later: SailShape and ribbon updates as WorkerThreadPool tasks, upload on the main thread | native | | M |
 | C9 | Done (WM-102), neutral on the fleet measurements over 140 races. Stagger AI decisions by boat index (today all on even ticks, `(x.n % 2u) == 0u`): halves the AI peak. Changes behaviour: spec update and new checksum files | `core/src/ai/ai.cpp:365` | half the AI peak | S |
 
@@ -122,9 +122,9 @@ meshes are written in place with `mesh_surface_update_*_region` (ribbons 80x15 v
 | --- | --- | --- | --- | --- |
 | G2 | Potato tier below L: render scale 0.5 to 0.67 with FSR, FXAA instead of SMAA, sun shadows off (keep the drawn BoatShadows on the water), no LUT grade; water `unshaded` with a hand-written sun specular and the sky-ramp Fresnel (already uniforms in `sea_common.gdshaderinc:45-48`), so no IBL fetch; 1 detail layer, no glint tap, puff loop capped at 4; sky without clouds or a baked panorama | quality tiers, shaders | 50 to 65 % of tier L GPU time | M |
 | G6 | Try the Mobile renderer for tier L and potato: no depth prepass (about half the geometry and draws), no clustered-light compute. Everything tier L uses works there. Caveat: the 10-bit buffer clips highlights at exposure 0.5 / white 6 (`env_day.tres:26-28`), so the sun disc, glints and sails need a retune; renderer is chosen per export or launch, not live | `project.godot` | 15 to 30 % | M |
-| G7 | Tier L shadows: hard filter (`SHADOW_QUALITY_SOFT_VERY_LOW` still takes several PCF taps), boats beyond about 30 m do not cast | `sea_quality.gd` | 0.3 to 0.6 ms GPU | S |
+| G7 | Done (WM-101). Tier L shadows: hard filter (`SHADOW_QUALITY_SOFT_VERY_LOW` still takes several PCF taps), boats beyond about 30 m do not cast | `sea_quality.gd` | 0.3 to 0.6 ms GPU | S |
 | G8 | Done 2026-10-11: the vignette is gone on every tier (owner decision: no vignette at all) | | about 0.3 ms GPU on iGPU | |
-| G5 | SMAA to FXAA on L and potato, or SMAA only at 100 % scale (one pass instead of three). Against the owner's "SMAA everywhere" decision of 2026-10-03: owner decides after a measurement | `project.godot`, quality tiers | 1 to 2 ms GPU on iGPU | S |
+| G5 | Done 2026-10-18 (branch `hudcost`): an `aa` graphics setting (SMAA, FXAA; `menus.md` §3); a first start on an integrated GPU (Intel, an AMD APU, the other integrated or software classes) picks FXAA, the Steam Deck, Apple and discrete GPUs keep SMAA; a saved settings file keeps the player's choice and `--aa` wins for its run. Not measured on an iGPU (nobody has one here): the estimate stays 1.5 to 3 ms for SMAA against 0.3 to 0.5 ms for FXAA on a UHD 620 at 1080p | `settings.gd` device defaults | 1 to 2 ms GPU on iGPU | S |
 | G9 | Mobile textures: `rendering/textures/vram_compression/import_etc2_astc` is unset. Enabling it on today's BC set roughly doubles the imported size (pair with A1 and A3), or use Basis Universal (mode 4, UASTC with RDO), one transcodable texture for desktop and mobile. All dimensions are multiples of 4 (ETC2/ASTC-safe) | `project.godot` | phone builds | S to set, M to check |
 
 Renderer compatibility:
@@ -140,7 +140,7 @@ Renderer compatibility:
 
 | # | What | Where | Gain | Effort |
 | --- | --- | --- | --- | --- |
-| C4 | HUD redraws every canvas every frame; `hud_canvas.gd` rebuilds shapes as string-keyed Dictionaries and `_draw` matches on strings and redraws text. Redraw only blocks that changed, cache text sizes | `scripts/hud/hud.gd:1261-1264`, `hud_canvas.gd:30-37, 123` | 0.75 to 1 ms on M5, 2 to 6 ms on target | M |
+| C4 | Done 2026-10-18 (branch `hudcost`, "HUD cost pass" below): the blocks build once per frame (a primitives memo and a cached extent: the world tags and the layout used to rebuild seven blocks a frame for their extents), the page, bug, wind, start, helm, bars, gauges and tables only when what they read may have changed (a content version: tick, text refresh, command, setting, selection, camera), `items()` and `colours()` cached, no per-point lambdas in the dial and the radar. `hud` on L, 16 boats, clock-matched: 0.59 to 0.24 ms (main thread 1.21 to 0.95 ms). Left: the primitives are string-keyed Dictionaries (about 150 allocations a frame in the per-frame blocks), the radar's 16 icons every frame, the rules pair loop in the tick | `scripts/hud/hud_canvas.gd`, `hud.gd` | done | |
 
 ## Estimated VRAM: one class (wm12), 16 boats, 1080p
 
@@ -162,15 +162,19 @@ A race with both classes adds about 80 MB.
 
 ## Download size
 
-- Imported content today about 237 MB, roughly the pck size (VRAM-compressed .ctex is stored raw; Steam's
-  compression shrinks it somewhat). The 112 MB in `native/build`, `tests/previews` and `native/third_party` are
+- Imported content 115 MB for four classes on 2026-10-17 (a fresh import; the 237 MB of the audit counted stale
+  output of older generator runs in `generated/`), roughly the pck size (VRAM-compressed .ctex is stored raw; Steam's
+  compression shrinks it somewhat): liveries 25 MB per class (the 2K atlas and sails `tools/liverybake` stages by
+  default; 4K only with `hd`), boats 5.9 MB, the shared tiling set 7.5 MB, cloth 0.75 MB, audio 0.8 MB, fonts and
+  branding 1.4 MB. Tier L loads the same 2K set as M and H; there is no 4K set in the build. The 112 MB in `native/build`, `tests/previews` and `native/third_party` are
   excluded by `.gdignore`.
 - After A1, A3 and A4: about 50 to 60 MB on desktop.
 - ETC2/ASTC for mobile adds about 30 to 40 MB, or nothing with Basis Universal.
 
 ## Owner decisions
 
-1. SMAA to FXAA on tier L (G5): decide after a measurement.
+1. SMAA to FXAA on tier L (G5): done per device, not per tier (2026-10-18: a first start on an integrated GPU picks
+   FXAA, a Graphics row lets the player choose); the measurement on a real laptop is still wanted.
 2. 4K liveries only on tier H (A1).
 3. AI decisions staggered by boat (C9): done in WM-102; it changes individual races but not the fleet averages.
 4. A real cheap laptop to measure on (ideally Windows, Intel UHD): `--quality=L --no-vsync --perf-log --fleet=16`
@@ -291,7 +295,7 @@ The sail relief images live in `data/liveries` and are baked into the normal map
 | Branding | icons and a 4 MB splash, boot only |
 | Earlier: whitecaps, SMAA, haze, LUT, SSAO on H, DOF | sea per pixel +4 to 6 `exp` and 1 texture read |
 
-Menu fix (M1): cap the backdrop at 30 fps or 2 boats on the low tiers.
+Menu fix (M1): done (WM-101): on tier L the backdrop has 2 boats, no sun shadows and a 30 fps cap.
 
 ### Shaders by per-pixel cost
 
@@ -508,3 +512,83 @@ godot --path game --resolution 1920x1080 res://scenes/sail_test.tscn -- --race -
 
 Repeat with `--skip=330` (open leg) and `--quality=L`, three times each, and compare the median `fps`, `main_ms`
 and draw calls in the CSVs.
+
+## Low-end pass (2026-10-17, branch `lowend`)
+
+What the audit's open items came to, measured headless on the dev Mac (M5, Godot 4.6.3, the GDExtension's debug
+build): `--race --fleet=16 --watch --seed=7 --skip=185 --no-vsync --perf-seconds=20`, the first 5 s dropped, medians
+of the per-second means; a busy loop on another core keeps the clock up (without it the main thread reads about
+twice as long and single runs differ by 30 %; with it two runs of the same build agree within 3 %, the `input`
+section 0.025 ms in every run as the clock check). The GPU reads 0 headless: the sky figure is an estimate.
+
+| Change | Tier | Before | After | What |
+| --- | --- | --- | --- | --- |
+| Sea height from the native sampler (`Sea.height_at`: the course marks take 30 heights a frame) | L | course 0.139 ms | 0.055 ms | main 1.34 to 1.21 ms |
+| | M | course 0.137 ms | 0.056 ms | |
+| Wake nodes touched only when a wake comes or goes | L | wakes 0.118 ms | 0.109 ms | |
+| Other boats' ribbons at most 30 times a second (spec §5) | M | wakes 0.483 ms | 0.230 ms | at 145 fps; about half of that at 60 fps. Main on M 1.68 to 1.33 ms with the row above |
+| Whitecap texture and grade LUT from `user://cache` (A6) | all | 207 + 31 ms per light at load | 0 ms | the race scene's build: core 44 ms, boat views and liveries 124 ms, venue 192 ms, course 13 ms, pause menu and results 222 ms, sea and sky before the scene's `_ready` about 250 ms (now about 10 ms); the race scene built (16 boats, headless, from the engine's start, cold and warm cache alternated three times, medians) 1.46 s to 1.19 s |
+| Sky cumulus in the half-resolution pass (G4) | L | every sky pixel 7 value noises | a quarter of them | estimate 0.2 to 0.4 ms on a UHD 620 at 67 % of 1080p |
+
+Main thread on L after the pass, 16 boats, clock-matched: 1.20 ms, of which `hud` 0.58 (`Hud.tick` and
+`Hud.frame`; with `--no-hud` 0.08, and the whole process step 1.95 to 1.40 ms), `sails` 0.19, `wakes` 0.11, `audio`
+0.09, `course` 0.055, `sim` 0.04, `sea` 0.03, `camera` 0.03, `boats` 0.025, `input` 0.025. The HUD is now half of the
+game's own main-thread work on L (C4). Clock-matched, these are about 2.5 to 3x on an i3 or Ryzen 3: about 3.5 ms,
+plus the renderer's draw submission on the same thread.
+
+Checked and already right: the first start on an integrated GPU picks L at 67 % and the Steam Deck L at Auto
+(native 1280 x 800), WM-101, `menus_test`; the boatgen tiling textures are VRAM-compressed and shared (A2); the
+liveries are 2K on every tier (no 4K in the build); C5 to C8 and C1 are in (WM-103).
+
+## HUD cost pass (2026-10-18, branch `hudcost`)
+
+C4, measured as above (L, 16 boats, `--watch --seed=7 --skip=185`, 20 s, the first 5 s dropped, medians of the
+per-second means, two runs each, a busy loop on another core; `input` 0.025 ms in every run). The `hud` column is
+`Hud.tick` plus `Hud.frame`. A profile with timers round the suspects (not committed) put 0.55 of the 0.59 ms in
+the frame's redraw: 0.30 ms of it was `keep_clear_rects` (the world tags keep clear of the blocks) rebuilding seven
+blocks' primitives for their extents, then the instrument page 0.07 (the dial 0.02), the radar 0.05, the start block
+0.03, the wind page and the race bug 0.02 each, `items()` 0.04 over 19 calls; the tick side was 0.025 ms a frame
+(the rules pair loop 0.01). Text formatting runs at 4 Hz already and cost nothing measurable.
+
+| Change | hud before | hud after | main thread |
+| --- | --- | --- | --- |
+| Blocks built once per frame: a primitives memo keyed on the frame, scale and size, and the extent kept while the primitives are unchanged (`hud_canvas.gd`) | 0.59 ms | 0.36 ms | 1.21 to 1.00 ms |
+| `items()` kept for its density, phase and assist, `colours()` per palette, gauge node names set only on a sail change, the canvas list kept, the font cache keyed by an int, no per-point lambdas in the dial and the radar | 0.36 ms | 0.34 ms | |
+| The page, bug, wind, start, helm, bars, gauges and tables built only when what they read may have changed (a content version raised on a tick, a text change, a command, density, assist, selection, palette, phase, the camera coming or going; `hud.md` §1); the world tags, radar, map, next-mark arrow and the fading finish card still build every frame | 0.34 ms | 0.24 ms | 0.95 ms |
+
+At 60 fps on a real low-end machine the last row helps less than at the dev Mac's 145 fps: a tick comes every third
+frame there, so those blocks build on a third of the frames instead of a seventh. The race HUD previews
+(`tests/race_hud_preview_dump.gd`, 23 shots) are byte-identical before and after every row; `hud_test`,
+`race_hud_test` and the layout check pass.
+
+## Loading behind the fade (2026-11-07, branch `loading`)
+
+WM-206 and the cheap part of WM-180. Measured headless on the dev Mac (M5, Godot 4.6.3, the GDExtension's debug
+build) with `tests/load_cost.gd` (`game/README.md` "Scene builds and the warm-up"): the build from the load of the
+scene file to the end of its `_ready`, a 16-boat quick race (pause menu and results screen), before (`ee450bc`) and
+after run alternately, 6 processes each (the menu and free sail 4 and 3), medians. The machine was shared with
+other builds (load average 30 to 150 on 10 cores), so single runs spread by 20 %; the before and after runs
+alternated so both saw the same load. Headless the GPU does nothing: no textures go up and no pipeline compiles,
+so a windowed build is longer (the freeze seen at Start race in a window is about 1.2 s; not measured here).
+
+| Build | Before | After | What |
+| --- | --- | --- | --- |
+| Race, from the engine's start (cold) | 1190 ms | 1108 ms | the pause menu's and results screen's controls built on first open; their scripts still compile with the scene (pause 120 to 175 ms, results 28 to 44 ms of script compilation when nothing loaded them yet) |
+| Race after the main menu (Start race) | 518 ms | 468 ms | the menu has compiled the shared menu scripts: pause 11 to 19 ms, results 22 to 37 ms left |
+| Race again (second build in the process) | 466 ms | 408 ms | pause and results 0 ms |
+| Main menu with its backdrop, cold / second | 1170 / 597 ms | 1181 / 595 ms | unchanged (not touched) |
+
+The race build after the main menu, by part (after, medians): venue 215 ms (terrain mesh and trees in GDScript),
+boat views and liveries 105 ms, core 53 ms, results 29 ms, pause 16 ms, course 10 ms, audio 6 ms, the rest (load
+and instancing of the scene file, sea and sky before the scene's `_ready`) about 30 ms. What is left of WM-180: the
+venue build baked per venue (about 215 ms), the livery texture means in the sidecar (part of the 105 ms), and the
+cloth tiles to compress mode 2 (A9a).
+
+The loading line (`menus.md` §5) shows on these builds: every one of them is over 0.3 s here, and a windowed build
+is longer. The warm-up adds at least 3 frames of navy after the build (about 20 ms headless; at 60 fps 50 ms) and
+at most 1 s while pipelines still compile; its pipeline counts (`--fade-log`) read 0 headless, so whether the first
+frames after the fade in are free of compilation stutter can only be checked in a window: `godot --path game --
+--fade-log`, Start race, Race again, Main menu, and read `in_pipelines` (draw 0 means no stutter from a
+compilation; `warm_pipelines` shows what was compiled under the navy, `warm_frames` and `warm_ms` how long it
+held). The first start after a driver or engine update compiles the most (the shader cache is empty then).
+

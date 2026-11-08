@@ -23,6 +23,7 @@ func _init() -> void:
 	test_input_frame()
 	test_capture_state()
 	test_click_or_drag()
+	test_trackpad()
 	await test_capture_scene_fake()
 	if CoreSimSource.available():
 		await test_capture_scene_race()
@@ -125,8 +126,9 @@ func test_sheet_keys() -> void:
 		run(pc, r, int(fps * 1.5), 1.0 / fps)
 		u.append(pc.sheet_cmd)
 	t.near(u[0], u[2], 1e-6, "1.5 s hold equal at 30 and 144 fps")
-	# ignored while auto-trim is on
+	# ignored while auto-trim is on, with the option off (controls.md §5.3; on by default, test_auto_trim_off)
 	pc = PlayerControls.new()
+	pc.sheet_turns_auto_trim_off = false
 	pc.sheet_cmd = 0.3
 	run(pc, RawInput.new().press(&"sheet_out"), 30, dt)
 	t.near(pc.sheet_cmd, 0.3, 1e-9, "ignored with auto-trim on")
@@ -237,6 +239,13 @@ func test_sail_mapping() -> void:
 	pc.update(RawInput.new().press(&"sail_1"), 0.016)
 	var f := pc.stamp(sim.tick())
 	t.ok(f.sail_req == none and pc.busy_flash, "busy press: nothing sent, HUD flashes")
+	t.ok(pc.sail_pressed, "a sail key tells the HUD (the sail strip shows, hud.md §5.3)")
+	pc.sail_pressed = false
+	pc.update(RawInput.new().press(&"sail_next"), 0.016)
+	t.ok(pc.sail_pressed and pc.sail_highlight >= 0, "a pad sail step too (highlight %d)" % pc.sail_highlight)
+	pc.sail_pressed = false
+	pc.update(RawInput.new().press(&"let_fly"), 0.016)
+	t.ok(not pc.sail_pressed, "other keys do not")
 
 
 func _frame(req: int) -> InputFrame:
@@ -369,6 +378,25 @@ func test_auto_trim_off() -> void:
 	pc.update(RawInput.new().press(&"auto_trim"), 0.016)
 	t.ok(not pc.auto_trim and pc.messages.size() == 1, "refused with a message when the lobby forbids it")
 	t.ok(not pc.messages[0].contains("—"), "message has no em dash")
+	# the option (controls.md §5.3, default on): a sheet key while AUTO shows hands the trim over, with a note
+	var pd := PlayerControls.new()
+	pd.bind(sim, 0)
+	pd.auto_trim = true
+	t.ok(pd.sheet_turns_auto_trim_off, "sheet turns auto trim off by default")
+	pd.update(RawInput.new().hold(&"sheet_out"), 0.016)
+	t.ok(not pd.auto_trim, "a sheet key while auto trim is on switches it off")
+	t.ok(pd.messages.size() == 1 and pd.messages[0].begins_with("Auto trim off: ")
+		and pd.messages[0].ends_with(" turns it back on") and not pd.messages[0].contains("—"),
+		"with a note naming the key: %s" % (pd.messages[0] if not pd.messages.is_empty() else ""))
+	pd.messages.clear()
+	pd.update(RawInput.new().hold(&"sheet_out"), 0.016)
+	t.ok(pd.messages.is_empty(), "no second note while it stays off")
+	var pe := PlayerControls.new()
+	pe.bind(sim, 0)
+	pe.auto_trim = true
+	pe.sheet_turns_auto_trim_off = false
+	pe.update(RawInput.new().hold(&"sheet_out"), 0.016)
+	t.ok(pe.auto_trim and pe.messages.is_empty(), "option off: the key is ignored, AUTO stays")
 
 
 func test_free_camera_keys() -> void:
@@ -420,12 +448,42 @@ func test_input_map() -> void:
 		"auto_trim", "sail_1", "sail_9", "sail_prev", "sail_next", "sail_set", "drop_front", "hail", "protest",
 		"camera_next", "camera_chase", "camera_onboard", "camera_aerial", "camera_free", "camera_zoom_in",
 		"camera_zoom_out", "camera_recentre", "camera_preset_1", "camera_preset_8", "camera_boost", "rankings",
-		"map", "radar_zoom_in", "radar_zoom_out", "radar_orientation", "wind_shadow_view", "hud_hide",
+		"map", "radar_zoom_in", "radar_zoom_out", "radar_orientation", "hud_hide",
 		"boat_names", "world_tags", "capture_pause", "capture_slow", "camera_clip", "hud_density", "boat_select", "boat_pick", "rankings_pad", "spectate_next", "spectate_prev", "spectate_leader", "chat", "pause_menu", "screenshot",
 		"helm_stick_left", "helm_stick_right", "sheet_in_trigger", "sheet_out_trigger", "camera_orbit_left",
 		"camera_orbit_drag", "camera_look_up"]
 	for a in spec:
 		t.ok(InputMap.has_action(a), "InputMap has %s" % a)
+	# WM-214, WM-215, WM-208: no wind shadow view key (not built); D-pad up opens the course map; hail and protest
+	# keep their keys, lose the pad button and leave the Bindings list until online play exists
+	t.ok(not InputMap.has_action(&"wind_shadow_view") and not table.has("wind_shadow_view"), "V is not bound")
+	var dpad_up := Bindings.decode(["button", JOY_BUTTON_DPAD_UP])
+	t.ok(InputMap.action_has_event(&"map", dpad_up), "the map has D-pad up")
+	t.ok(not InputMap.action_has_event(&"hail", dpad_up) and not InputMap.action_has_event(&"protest", dpad_up),
+		"hail and protest have no pad button")
+	t.ok(InputMap.action_has_event(&"hail", Bindings.decode(["key", KEY_H, ""]))
+		and InputMap.action_has_event(&"protest", Bindings.decode(["key", KEY_P, ""])), "H and P kept")
+	t.ok(not Bindings.online_play and not Bindings.actions().has("hail") and not Bindings.actions().has("protest")
+		and Bindings.actions().has("map"), "offline: hail and protest not listed")
+	Bindings.online_play = true
+	t.ok(Bindings.actions().has("hail") and Bindings.actions().has("protest"), "online: listed")
+	Bindings.online_play = false
+	t.ok(not Bindings.actions().has("hail"), "the list follows the switch back")
+	t.ok(Bindings.all_conflicts().is_empty(), "the defaults have no conflicts")
+	# controls.md §3 Prompts: the binding on the device used last, the other device's when that has none
+	t.ok(Bindings.prompt(&"map", "", false) == "M" and Bindings.prompt(&"map", "", true) == "D-pad up",
+		"map: M on the keys, D-pad up on the pad")
+	t.ok(Bindings.prompt(&"auto_trim", "", true) == "D-pad down" and Bindings.prompt(&"hail", "", true) == "H",
+		"auto trim on the pad: D-pad down; hail has no pad button: H")
+	t.ok(Bindings.prompt(&"sail_set", "", false) == "X" and Bindings.prompt(&"no_such", "x") == "x",
+		"no key for sail set: the pad's X; no action: the fallback")
+	Bindings.pad_last = true
+	t.ok(PlayerControls.key_text(&"auto_trim", "") == "D-pad down", "a note follows the pad")
+	Bindings.pad_last = false
+	t.ok(PlayerControls.key_text(&"auto_trim", "") == "T", "and the keyboard")
+	Bindings.set_slot("auto_trim", 0, ["key", KEY_Y, ""])
+	t.ok(PlayerControls.key_text(&"auto_trim", "") == "Y", "and a rebinding")
+	DefaultBindings.apply_to_input_map()
 	# a scripted key press through the live InputMap reaches the reader
 	var reader := InputReader.new()
 	root.add_child(reader)
@@ -553,6 +611,76 @@ func test_click_or_drag() -> void:
 	rd.free()
 
 
+## controls.md §3 Trackpad, §4, §8 test 11: a pan gesture zooms by fractional notches (vertical) or drags
+## (horizontal), one axis per gesture; a pinch zooms by its factor; the wheel keeps one notch per click
+func test_trackpad() -> void:
+	t.begin("11 trackpad gestures (InputReader)")
+	var rd := InputReader.new()
+	var pan := InputEventPanGesture.new()
+	pan.delta = Vector2(0, 1.2)  # two fingers up with natural scrolling: a wheel down
+	rd._input(pan)
+	var r := rd.read()
+	t.near(r.pan.y, 1.2, 1e-6, "the pan gesture reaches the frame")
+	var cin := CameraInput.from_raw(r, false)
+	t.near(cin.zoom_notches, -2.0, 1e-6, "a pan of 1.2 down is -2 notches (zoom out)")
+	t.ok(not cin.dragging and cin.mouse == Vector2.ZERO, "and no drag")
+	var chase := ChaseCamera.new()
+	var o := CamTypes.Options.new()
+	var r0 := chase.R
+	chase.handle_input(cin, o, 1.0 / 60.0)
+	t.near(chase.R, r0 * ChaseCamera.NOTCH * ChaseCamera.NOTCH, 1e-6, "the chase camera zooms out by x1.12^2")
+	pan.delta = Vector2(0, -1.2)
+	rd._input(pan)
+	chase.handle_input(CameraInput.from_raw(rd.read(), false), o, 1.0 / 60.0)
+	t.near(chase.R, r0, 1e-6, "a pan up zooms in by the same")
+	t.ok(rd.read().pan == Vector2.ZERO, "read drains the pan")
+	# pinch
+	var mag := InputEventMagnifyGesture.new()
+	mag.factor = 1.25
+	rd._input(mag)
+	r = rd.read()
+	t.near(r.magnify, 1.25, 1e-9, "the magnify gesture reaches the frame")
+	chase.handle_input(CameraInput.from_raw(r, false), o, 1.0 / 60.0)
+	t.near(chase.R, r0 / 1.25, 1e-6, "fingers apart: zoom in by the factor")
+	mag.factor = 0.8
+	rd._input(mag)
+	chase.handle_input(CameraInput.from_raw(rd.read(), false), o, 1.0 / 60.0)
+	t.near(chase.R, r0, 1e-6, "fingers together: zoom out by the factor")
+	t.near(rd.read().magnify, 1.0, 1e-9, "read drains the pinch")
+	# a horizontal pan is a drag
+	rd.pan_gesture(Vector2(3, 0), 10.0)
+	cin = CameraInput.from_raw(rd.read(), false)
+	t.ok(cin.dragging, "a horizontal pan drags")
+	t.near(cin.mouse.x, 100.0, 1e-6, "3 of delta is 100 px of drag")
+	t.near(cin.zoom_notches, 0.0, 1e-9, "and zooms nothing")
+	var az0 := chase.az
+	chase.handle_input(cin, o, 1.0 / 60.0)
+	t.near(chase.az - az0, 100.0 * ChaseCamera.MOUSE_RATE, 1e-9, "the chase camera orbits as a mouse drag")
+	# one axis per gesture, kept through its glide
+	rd.pan_gesture(Vector2(1, 10), 20.0)
+	rd.pan_gesture(Vector2(10, 1), 20.1)
+	r = rd.read()
+	t.ok(r.pan == Vector2(0, 11), "a gesture that starts vertical keeps its axis: %s" % r.pan)
+	rd.pan_gesture(Vector2(10, 1), 20.5)
+	r = rd.read()
+	t.ok(r.pan == Vector2(10, 0), "after 0.3 s of quiet a horizontal gesture starts: %s" % r.pan)
+	# the wheel is unchanged: one notch per click, whatever its factor
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 0.3
+	rd._input(wheel)
+	wheel.pressed = false
+	rd._input(wheel)
+	t.near(rd.read().wheel, -1.0, 1e-9, "a wheel click of factor 0.3 is still one notch")
+	# chat focus drops the gestures of the frame as it drops the wheel
+	rd.pan_gesture(Vector2(0, 2), 30.0)
+	rd.magnify_gesture(1.5)
+	var quiet := rd.read().without_buttons()
+	t.ok(quiet.pan == Vector2.ZERO and quiet.magnify == 1.0 and quiet.wheel == 0.0, "chat focus: no gestures")
+	rd.free()
+
+
 ## one frame of the scene with `actions` pressed (and `held` held)
 func _frame_with(sc: Node, actions: Array = [], held: Array = [], dt := 1.0 / 60.0) -> void:
 	var r := RawInput.new()
@@ -587,6 +715,11 @@ func test_capture_scene_fake() -> void:
 	pm.act = false
 	await process_frame
 	t.ok(_ticks_over(sc, 1.0) >= 19, "running")
+	# controls.md §7: without the capture preset (or a shot script) the capture keys do nothing
+	_frame_with(sc, [&"capture_pause", &"capture_slow"])
+	t.ok(_ticks_over(sc, 1.0) >= 19 and sc.capture.rate() == 1.0 and not sc.capture.frozen,
+		"without the capture preset the capture keys do nothing")
+	sc.capture_keys = true
 	_frame_with(sc, [&"capture_pause"])
 	await process_frame
 	var tick0: int = sc.sim.tick()
@@ -726,9 +859,10 @@ func test_capture_scene_race() -> void:
 	var rig: CameraRig = sc.rig
 	t.ok(rig.mode == CameraRig.Mode.START_LINE and rig.course != null and rig.course.has_line,
 		"camera_clip: the start line shot from the race")
-	var want := StartLineCamera.place(rig.course.committee, rig.course.pin)[0]
+	var want := StartLineCamera.place(rig.course.committee, rig.course.pin, rig.course.pre_start)[0]
 	t.ok(Vector2(rig.view.xform.origin.x - want.x, rig.view.xform.origin.z - want.z).length() < 0.01
-		and rig.view.xform.origin.y >= 6.0 - 1e-6, "start line eye 20 m outside the committee end, 6 m up or more")
+		and rig.view.xform.origin.y >= StartLineCamera.HEIGHT - 1e-6,
+		"start line eye 20 m outside the committee end, 12 m behind the line, 8 m up or more")
 	_frame_with(sc, [&"camera_clip"])
 	t.ok(rig.mode == CameraRig.Mode.MARK and rig.course.has_mark, "camera_clip: the mark shot")
 	var me := MarkCamera.eye_for(rig.course.mark, rig.course.approach, rig.course.side)

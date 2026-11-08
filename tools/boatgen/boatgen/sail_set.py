@@ -78,6 +78,14 @@ RUN_ON = 6.0            # 7.4: the last segment of an obstacle section runs on p
 PUSH_SLOPE = 0.3        # 7.4 k_p: the local push falls off by this much per metre of cloth
 PUSH_EASE = 2.0         # 7.4 P_e: the ease starts where the leech is deeper than this many clearances
 EASE_MAX = 0.35         # 7.4 e_max: the largest ease, rad
+STAY_CLEAR = 0.25       # 7.4 c_s: margin forward of the forestay for a kite on a pole, of the foretriangle base
+SYM_SAG = 0.35          # 6.4: the belly of a symmetric spinnaker's foot sags down by this share of its depth ...
+SYM_SAG_H = 0.35        # ... fading out over this lower share of the height
+SYM_ENDS = 0.3          # 6.4: a symmetric spinnaker keeps its full camber from the foot to mid height, 1 - this at the head
+STAY_HEAD = 0.3         # 7.4: the stay's shift fades to none over this top fraction of the height
+STAY_LEECH = 0.3        # 7.4: ... and fades to 1 - this of it at the leech (the clew stays nearer its sheet)
+STAY_LUFF = 0.5         # 7.4: the stay's shift is taken in full from this chord fraction aft of the luff
+STAY_WIDTH = 0.6        # 7.4 w_s: half width of the forestay's wall for a kite on a pole, of the foretriangle base
 CLEW_REACH = 2          # 7.7: the grid steps from the clew that give the foot and leech directions
 CLEW_H = 0.3            # 7.7: the clew's draw-in and draw-down fade out at this share of the height
 CLEW_KD = (-0.1, 0.25)  # 7.7: bounds of the draw-in k_d (share of the row's chord)
@@ -86,6 +94,44 @@ CLEW_STEP = 0.01        # 7.7: the difference step of the solve
 CLEW_ITER = 2           # 7.7: Newton steps of the solve
 CLEW_FADE = (np.radians(75.0), np.radians(105.0))  # 7.7: the clew set fades out as |beta| goes round the bow
 CLEW_AWA = (np.radians(45.0), np.radians(65.0))    # 7.7: and in with the AWA, over the kite's lowest angles
+CURL_BAND = 0.25        # 4.1: the luff and leech curl reach this share of the chord in from the edge
+HOLD = 0.35             # 4.1: `forward` holds the corners over this share of Sl
+TACK_REACH = 0.5        # 4.1: `tack_rise` fades out over this share of Sl from the tack
+LOFT_SIDE = 0.1         # 6.5: the lofted belly crosses to the other side as sin(beta + awa) passes +-this
+LOFT_EASE_MAX = 0.5     # 6.5: the largest turn of a lofted kite off the main, the jib and the mast, rad
+LOFT_STAY_MAX = 1.8     # 6.5: ... of a lofted kite on a pole, which also keeps ahead of the forestay, rad
+LOFT_STAY_CLEAR = 0.04  # 6.5: ... by this share of the foretriangle base (the hard rule)
+LOFT_EASE_STEPS = 12     # 6.5: steps of that turn's solve
+LOFT_FADE = (0.1, np.radians(100.0), np.radians(60.0))  # 6.5: |beta| over which the turn fades in from the
+#                         centreline, and from where and over how much it fades out round the bow
+LOFT_MARGIN = 1.2       # 6.5: the turn keeps this many margins (horizontal) so the true distance keeps one
+LOFT_NEAR = 2.0         # 6.5: after its first step, the solve looks only at vertices this many clearances near the worst
+
+# 4.1: the kite set parameters (visual.sails.<id>.set) by kite type: the shape constants of 6.3, 6.4, 7.3, 7.4, 7.7
+_SET_COMMON = {"draft_from_h": 0.55, "belly_aft": 0.5, "belly_up": 0.5, "twist_awa_lo": float(np.radians(60.0)),
+               "twist_awa_hi": float(np.radians(130.0)), "twist_run": float(np.radians(25.0)), "foot_sag_h": 0.35,
+               "girth_foot": 1.0, "girth_mid": 1.0, "girth_head": 1.0, "luff_curl": 0.0, "leech_curl": 0.0,
+               "head_drop": 0.0, "clew_lift": 0.0, "clew_out": 0.0, "clew_h": 0.3, "forward": 0.0, "tack_rise": 0.0,
+               "stay_clear": 0.25, "stay_width": 0.6, "stay_head": 0.3, "stay_luff": 0.5, "stay_leech": 0.3,
+               "loft_depth": 1.0, "loft_trim": 0.0}
+# 4.1, 6.5: the kite's shape model (`hinge`: the shapes of 6.3, 6.4 placed by 7.3 to 7.7; `loft`: the lofted
+# shapes of 6.5) and, for a loft, the kite shape file it is lofted from; strings, not numbers
+SET_STRINGS = {"model": "hinge", "shape": ""}
+SET_DEFAULTS = {
+    "spinnaker_asym": dict(_SET_COMMON, depth_peak_h=0.3, depth_foot=0.8, depth_head=0.45,
+                           draft_low=0.5 ** (1 / 0.8), draft_head=0.5 ** (1 / 1.4), twist_exp=2.5, foot_sag=0.0),
+    "spinnaker_sym": dict(_SET_COMMON, depth_peak_h=0.5, depth_foot=1.0, depth_head=0.7, draft_low=0.5,
+                          draft_head=0.5, twist_exp=1.5, foot_sag=0.35),
+}
+
+
+def set_params(sail_type, given=None):
+    """4.1: the kite's set parameters, `given` over the defaults of its type ({} for any other sail)."""
+    if sail_type not in SET_DEFAULTS:
+        return {}
+    d = dict(SET_DEFAULTS[sail_type], **SET_STRINGS)
+    d.update({k: (str(v) if k in SET_STRINGS else float(v)) for k, v in (given or {}).items()})
+    return d
 
 
 def smoothstep01(x):
@@ -106,21 +152,23 @@ def smax(x, b):
     return (x + b) * (x + b) / (4 * b)
 
 
-def asym_height(h):
-    """6.3: the asymmetric spinnaker's camber over its largest by row height h: deepest at 0.3 of the height,
-    0.8 on the foot, 0.45 at the head."""
+def asym_height(h, peak=0.3, foot=0.8, head=0.45):
+    """6.3, 4.1: a kite's camber over its largest by row height h: deepest at `peak` of the height, `foot` on the
+    foot, `head` at the head (asymmetric defaults: 0.3, 0.8, 0.45)."""
     h = np.asarray(h, dtype=np.float64)
-    lo = (0.3 - h) / 0.3
-    hi = (h - 0.3) / 0.7
-    return np.where(h < 0.3, 1 - 0.2 * lo * lo, 1 - 0.55 * hi * hi)
+    lo = (peak - h) / peak
+    hi = (h - peak) / (1 - peak)
+    return np.where(h < peak, 1 - (1 - foot) * lo * lo, 1 - (1 - head) * hi * hi)
 
 
-def asym_draft(h):
-    """6.3: the exponent of the chordwise profile by row height: 0.8 (draft 0.42 of the chord) up to 0.55 of the
-    height, 1.4 (draft 0.61) at the head."""
+def asym_draft(h, low=0.5 ** (1 / 0.8), head=0.5 ** (1 / 1.4), from_h=0.55):
+    """6.3, 4.1: the exponent of the chordwise profile by row height: the draft at `low` of the chord up to
+    `from_h` of the height, moving to `head` at the head (asymmetric defaults: exponents 0.8 and 1.4, drafts 0.42
+    and 0.61, from 0.55)."""
     h = np.asarray(h, dtype=np.float64)
-    t = np.clip((h - 0.55) / 0.45, 0.0, 1.0)
-    return 0.8 + 0.6 * t * t * (3 - 2 * t)
+    ql, qh = np.log(0.5) / np.log(low), np.log(0.5) / np.log(head)
+    t = np.clip((h - from_h) / (1 - from_h), 0.0, 1.0)
+    return ql + (qh - ql) * t * t * (3 - 2 * t)
 
 
 def asym_profile(uc, q):
@@ -134,18 +182,19 @@ def asym_twist_h(h):
     return 1.0 - np.power(1.0 - np.clip(np.asarray(h, dtype=np.float64), 0.0, 1.0), 2.5)
 
 
-def asym_twist(awa):
-    """7.3: the share of twist_top an asymmetric spinnaker carries at the apparent wind angle awa: none to 60
-    deg, all from 130 to 155 deg, none again dead downwind (180 deg), so a gybe round the bow passes untwisted."""
-    t = min(max((abs(awa) - np.radians(60.0)) / np.radians(70.0), 0.0), 1.0)
-    r = min(max((np.pi - abs(awa)) / np.radians(25.0), 0.0), 1.0)
+def asym_twist(awa, lo=np.radians(60.0), hi=np.radians(130.0), run=np.radians(25.0)):
+    """7.3, 4.1: the share of twist_top an asymmetric spinnaker carries at the apparent wind angle awa: none to
+    `lo` (60 deg), all from `hi` (130 deg) to `run` (25 deg) short of a run, none again dead downwind (180 deg), so a
+    gybe round the bow passes untwisted."""
+    t = min(max((abs(awa) - lo) / (hi - lo), 0.0), 1.0)
+    r = min(max((np.pi - abs(awa)) / run, 0.0), 1.0)
     return t * t * (3 - 2 * t) * r * r * (3 - 2 * r)
 
 
 class SailSet:
     """One sail: configure from the flat grid and the look, then `update` places it (mid-surface in `self.mid`)."""
 
-    def __init__(self, P, sail_type, look, mode, rig, loa):
+    def __init__(self, P, sail_type, look, mode, rig, loa, kset=None, loft=None):
         self.rows, self.cols = P.shape[:2]
         rows, cols = self.rows, self.cols
         Q = P.reshape(-1, 3).astype(np.float64)
@@ -183,7 +232,22 @@ class SailSet:
         A = self.a.reshape(rows, cols)
         self.amid = 0.5 * (A[:, 0] + A[:, -1])
         self.hrow = self.h.reshape(rows, cols)[:, 0].copy()
-        self.crow = np.clip(1.0 - self.hrow / CLEW_H, 0.0, 1.0) ** 3     # 7.7: the clew set's fade with height
+        # 4.1: the kite's set parameters (the defaults of its type for any key not given)
+        self.ks = ks = set_params(sail_type, kset)
+        self.crow = np.clip(1.0 - self.hrow / ks.get("clew_h", CLEW_H), 0.0, 1.0) ** 3  # 7.7: the clew set's fade
+        if ks:
+            hr = self.hrow
+            gm = ks["girth_mid"]
+            self.grow = np.where(hr < 0.5, gm + (ks["girth_foot"] - gm) * (1 - 2 * hr) ** 2,
+                                 gm + (ks["girth_head"] - gm) * (2 * hr - 1) ** 2)
+            dT = np.linalg.norm(Q - Q[0], axis=-1)
+            dH = np.linalg.norm(Q - Q[(rows - 1) * cols], axis=-1)
+            dC = np.linalg.norm(Q - Q[cols - 1], axis=-1)
+            R = HOLD * self.sl
+            self.hold = smoothstep_v(dT / R) * smoothstep_v(dH / R) * smoothstep_v(dC / R)
+            self.rise_w = (1.0 - np.minimum(dT / (TACK_REACH * self.sl), 1.0)) ** 2
+        else:
+            self.grow = np.ones(rows)
         self.kd = self.kl = 0.0
         dh = self.tack - self.head
         self.r_h = max(np.linalg.norm(dh - UP * (dh @ UP)), 1e-3)
@@ -194,6 +258,24 @@ class SailSet:
         self.push_max = 0.0     # the largest local push of the last update (7.4), m
         self.rest_q = Q.copy()
         self.lead = None if rig.get("flying_lead") is None else np.asarray(rig["flying_lead"], dtype=np.float64)
+        # 7.4: a flying sail on a pole also keeps forward of the forestay (tack fitting to hounds)
+        self.stay = None
+        if self.flying and mode == POLE and rig.get("forestay_tack") is not None:
+            f0 = np.asarray(rig["forestay_tack"], dtype=np.float64)
+            f1 = np.asarray(rig["hounds"], dtype=np.float64)
+            dm = f0 - self.mast_step
+            jb = np.linalg.norm(dm - self.mast_axis * (dm @ self.mast_axis))   # the foretriangle base
+            self.stay = (f0, f1, ks.get("stay_width", STAY_WIDTH) * jb,
+                         max(ks.get("stay_clear", STAY_CLEAR) * jb, self.clearance))
+        # 6.5: a lofted kite, on a pole or a sprit, keeps ahead of the forestay (the hard rule): (tack fitting, hounds,
+        # margin)
+        self.loft_stay = None
+        self.stay_on = True
+        if self.flying and self.clearance > 0 and rig.get("forestay_tack") is not None and rig.get("hounds") is not None:
+            f0 = np.asarray(rig["forestay_tack"], dtype=np.float64)
+            f1 = np.asarray(rig["hounds"], dtype=np.float64)
+            dm = f0 - self.mast_step
+            self.loft_stay = (f0, f1, LOFT_STAY_CLEAR * np.linalg.norm(dm - self.mast_axis * (dm @ self.mast_axis)))
         self.tack_at = self.tack.copy()
         self._secs = []
         # 7.4: distances between grid neighbours on the rest cloth (along a row, up a column, the two diagonals)
@@ -203,12 +285,20 @@ class SailSet:
         self._e1 = np.linalg.norm(E[1:, 1:] - E[:-1, :-1], axis=-1)
         self._e2 = np.zeros((rows - 1, cols))
         self._e2[:, 1:] = np.linalg.norm(E[1:, :-1] - E[:-1, 1:], axis=-1)
+        # 6.5: a lofted kite's shapes by AWA (the sidecar's `loft` block), when its set block picks the loft
+        self.loft_awa = self.loft_shapes = None
+        if ks and ks.get("model") == "loft" and loft is not None:
+            self.loft_awa = np.asarray(loft["awa"], dtype=np.float64)
+            self.loft_shapes = np.asarray(loft["shapes"], dtype=np.float64).reshape(len(self.loft_awa), -1, 3)
+        self.turn = 0.0
 
     # ------------------------------------------------------------------ shape and placement (7, 6.1 to 6.4)
 
     def update(self, beta, gamma, awa, aws, obstacles=()):
         rows, cols = self.rows, self.cols
         self.beta = beta
+        if self.loft_awa is not None:
+            return self._loft_update(beta, gamma, awa, aws, obstacles)
         tl = -sgn(awa)
         s_t = Xf()
         ge = 0.0
@@ -248,17 +338,22 @@ class SailSet:
             else:
                 F = self.fill_gain * min(max(aws / KNOT, 3.0), 6.0) / 6.0
             uw = FWD * np.cos(awa) - PORT * np.sin(awa)
-            w = np.array([uw @ ap * 0.5 / self.fill_curve, uw @ lp * 0.5, uw @ np_])
+            ks = self.ks
+            w = np.array([uw @ ap * ks["belly_aft"] / self.fill_curve, uw @ lp * ks["belly_up"], uw @ np_])
             w = w / np.linalg.norm(w) if w @ w > 1e-12 else np.array([0, 0, 1.0])
             fc = self.camber * min(F, 1.15)
             i = np.repeat(np.arange(rows), cols)
+            # 6.3, 6.4, 4.1: the camber by height (the symmetric defaults: full depth from the foot to mid height)
+            drow = fc * asym_height(self.hrow, ks["depth_peak_h"], ks["depth_foot"], ks["depth_head"])
+            q = asym_draft(self.hrow, ks["draft_low"], ks["draft_head"], ks["draft_from_h"])[i]
             if self.kind == ASYM:
-                drow = fc * asym_height(self.hrow)
-                prof = asym_profile(self.uc, asym_draft(self.hrow)[i])
+                prof = asym_profile(self.uc, q)
             else:
-                hh = 2 * self.hrow - 1
-                drow = fc * (1 - 0.45 * hh * hh)
-                prof = 4 * self.uc * (1 - self.uc)
+                x = np.power(self.uc, q)
+                prof = 4 * x * (1 - x)
+            fh = 4 * self.hrow[i] * (1 - self.hrow[i])         # 4.1: the edge curls, none at the corners
+            prof = prof + ks["luff_curl"] * np.clip(1 - self.uc / CURL_BAND, 0.0, 1.0) ** 2 * fh \
+                + ks["leech_curl"] * np.clip(1 - (1 - self.uc) / CURL_BAND, 0.0, 1.0) ** 2 * fh
             a0 = a.reshape(rows, cols)[:, 0][i]
             self._fly_args = (drow, prof, w, a0, i)
             loc = self._fly(0.0, 0.0)
@@ -266,11 +361,15 @@ class SailSet:
         # (signed, rad; the asymmetric spinnaker's on the side away from the wind at once: it is zero where awa
         # changes sign)
         if self.kind == ASYM:
-            self.trow = -sgn(awa) * self.twist_top * asym_twist(awa) * asym_twist_h(self.hrow)
+            ks = self.ks
+            self.trow = -sgn(awa) * self.twist_top * asym_twist(awa, ks["twist_awa_lo"], ks["twist_awa_hi"],
+                                                                ks["twist_run"]) * \
+                (1.0 - np.power(1.0 - np.clip(self.hrow, 0.0, 1.0), ks["twist_exp"]))
         else:
-            self.trow = tl * self.twist_top * self.hrow ** 1.5
+            self.trow = tl * self.twist_top * self.hrow ** (self.ks["twist_exp"] if self.kind == SYM else 1.5)
         self.loc = loc
-        hd = s_t(self.head)
+        ks = self.ks
+        hd = s_t(self.head - self.lh * (ks.get("head_drop", 0.0) * self.sl))   # 4.1: the head as dropped
         self.tack_at = s_t(self.tack)           # 7.4: the margin fades out at the tack as at the head
         clearing = self.clearance > 0
         self.ease = 0.0
@@ -297,9 +396,142 @@ class SailSet:
             mid[r * cols:(r + 1) * cols] = xr(rest[r * cols:(r + 1) * cols])
         self.mid = mid
         self.clew0 = mid[cols - 1].copy()      # 7.6: the clew as placed, before the clearance push
+        if ks and ks["forward"] != 0.0:         # 4.1: projected forward, the corners held
+            self.mid = self.mid + FWD[None] * (ks["forward"] * self.sl * self.hold)[:, None]
+        if ks and ks["tack_rise"] != 0.0:       # 4.1: the tack raised
+            r = ks["tack_rise"] * self.sl
+            self.mid = self.mid + UP[None] * (r * self.rise_w)[:, None]
+            self.tack_at = self.tack_at + UP * r
+        if self.stay is not None:
+            self._stay()
         if clearing:
             self._push(awa, hd)
         return self.mid
+
+    # ------------------------------------------------------------------ the lofted kite (6.5)
+
+    def loft_local(self, awa, aws, beta):
+        """6.5: the lofted shape's local position of every vertex (a, l, n in the sail frame, up, no flutter): the
+        measured shapes blended by the AWA, the depth by the fill and `loft_depth`, the belly on the side the wind
+        blows it to."""
+        A, S = self.loft_awa, self.loft_shapes
+        x = abs(wrap_pi(awa))
+        if x <= A[0]:
+            L = S[0]
+        elif x >= A[-1]:
+            L = S[-1]
+        else:
+            m = int(np.searchsorted(A, x, side="right")) - 1
+            t = smoothstep01((x - A[m]) / (A[m + 1] - A[m]))
+            L = S[m] + (S[m + 1] - S[m]) * t
+        F = min(self.fill_gain * min(max(aws / KNOT, 3.0), 6.0) / 6.0, 1.0)
+        D = F * self.ks["loft_depth"]
+        sd = min(max(np.sin(wrap_pi(beta + awa)) / LOFT_SIDE, -1.0), 1.0)
+        side = sd * (3.0 - sd * sd) / 2.0
+        flat = np.stack([self.a, self.l, np.zeros_like(self.a)], -1)
+        loc = flat + (L - flat) * D
+        loc[:, 2] *= side
+        return loc
+
+    def _loft_update(self, beta, gamma, awa, aws, obstacles):
+        rows, cols = self.rows, self.cols
+        s_t = Xf()
+        ge = 0.0
+        if self.mode == SPRIT:
+            lim = np.arcsin(min(1.0, self.tack_line_max * self.sl / self.r_h))
+            ge = sgn(gamma) * min(abs(gamma), lim)
+            s_t = Xf.about(self.head, UP, ge)
+        elif self.mode == POLE:
+            ge = gamma
+            s_t = Xf.about(self.mast_step, self.mast_axis, ge)
+        piv = s_t(self.tack)
+        ax = s_t.R @ self.lh
+        ax = ax / np.linalg.norm(ax)
+        loc = self.loft_local(awa, aws, beta)
+        self.loc = loc
+        wb = abs(wrap_pi(beta))     # the trim and the turn off the obstacles fade out where sgn(beta) flips
+        es = sgn(beta) * smoothstep01(wb / LOFT_FADE[0]) * (1.0 - smoothstep01((wb - LOFT_FADE[1]) / LOFT_FADE[2]))
+        th = beta - ge + es * self.ks["loft_trim"]
+        self.turn = th
+        self.trow = np.zeros(rows)
+        self.kd = self.kl = 0.0
+        hd = s_t(self.head)
+        self.tack_at = piv.copy()
+        rest = self.tack + loc[:, :1] * self.ah + loc[:, 1:2] * self.lh + loc[:, 2:] * self.nh
+        self.ease = 0.0
+        self.push_max = 0.0
+        if self.clearance > 0:
+            if obstacles:
+                self._sections(obstacles, s_t, piv, ax, th, -sgn(awa))
+            else:
+                self._secs = []
+            self.stay_on = wb <= LOFT_FADE[1]     # not while an asymmetric goes round the bow in a gybe
+            self.ease = self._loft_ease(es, s_t, piv, ax, th, hd, rest, -sgn(awa))
+        self.mid = (Xf.about(piv, ax, th + es * self.ease) * s_t)(rest)
+        self.clew0 = self.mid[cols - 1].copy()
+        return self.mid
+
+    def loft_clear(self, pts, hd, lee, idx):
+        """6.5: the clearance over its margin of each of the points `idx` (the obstacles' sections and the mast; inf
+        when none is near)."""
+        out = np.full(len(idx), np.inf)
+        for q, k in enumerate(idx):
+            p = pts[k]
+            cp = LOFT_MARGIN * self._margin(p, hd)
+            x = self._mast_x(p, lee)[0] - cp
+            for o in self._secs:
+                x = min(x, self._clear_x(o, p, cp)[0] - cp)
+            if self.loft_stay is not None and self.stay_on:
+                x = min(x, self._stay_x(p) - self.loft_stay[2])
+            out[q] = x
+        return out
+
+    def _stay_x(self, p):
+        """6.5: how far the point p lies ahead of the forestay (a wall of the stay's half width either side of it,
+        between its tack fitting and the hounds; inf beside or above it)."""
+        f0, f1 = self.loft_stay[0], self.loft_stay[1]
+        w = LOFT_NEAR * self.clearance
+        z0, z1 = f0[2], f1[2]
+        if not z0 <= p[2] <= z1:
+            return np.inf
+        q = f0 + (f1 - f0) * ((p[2] - z0) / (z1 - z0))
+        if abs((p - q) @ PORT) > w:
+            return np.inf
+        return float((p - q) @ FWD)
+
+    def _loft_ease(self, es_f, s_t, piv, ax, th, hd, rest, tl):
+        """6.5: the kite turned as a whole about its luff, away from the centreline, just far enough that no vertex
+        is inside the clearance margin of the main, the jib or the mast, or behind the forestay (at most
+        LOFT_EASE_MAX, LOFT_STAY_MAX with the forestay), solved as it is drawn: es_f, the out side times the fade
+        where sgn(beta) flips."""
+        return self._loft_turn(1.0, es_f, s_t(rest), piv, ax, th, hd, tl)[0]
+
+    def _loft_turn(self, dirn, es_f, q, piv, ax, th, hd, tl):
+        """6.5: the turn's solve one way (dirn +1 out): (the turn, rad, >= 0; the worst clearance over its margin
+        there, >= 0 when clear). After the first step only the vertices then within LOFT_NEAR clearances of the
+        worst are looked at again, but with the forestay every vertex (the whole kite may come round it)."""
+        es, delta = es_f * dirn, 0.0
+        if abs(es_f) < 0.05:
+            return 0.0, 0.0
+        lee = -PORT * tl
+        cap = LOFT_EASE_MAX if self.loft_stay is None else LOFT_STAY_MAX
+        idx = np.arange(len(q))
+        left = np.inf
+        for it in range(LOFT_EASE_STEPS + 1):
+            pts = Xf.about(piv, ax, th + es * delta)(q)
+            x = self.loft_clear(pts, hd, lee, idx)
+            j = int(np.argmin(x))
+            worst = float(x[j])
+            left = worst
+            if not worst < 0.0 or it == LOFT_EASE_STEPS or delta >= cap:
+                break
+            at = idx[j]
+            if it == 0 and self.loft_stay is None:
+                idx = idx[x < worst + LOFT_NEAR * self.clearance]
+            d = pts[at] - piv
+            r = np.linalg.norm(d - ax * (d @ ax))
+            delta = min(delta + (-worst) / (max(r, 0.5) * abs(es)), cap)
+        return delta, left
 
     def _fly(self, kd, kl, k=None):
         """6.3, 6.4 (up, no flutter) with the clew set of 7.7 (draw-in kd, draw-down kl; 0 for none): the local
@@ -308,14 +540,21 @@ class SailSet:
         a, l, uc = self.a, self.l, self.uc
         if k is not None:
             a, l, uc, prof, a0, i = a[k], l[k], uc[k], prof[k], a0[k], i[k]
+        ks = self.ks
+        h = self.h if k is None else self.h[k]
         srow = 1 / (1 + 8 / 3 * drow * drow)
         if kd != 0.0 or kl != 0.0:
             srow = np.minimum(srow * (1 - kd * self.crow), 1.0)
             drow = np.sqrt(np.maximum(1 / srow - 1, 0.0) * 3 / 8)       # the cloth keeps its length
-            l = l - kl * self.C[0] * self.crow[i] * uc * uc
+        cu = self.C[0] * self.crow[i] * uc * uc
+        l = l - (kl - ks["clew_lift"]) * cu - ks["head_drop"] * self.sl * h      # 7.7 draw-down, 4.1 clew and head
         s = srow[i]
-        e = drow[i] * s * self.C[i] * prof
-        return np.stack([a0 + (a - a0) * s, l, np.zeros_like(a)], -1) - e[:, None] * w[None]
+        g = self.grow[i]
+        e = drow[i] * s * g * self.C[i] * prof
+        # 6.4, 4.1: the lower panels' belly sags, so the foot curves round and down
+        l = l - ks["foot_sag"] * e * np.clip(1.0 - self.hrow[i] / ks["foot_sag_h"], 0.0, 1.0) ** 2
+        a_s = a0 + (a - a0) * s * g + ks["clew_out"] * cu
+        return np.stack([a_s, l, np.zeros_like(a)], -1) - e[:, None] * w[None]
 
     def _clew_set(self, beta, base, piv, ax, s_t):
         """7.7: the draw-in and draw-down (kd, kl) that lay the clew's bisector on the sheet: two Newton steps from
@@ -449,6 +688,38 @@ class SailSet:
         x = np.linalg.norm(rad)
         return x, (rad / x if x > 1e-6 else lee)
 
+    def _stay(self):
+        """7.4: a flying sail on a pole flies forward of the forestay: per row the shift forward that brings its
+        cloth within the stay's half width at least c_s ahead of the stay, the largest of its own and the rows'
+        above (so it grows down to the foot), faded out over the top STAY_HEAD of the height, and taken in full at the middle of the chord, fading to none at the luff
+        and to 1 - STAY_LEECH of it at the leech; the head row stays at the halyard."""
+        f0, f1, w, cs = self.stay
+        rows, cols = self.rows, self.cols
+        M = self.mid.reshape(rows, cols, 3)
+        uc = self.uc.reshape(rows, cols)
+        ks = self.ks
+        sl, sle, shd = ks.get("stay_luff", STAY_LUFF), ks.get("stay_leech", STAY_LEECH), ks.get("stay_head", STAY_HEAD)
+        sw = smoothstep_v(uc / sl) * (1.0 - sle * smoothstep_v((uc - sl) / (1.0 - sl)))
+        D = np.zeros(rows)
+        for i in range(rows - 1):
+            for j in range(cols):
+                p = M[i, j]
+                if p[2] < f0[2] or p[2] > f1[2] or sw[i, j] < 0.25:
+                    continue
+                q = f0 + (f1 - f0) * ((p[2] - f0[2]) / (f1[2] - f0[2]))
+                dy = abs((p - q) @ PORT)
+                k = 1.0 - smoothstep01((dy - w) / cs)
+                d = (cs - (p - q) @ FWD) * k
+                if d > 0:
+                    D[i] = max(D[i], d / max(sw[i, j], 0.5))
+        S = D.copy()            # never less than a row above needs: the shift grows down to the foot
+        for i in range(rows - 2, -1, -1):
+            S[i] = max(S[i], S[i + 1])
+        S = S * smoothstep_v((1.0 - self.hrow) / shd)           # the head stays at the halyard
+        self.stay_max = float(S.max())
+        M += FWD[None, None] * (S[:, None] * sw)[..., None]
+        self.mid = M.reshape(-1, 3)
+
     def _margin(self, p, hd):
         return self.clearance * smoothstep01(np.linalg.norm(p - hd) / (5 * self.clearance)) * \
             smoothstep01(np.linalg.norm(p - self.tack_at) / (5 * self.clearance))
@@ -554,7 +825,9 @@ def rig_points(boat):
     from .running import sheet_leads
     return {"boom_pivot": np.asarray(rig.gooseneck, dtype=np.float64), "boom_axis": UP,
             "mast_step": np.array([rig.x_mast, 0.0, rig.z_step]), "masthead": np.array([rig.x_mast, 0.0, rig.z_top]),
-            "flying_lead": sheet_leads(boat)["flying"]["lead"]}
+            "flying_lead": sheet_leads(boat)["flying"]["lead"],
+            "forestay_tack": np.array([rig.x_tack, 0.0, rig.z_tack]),
+            "hounds": np.array([rig.x_mast + rig.chord / 2, 0.0, rig.z_hounds])}
 
 
 def sail_mode(boat, sail_type):
@@ -567,6 +840,67 @@ def sail_mode(boat, sail_type):
     if sail_type == "spinnaker_asym":
         return SPRIT
     return LUFF
+
+
+def nominal_pole_angle(boat, sail_id, awa):
+    """6.5: the pole's angle (rad, a magnitude) at the AWA awa: the sail's pole angle table at 12 kn true wind from the
+    class's performance file, else the nominal sheet angle (the core's pole follows the sheet without a table)."""
+    import json
+    import os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "data", "perf",
+                        f"{boat.cls['id']}.perf.json")
+    try:
+        with open(path) as f:
+            t = json.load(f)["sails"][sail_id]["pole_angle"]
+        tws, aw = (np.asarray(x["points"], dtype=np.float64) for x in t["axes"])
+        v = np.asarray(t["values"], dtype=np.float64).reshape(len(tws), len(aw))
+        col = np.array([np.interp(12.0 * KNOT, tws, v[:, k]) for k in range(len(aw))])
+        return float(np.interp(abs(awa), aw, col))
+    except (OSError, KeyError, ValueError):
+        return nominal_kite_angle(boat, sail_id, awa)
+
+
+def nominal_kite_angle(boat, sail_id, awa):
+    """6.5: the kite's sheet angle (rad, a magnitude) at the apparent wind angle awa that the loft's clew hook is
+    solved for: the class's optimum at 12 kn true wind from its performance file (data/perf/<id>.perf.json, the
+    configuration with this sail in front), else |awa| - 48 deg within 15 to 64 deg."""
+    import json
+    import os
+    a = abs(awa)
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "data", "perf",
+                        f"{boat.cls['id']}.perf.json")
+    try:
+        with open(path) as f:
+            perf = json.load(f)
+        cfg = next(c for c in perf["configs"] if c.get("front_sail") == sail_id)
+        t = cfg["optimal_angle"][sail_id]
+        tws, aw = (np.asarray(x["points"], dtype=np.float64) for x in t["axes"])
+        v = np.asarray(t["values"], dtype=np.float64).reshape(len(tws), len(aw))
+        w = 12.0 * KNOT
+        col = np.array([np.interp(w, tws, v[:, k]) for k in range(len(aw))])
+        return float(np.interp(a, aw, col))
+    except (OSError, StopIteration, KeyError, ValueError):
+        return float(min(max(a - np.radians(48.0), np.radians(15.0)), np.radians(64.0)))
+
+
+def loft_place(boat, sail):
+    """6.5: for kite_loft.loft, the kite lofted as `loc` set alone at its nominal trim for the AWA (wind from
+    starboard, full, no flutter): (its placed grid (rows, cols, 3), the working lead block of its sheet)."""
+    rp = rig_points(boat)
+    L = boat.hull.L
+    sid = next(k for k, v in boat.sails.items() if v is sail)
+    lead = rp["flying_lead"]
+
+    mode = sail_mode(boat, sail.type)
+
+    def place(awa, loc):
+        beta = -nominal_kite_angle(boat, sid, awa)
+        gamma = -nominal_pole_angle(boat, sid, awa) if mode == POLE else 0.0
+        sh = SailSet(sail.P, sail.type, sail.look(L), mode, rp, L,
+                     dict(sail.set_override, model="loft"), {"awa": [awa], "shapes": [loc]})
+        sh.update(beta, gamma, awa, 8.0, ())
+        return sh.grid().copy(), np.array([lead[0], -sgn(beta) * abs(lead[1]), lead[2]])
+    return place
 
 
 def preview_poses(boat):
@@ -619,7 +953,8 @@ def set_sails(boat, pose):
     for sid, sail in boat.sails.items():
         if sail.type not in pose["sails"]:
             continue
-        shapes[sid] = SailSet(sail.P, sail.type, sail.look(L), sail_mode(boat, sail.type), rp, L)
+        shapes[sid] = SailSet(sail.P, sail.type, sail.look(L), sail_mode(boat, sail.type), rp, L,
+                              sail.set_override, sail.loft_block(boat))
         order.append(sid)
     order.sort(key=lambda s: shapes[s].flying)
     aws = pose.get("aws", 6.0)

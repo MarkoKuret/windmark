@@ -444,7 +444,11 @@ class CatBoat(Boat):
         mh = cls["multihull"]
         self.c = 0.5 * mh["spacing"]
         self.hull = HullShape(cls)
-        self.app = Appendages(cls, self.hull)
+        # each hull carries one board and one rudder: the appendages of one hull (the class's rudder.count 2 is
+        # the pair, one a hull, not a monohull's twin rudders)
+        self.hull_cls = copy.deepcopy(cls)
+        self.hull_cls["rudder"].update({"count": 1, "y": 0.0, "cant": 0.0})
+        self.app = Appendages(self.hull_cls, self.hull)
         rho = classfile.RHO_SEA
         # each hull floats half the sailing mass, less its own board and rudder
         V_hull = 0.5 * cls["hull"]["dwl_mass"] / rho
@@ -453,7 +457,7 @@ class CatBoat(Boat):
         log(f"{cls['id']}: catamaran, hulls {mh['spacing']:.2f} m apart; {cls['hull']['displacement']:.0f} kg + crew "
             f"{cls['crew']['weight']:.0f} kg -> {V_hull:.4f} m3 a hull at the DWL, canoe body {self.V_canoe_target:.4f} m3")
         self.hydro = self.hull.solve(self.V_canoe_target, log=log)
-        self.app = Appendages(cls, self.hull)
+        self.app = Appendages(self.hull_cls, self.hull)
         self.app.keel_part()
         self.app.rudder_part()
         V_app = sum(v for v, _ in self.app.volumes().values())
@@ -461,7 +465,7 @@ class CatBoat(Boat):
             self.V_canoe_target = V_hull - V_app
             self.hull._fit_volume(self.V_canoe_target, 121)
             self.hydro = self.hull.hydro(241)
-            self.app = Appendages(cls, self.hull)
+            self.app = Appendages(self.hull_cls, self.hull)
         self.deck = CatDeck(cls, self.hull, self.c)
         self.parts = {}
         self._build()

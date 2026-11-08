@@ -382,6 +382,19 @@ def penalty(r):
     return peak_to(y * e, -9)
 
 
+def ocs(r):
+    """Own boat over at the gun (audio.md section 5): three short rising square pips, apart from the horns of the
+    gun and the recall on the same tick."""
+    n = n_of(0.62)
+    y = np.zeros(n)
+    for k, f in enumerate((660.0, 784.0, 988.0)):
+        m = n_of(0.14)
+        t = np.arange(m) / SR
+        pip = np.sign(np.sin(2 * np.pi * f * t)) * np.clip(t / 0.005, 0, 1) * np.clip((0.14 - t) / 0.03, 0, 1)
+        place(y, pip, n_of(0.2 * k), circular=False)
+    return peak_to(lowpass(y, 2400), -8)
+
+
 def penalty_done(r):
     n = n_of(0.9)
     y = tone(n, [659.3], [1.0]) * env_ad(n, 0.003, 0.25)
@@ -443,13 +456,21 @@ def gull(r):
 
 
 def halyard_clink(r):
+    """A halyard slapping an alloy mast on a moored boat: short metallic impacts (a noise burst through a broad
+    resonant band around 1 to 3 kHz, falling 20 dB in 40 to 80 ms), three or four hits at irregular spacing. No
+    sustained pure tone: the earlier bell-like pings read as a race signal or a beep (penalty_done is two pure pings)."""
     n = n_of(1.6)
     y = np.zeros(n)
-    for i in range(3):
-        m = n_of(0.6)
-        base = r.uniform(1600, 2000)
-        ping = tone(m, [base, base * 1.62, base * 2.31], [1.0, 0.5, 0.3], r) * env_ad(m, 0.001, 0.12)
-        place(y, ping * r.uniform(0.5, 1.0), n_of(i * r.uniform(0.25, 0.45)), circular=False)
+    at = r.uniform(0.02, 0.1)
+    for i in range(int(r.integers(3, 5))):
+        m = n_of(0.3)
+        fc = r.uniform(1300, 2400)
+        ring = shaped_noise(m, lambda f, fc=fc: resonant(fc, 1.2)(f) * band(700, 4500, 1.5)(f), r)
+        ring = ring * env_ad(m, 0.0007, r.uniform(0.02, 0.038))
+        knock = shaped_noise(m, band(250, 1500, 1.5), r) * env_ad(m, 0.0005, 0.007)
+        hit = rms_to(ring, -18) + 0.5 * rms_to(knock, -18)
+        place(y, hit * r.uniform(0.45, 1.0), n_of(at), circular=False)
+        at += r.uniform(0.12, 0.45)
     return peak_to(y, -6)
 
 
@@ -512,6 +533,7 @@ SOUNDS = {
     "race/horn": horn(1.0),
     "race/horn_long": horn(2.5),
     "race/horn_finish": horn(1.0, 392.0, 494.0),
+    "race/ocs": ocs,
     "race/penalty": penalty,
     "race/penalty_done": penalty_done,
     "race/beep": beep,

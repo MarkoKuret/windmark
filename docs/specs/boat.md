@@ -31,6 +31,13 @@ Controls (written in tick step 2, `conventions.md` §4.1; they persist until cha
 | sail requests | event | | hoist a front sail, drop the front sail (`sails.md` §4.2) |
 | `performance_scale` | float | (0, 2] | gameplay speed multiplier, 1.0 for players; set by the race layer for AI skill levels (`ai.md`) |
 
+Options (set when the boat is created, the same for every boat of a world so the fleet and the player sail one
+rule; not part of the serialised state):
+
+| name | type | default | meaning |
+| --- | --- | --- | --- |
+| `weather_helm_enabled` | bool | false | the helm balance of the sail plan acts on the heading (§5.5 `helm_luff`). Off: `helm_luff = 0`, the boat holds her heading with the helm centred at any trim and heel, and holding a course costs no rudder. On: she tries to luff up as she heels, like a real boat, and broaches when overpowered (§5.9). The performance file keeps its `weather_helm` table either way (`sails.md` §6); the option only decides whether the tick reads it |
+
 Environment at the boat for this tick (tick step 5; `wind.md`, `wind_shadow.md`, `sea.md`):
 
 | name | meaning |
@@ -89,7 +96,7 @@ monohull. They are targets for the VPP/boat generator, not constants.
 | `heel_limit` | rad | 1.40 | 1.40 | hard clamp of the heel itself |
 | `heel_freq`, `heel_damping` | rad/s, – | 3.16, 0.63 | 1.41, 1.41 | heel spring (§6.1) |
 | `pitch_freq`, `pitch_damping` | rad/s, – | 3.16, 0.63 | 2.83, 0.71 | pitch spring |
-| `wave_roll_gain`, `wave_pitch_gain` | – | 0.3, 1.0 | 0.3, 1.0 | share of the wave slope the hull follows |
+| `wave_roll_gain`, `wave_pitch_gain` | – | 1.0, 1.0 | 1.0, 1.0 | share of the wave slope the hull follows (§6.3) |
 | `wobble_heel`, `wobble_pitch` | rad | 0.0175, 0.0175 | 0.0175, 0.0175 | amplitude of the wind-driven attitude motion |
 | `wobble_freq` | rad/s | 2.0 | 2.0 | its base angular frequency |
 | `heave_time` | s | 0.25 | 0.4 | heave lag behind the mean wave height |
@@ -191,12 +198,13 @@ if polar_speed > 0:
     aws_p = sqrtf(wx*wx + wy*wy) ; aa_p = atan2(wy, wx)
 heel_wind   = aws_p > 0.01f ? (aws*aws) / (aws_p*aws_p) : 1                  // the sail heel follows the boat's own wind
 trim_heel   = c.trim_heel  ? c.trim_heel(tws, eps < 0 ? aa_p : aa, eps) : 1
-helm_luff   = c.weather_helm ? c.weather_helm(tws, ta) * trim_heel : 0   // rad/s, + = toward the wind
+helm_luff   = (weather_helm_enabled && c.weather_helm) ? c.weather_helm(tws, ta) * trim_heel : 0   // rad/s, + = toward the wind
 helm_fall   = c.fall_off ? c.fall_off(v, ta) : 0                  // rad/s, >= 0, away from the wind
 flog        = c.flog_drag ? c.flog_drag(aws, aa) : 0              // m/s², >= 0, sails flogging (§5.8)
 ```
 `fall_off` is looked up with the speed **before** this tick's speed update. The weather helm is scaled by
-`trim_heel` (`sails.md` §6): an over-sheeted sail plan rounds up sooner, a flogging one not at all. The heel
+`trim_heel` (`sails.md` §6): an over-sheeted sail plan rounds up sooner, a flogging one not at all. With
+`weather_helm_enabled` off (the default, §2) `helm_luff` is an exact 0 whatever the table holds. The heel
 table holds the trimmed boat's heel at its polar speed; `heel_wind` carries it to the boat's own apparent wind
 (the heeling force grows with its square), so a boat slower than its polar on a reach, whose apparent wind is
 lighter, heels less, and upwind a boat coming out of a tack heels less until it has its speed back. Over-sheeted
@@ -261,6 +269,12 @@ surf_coef = upwind ? (theta_w > 0 ? max(0, 1 - surf_gain*theta_w) : 1)
                    : (theta_w < 0 ? 1 + 0.5f*surf_gain*(-theta_w) : 1)
 trim_drive = polar_speed > 0 ? trim_speed : 1                    // trim scales the drive, not the no-go drift
 target_speed = ((((polar_speed * trim_drive) * man_coef) * heel_coef) * surf_coef) * performance_scale
+// a kite flown beyond its usable angle flogs (below): its drag lowers the speed the boat can hold and brakes it
+f_k = kite up ? clamp((polar_main(tws, ta) - polar_speed) / polar_main(tws, ta), 0, 1) * w_a : 0   // polar_main:
+                                                                 // the main-only config's; 0 where it is <= 0
+w_a = 1 - smoothstep((ta - 60°) / 20°)                           // close-hauled to a close reach only
+D_k = f_k * max(flog_drag(aws, aa) - flog_drag_main(aws, aa), 0) // m/s², the kite's own flogging drag
+if target_speed > 0: target_speed = max(target_speed - D_k / decel_linear, 0)
 err = target_speed - v
 if err > 0:
     a = accel
@@ -274,6 +288,7 @@ else:
     a = (decel_linear*err_d - decel_const) - wind
     free = let_fly || !auto_trim                                 // the sheets are free
     if free and v > 0 and eps > 0: a = a - (1 - trim_speed)*flog // flogging sails brake the boat
+    if v > 0: a = a - D_k                                         // and a flogging kite, sheets free or not
     if fabsf(err_d) < DT*fabsf(a): a = err_d / DT
 v = v + DT*a
 turning_up = (h * tack) > 0                                      // helm turns the bow toward the wind
@@ -313,6 +328,19 @@ drops.
   Downwind the fully eased sails still draw: let fly takes `trim_speed` at the fully eased trim (`sails.md` §5.3,
   §6), so a boat that lets fly on a run slows to the speed the table gives there, not to rest (and where a sail's
   fully eased angle reaches the wind line abaft the beam, the let-fly share of the windage push holds it).
+- **A kite beyond its usable angle** (2026-11-07): sailed closer to the wind than its config can use (where the
+  kite config's polar falls below the main-only config's: inside its no-go zone, or broached), a hoisted kite
+  cannot be made to draw and flogs on its sheet, whatever the crew does. Its flogging share `f_k` is the speed the
+  kite costs over the main alone, as a share of the main-alone speed: 0 where the kite pays, 1 where the kite
+  config makes no way, faded out from TWA 60° to 80°: abaft that a kite slower than the main alone is
+  overpowered in a breeze (pressed, not flogging; the broach of §5.9 is that case). It brakes the boat with the kite's own flogging drag (the kite config's `flog_drag` less the
+  main-only config's: `0.5 ρ aws² (CD_flog − CD_luff)` on the kite's area, 0 with the apparent wind abaft the
+  beam) times `f_k`, sheets free or not, and lowers the speed the boat can hold by that drag over the hull's
+  resistance slope (`decel_linear`, the deceleration per m/s above the target): a steady drag `D` holds a boat
+  `D / decel_linear` below the speed it would hold without it. The sails module shows the share as the kite's luff
+  shiver (`sails.md` §7), so the drawn kite flogs (`sail_visuals.md` §6.5) and the sound and the rumble follow. On
+  wm7 at 12 kn: close-hauled (TWA 45) the kite costs all but a crawl of way where the main alone sails 5 kn; on a
+  close reach (TWA 60) a little; from TWA 70 nothing.
 - **From rest**: the acceleration table is fitted to the build-up from half the polar to 90 % of it (the speeds a
   boat rebuilds through after a tack or a gybe). From rest the drive meets no hull resistance ahead, so the boat
   starts faster: below half its target speed the rate blends linearly from `accel_rest` at rest (and in sternway
@@ -372,7 +400,9 @@ the speed just updated (§5.8). Without `drift_grip` (an older performance file)
   class balances with the helm centred close-hauled in a moderate breeze (`sails.md` §6). A well-balanced boat
   holds its course with a few degrees of rudder: with the helm centred it drifts toward the wind at 1 to 3°/s
   upwind and reaching in a moderate breeze, more when it is pressed near its heel limit, and it broaches only
-  when the rudder cannot hold it (overpowered, or over-sheeted: the rate is scaled by `trim_heel`).
+  when the rudder cannot hold it (overpowered, or over-sheeted: the rate is scaled by `trim_heel`). All of this
+  only with `weather_helm_enabled` on (§2); off, `helm_luff = 0` and with the helm centred only `helm_fall` (a
+  boat without way) and collisions turn the hull.
 - `helm_fall` turns a slow or backing boat away from the wind; it is what lets a boat stuck head to wind fall
   off onto a tack (§7.4).
 - Position uses the heading at the middle of the tick, which is second-order accurate for the arc.
@@ -419,6 +449,17 @@ speed through `heel_speed_factor`) and gains weather helm (`sails.md` §6: the w
 `sea.md` gives the height field and the sampling. The hull follows the waves only as much as its sample points
 see them: points spread over the waterline average out waves shorter than the hull, so a big boat is steady in a
 short chop while a small one pitches.
+
+**Both gains are 1** (2026-10-15; the roll gain was 0.3). Under a wave the water accelerates with it, and the
+apparent gravity a floating body feels (gravity less the water's acceleration) stands normal to the local
+surface: a hull small against the wave settles square to the surface, not to the horizon. That is the static
+response to a wave slope, so the target of each spring is the full sampled slope; how much of it the hull shows is
+then the spring's job, from its own frequency and damping (roll and pitch inertia against the righting and
+waterplane stiffness, the rig's aerodynamic roll damping, `tools/vpp`), and the sampling plane's averaging over the
+hull. The earlier 0.3 had no physical basis and kept a sportsboat in a 25 kn sea and swell rolling ±3° about its
+heel; with 1 it rolls about ±8° (heel standard deviation 3.9°, up from 1.8°), while speed, course and the helm are
+unchanged. **Waves never turn the boat** (owner, 2026-10-15): nothing from the sea enters the yaw rate of §5.9;
+the waves change the attitude, the heave and, through the pitch (§5.8, surfing), the speed.
 
 ### 6.4 Leeway and sideways drift
 **With way on the boat moves along its heading.** Leeway is small for racing keelboats and is folded into the
@@ -609,7 +650,7 @@ start needs speed built before the gun.
    boat within 20 s, and `trim_speed` is 0 from the first tick. From 90°, 120° and 150° TWA under the jib and the
    kite no sail's angle is ever beyond its fully eased angle; running at 150° the speed after 10 s is above 80 %
    of the speed before.
-7. **Helm balance**: close-hauled at 12 kn with the upwind config the helm balance is within 1°/s of 0 and the boat
+7. **Helm balance** (`weather_helm_enabled` on): close-hauled at 12 kn with the upwind config the helm balance is within 1°/s of 0 and the boat
    holds its course with the helm centred; with the helm centred the upwind config drifts at most 2°/s at its VMG
    angle from 6 to 16 kn and at most 3°/s reaching (60° to 120°) at 10 kn; on a spinnaker at 130° in 22 kn it
    rounds up with the helm centred (more than 5° in 5 s) and holding the course takes helm to bear away and
@@ -641,3 +682,12 @@ start needs speed built before the gun.
    racing-speed tracks are those of a boat without drift.
 13. **Full leeway switch**: with `full_leeway` on and a `leeway` table, close-hauled at steady speed the sideways
    speed is `v·tan(leeway)` to leeward within 1 %; with it off (the shipped files) it is 0.
+14. **Weather helm off**: every shipped class with `weather_helm_enabled` off (the default) and the `weather_helm`
+   table present, under the start front sail and the spinnaker, at 6, 10, 16 and 22 kn and 45° to 150° TWA, placed
+   at the table speed with the helm centred: auto-trimmed, over-sheeted (manual `sheet_cmd = 0`) and eased
+   (`sheet_cmd = 0.6`), every run that keeps way on (speed above the `fall_off` table's crawl range throughout,
+   `sails.md` §6) ends the 60 s within 0.5° of the placed heading; the start sail auto-trimmed keeps way on at
+   every point, the spinnaker from 90° on. A run that loses way (the spinnaker near the wind, a luffing eased jib)
+   falls off as in test 11, which is the fall-off, not the helm balance, and is reported. In the gust of test 7
+   (kite reaching at 100°, 20 to 26 kn) there is no broach: the boat stays within 0.5° of her heading. A world
+   created with the option off gives it to every boat it adds, human and AI; with it on, test 7 holds unchanged.

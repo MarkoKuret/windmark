@@ -9,16 +9,17 @@ controls, the cameras, the minimal HUD, the audio and a sail test scene that put
 | Path | Role |
 | --- | --- |
 | `project.godot` | Project settings |
-| `scripts/` | GDScript. `sail_grid.gd` (`SailGrid`) maps imported sail vertices back to the boatgen sail grid; `frames.gd` (`Frames`) holds the axes and angle helpers; `boat_view.gd` (`BoatView`) places the generated boat, its rudder, wheel, boom and mainsheet, bends the sails and switches the levels of detail; `boat_sheets.gd` (`BoatSheets`) draws the running sheets, `sheet_ropes_ref.gd` (`SheetRopesRef`) is the GDScript reference of the native sheet ropes; `sail_shape_ref.gd` (`SailShapeRef`) is the GDScript reference of the native sail shapes; `boat_materials.gd` (`BoatMaterials`) puts the boat materials on the imported meshes |
+| `scripts/` | GDScript. `sail_grid.gd` (`SailGrid`) maps imported sail vertices back to the boatgen sail grid; `frames.gd` (`Frames`) holds the axes and angle helpers; `boat_view.gd` (`BoatView`) places the generated boat, its rudder, wheel, boom and mainsheet, bends the sails and switches the levels of detail; `boat_sheets.gd` (`BoatSheets`) draws the running sheets, `sheet_ropes_ref.gd` (`SheetRopesRef`) is the GDScript reference of the native sheet ropes; `sail_shape_ref.gd` (`SailShapeRef`) is the GDScript reference of the native sail shapes; `kite_set.gd` (`KiteSet`) the kite set parameters (`docs/specs/sail_visuals.md` §4.1); `json_edit.gd` (`JsonEdit`) minimal-diff edits of a JSON file (the kite tuner's save); `boat_materials.gd` (`BoatMaterials`) puts the boat materials on the imported meshes |
 | `scripts/sim/` | `SimSource` (the simulation interface), `CoreSimSource` (the core, through the GDExtension) and `CoreEnvSource` (its sea and wind for the Sea node), `FakeSim` and `FakeBoat` (placeholder), `SimRunner` (50 ms ticks), class loading |
-| `native/` | The GDExtension: `CoreSim` over `core/include/windmark.h` `SailShape` (the per-vertex sail shapes), `SheetRopes` (the running sheets) the wakes (`sea_wakes.h`: `SeaSampler`, `WakeRibbon`, `BowWaveSheets`, `MistCloud`) and the drawn boat shadows (`boat_shadow.h`: `BoatShadowShape`) in `src/`, `build.sh`, `CMakeLists.txt`. Godot skips the folder (`.gdignore`) |
+| `native/` | The GDExtension: `CoreSim` over `core/include/windmark.h` `SailShape` (the per-vertex sail shapes), `SheetRopes` (the running sheets) the wakes (`sea_wakes.h`: `SeaSampler`, `WakeRibbon`, `MistCloud`) and the drawn boat shadows (`boat_shadow.h`: `BoatShadowShape`) in `src/`, `build.sh`, `CMakeLists.txt`. Godot skips the folder (`.gdignore`) |
 | `bin/` | The built extension library and `windmark.gdextension`. Not committed |
 | `scripts/settings.gd` | `Settings`: the player's settings (`docs/specs/menus.md` §3), saved in `user://settings.cfg`, read through `Settings.current()` and applied with `apply_*` |
+| `scripts/race_history.gd` | `RaceHistory`: the player's race history (`docs/specs/menus.md` §6: the last 50 results, the best time per course and class, races and wins per class), saved in `user://history.cfg` by the results screen |
 | `scripts/perf/` | `PerfMonitor` (the frame-time overlay and its CSV log, `docs/specs/hud.md` §17) and `PerfStats` (the per-frame section timings) |
 | `scripts/dev/` | Developer tools: `DevLook` (one function per look setting, for the flags and the panel) and `LookPanel` (the F9 look panel, `docs/specs/hud.md` §18) |
 | `scripts/controls/` | Input map defaults, device reader, `PlayerControls` (boat commands), sail key mapping, the input frame |
 | `scripts/cameras/` | `CameraRig` and the chase, onboard, aerial and free cameras, shake, onboard eye point |
-| `scripts/hud/` | `Hud`, `HudValues`, formats, bars and trim gauges; the race HUD: `RaceHudValues`, `RaceText` (rule texts, flags, signals), `RadarView`, `FlagsView`, `RoundingArrowView`, `PenaltyRingView` |
+| `scripts/hud/` | `Hud` (its layout, race texts and density table in `HudLayout`, `HudText`, `HudItems`), `HudValues`, formats, bars and trim gauges; the race HUD: `RaceHudValues` (the next mark and the events parts in `RaceHudMarks`, `RaceHudEvents`), `RaceText` (rule texts, flags, signals), `RadarView`, `FlagsView`, `RoundingArrowView`, `PenaltyRingView` |
 | `scripts/livery/` | The liveries (`docs/specs/data_format.md` §8): `Livery` (the class livery files and the fleet rule), `LiveryText` (the per-boat text texture), `BakedLivery` (the staged livery textures of a class), `BoatLivery` (paints a `BoatView`) |
 | `scripts/audio/` | The audio (`docs/specs/audio.md`): `GameAudio` (the node that plays the race), `SoundMap` (the sound map and its files), `SoundFormula` (terms, gates, triggers), `BoatSoundInputs` (the formula inputs of a boat), `AudioBuses` (the buses, ducking and wind pan), `SoundSynth` (the synthesised fallback) |
 | `audio/default/` | The default sound set: Ogg Vorbis files written by `tools/soundgen` (our own synthesis), with their `.import` files |
@@ -26,8 +27,8 @@ controls, the cameras, the minimal HUD, the audio and a sail test scene that put
 | `data/scenarios/` | Rules scenario files (`windmark.scenario/1`, `data_format.md` §9): `port_starboard`, `windward_leeward` |
 | `scripts/scenario/` | The rules scenarios (`race.md` §14): `Scenario` (the file, loaded and validated), `ScenarioRun` (starts it on the core and steers its hold boats) |
 | `scripts/venue/` | `VenueShapes` (the venue's land polygons and obstacles, from the core or the venue file), `LandTerrain` (the drawn ground height and colours), `ColorMesh` (vertex-coloured mesh builder) |
-| `shaders/` | Shaders. `sea_common`, `sky_common`, `wake_common`, `boat_shadow_common` (`.gdshaderinc`) hold the water, sky, wake and drawn shadow maths, written so the offline preview can compile them as GLSL too; `water_l/m/h` are the sea per quality tier, `sky`, `wake`, `wake_normal`, `boat_shadow` (the boats' shadows drawn on the water); `boat` is the boat surface shader; `sail` the sails, with the procedural cloth of `sail_cloth.gdshaderinc` (also compiled by the sail preview) |
-| `scenes/` | Scenes. `sea/` is the sea (`sea.tscn`, `Sea`), its data source, wakes and drawn boat shadows (`BoatShadows`), and the daytime sky (`sky_day.tscn`, `SkyRig`, `env_day.tres`); `water_test.tscn` shows them together; `sail_test.tscn` is one boat sailing freely on the core (FakeSim as fallback), or racing alone on the example course, with cameras, controls and HUD on that sea and sky; `venue/` draws the venue land and obstacles (`VenueView`, `land.gdshader`); `course/` the course (`CourseView`, `CourseProps`); `menu/` the menus (`main_menu.tscn`, the main scene; `pause_menu.tscn`; the setup and settings panels, rows, theme and backdrop) |
+| `shaders/` | Shaders. `sea_common`, `sky_common`, `wake_common`, `boat_shadow_common` (`.gdshaderinc`) hold the water, sky, wake and drawn shadow maths, written so the offline preview can compile them as GLSL too; `water_l/m/h` are the sea per quality tier, `sky` (and `sky_l`, tier L: the cumulus in the half-resolution pass), `wake`, `wake_normal`, `boat_shadow` (the boats' shadows drawn on the water); `boat` is the boat surface shader; `sail` the sails, with the procedural cloth of `sail_cloth.gdshaderinc` (also compiled by the sail preview) |
+| `scenes/` | Scenes. `sea/` is the sea (`sea.tscn`, `Sea`), its data source, wakes and drawn boat shadows (`BoatShadows`), and the daytime sky (`sky_day.tscn`, `SkyRig`, `env_day.tres`); `water_test.tscn` shows them together; `sail_test.tscn` is one boat sailing freely on the core (FakeSim as fallback), or racing alone on the example course, with cameras, controls and HUD on that sea and sky; `venue/` draws the venue land and obstacles (`VenueView`, `land.gdshader`); `course/` the course (`CourseView`, `CourseProps`); `menu/` the menus (`main_menu.tscn`, the main scene; `pause_menu.tscn`; the setup and settings panels, rows, theme and backdrop); `tools/` the developer tools (`kite_tuner.tscn`, below) |
 | `tests/` | Headless tests |
 | `generated/` | Build outputs staged for import (boatgen GLBs and sidecars). Not committed |
 | `.godot/` | Godot's import cache. Not committed |
@@ -35,7 +36,7 @@ controls, the cameras, the minimal HUD, the audio and a sail test scene that put
 ## Boat import test
 
 ```
-game/tests/run_boat_import_test.sh           # generate wm12 and wm7, import, test
+game/tests/run_boat_import_test.sh           # generate every shipped class, import, test
 game/tests/run_boat_import_test.sh --no-gen  # reuse the GLBs already in game/generated/boats
 ```
 
@@ -89,8 +90,9 @@ world ENU metres, radians, compass angles clockwise from north, one tick = `DT` 
 | `step()` | one tick |
 
 Race and rules readers (empty without a race: `FakeSim`, free sailing), the Dictionaries of `CoreSim` with the C
-field names: `has_race()`, `race()`, `race_boat(b)`, `race_order()`, `course()`, `course_labels()` (the course
-file's display labels), `results()`, `race_split(b, step)` (race time at a completed step, `NAN` before),
+field names: `has_race()`, `has_course()` (a race's course or free sail's laid one), `free_course()` (free sail's
+progress round its laid course, `FreeCourse`, courses.md §6.4; null without one), `race()`, `race_boat(b)`,
+`race_order()`, `course()` (the race's or the laid course), `course_labels()` (the course file's display labels), `results()`, `race_split(b, step)` (race time at a completed step, `NAN` before),
 `race_start_status(b)` (the rules hull against the start line: oriented ends, `s_bow`, `u_bow`, `in_band`,
 `course_side`, `in_triangle`, `pre_start`, `over` under the prep flag), `boat_rules(b)`, `pairs()`, `race_events()`,
 `rules_events()`, `contact_events()` (collisions.md §5, for the audio), `hail_state(b)` (`{}` until the core has rule 20 hails), `polar_vmg(b, tws)`,
@@ -140,7 +142,7 @@ components within 1 mm of the core's sea height.
 | `create(venue = "")` | the world on a venue (`practice_waters` or a path; `""` open water); `last_error()` on failure |
 | `CoreSimSource.resolve_settings(settings, venue, course = "")` | `race.md` §2.1: the venue's conditions resolved for `settings.weather` (0 local, 1 random, 2 custom) and the seed into every wind, current and sea setting (the C API's `wm_world_settings_resolve`), once before `create()`; `{}` on failure |
 | `add_boat(id, x, y, psi, v, auto_trim)` | FakeSim's call: a free-sailing boat of class `id` (creates an open-water world when none exists); the core starts it at 60 % of its polar speed, so `v` is unused |
-| `add_entry(id, entry)`, `create_race(course)`, `place_boat(b, x, y, psi)` | a race entry (`human`, `ai`, `performance_scale`, `auto_trim`, `front_sail`), the race on `venue/course` or a path, free-sailing placement |
+| `add_entry(id, entry)`, `create_race(course)`, `lay_course(course, b)`, `place_boat(b, x, y, psi)` | a race entry (`human`, `ai`, `performance_scale`, `auto_trim`, `front_sail`), the race on `venue/course` or a path, free sail's course without a race (boat `b`'s progress followed every tick), free-sailing placement |
 | `apply_input(b, frame)` | applies the frame decoded from its 6-byte wire form, the values every peer applies; the controls take effect at the next step (`controls(b)` shows them after it) |
 | `sea_time_ms(ticks)`, `render_time_ms(alpha)` | the environment clock: tick n at 50 n ms (the world's tick 0 is its zero); a pose at alpha at `sea_time_ms(tick() - 1 + alpha)` |
 | `sea_height_at(x, y, t_s)` | sea height at any time (s since tick 0, fractional: the core resolves sub-millisecond render times) |
@@ -202,7 +204,7 @@ starts. The prefetch and the spreading are on while the scene processes itself (
 - **Simulation** (`sim_kind`): `AUTO` (the default) runs the core through `CoreSimSource` when the GDExtension is
   loaded and `FakeSim` otherwise; `CORE` and `FAKE` force one. On the core the scene is free sailing without a race
   (`create(venue)`, `add_entry`, `place_boat` at `start_x`, `start_y`, `start_twa_deg` off the wind) on
-  `practice_waters`, one `class_id` boat (`wm7`, or `wm12`), with the wind of `wind_speed_kn`, `wind_from_deg`,
+  `practice_waters`, one `class_id` boat (`wm7`, `wm10` or `wm12`), with the wind of `wind_speed_kn`, `wind_from_deg`,
   `puffs`, `shift_preset` and `world_seed`. The Sea's source is a `CoreEnvSource`, its clock the core's
   `render_time_ms`, the wakes `CoreSimSource.wake_state`, so the puffs drawn are the ones the boat sails in.
 - **Boat** (`BoatView`): the node at the render pose (`conventions.md` §11), the rudder (with the tiller it
@@ -226,11 +228,14 @@ starts. The prefetch and the spreading are on while the scene processes itself (
   guy) and the asymmetric's tack line, from the placed clew through the sidecar's `rig.sheet_leads` (car block or
   quarter block) to the winch, three turns on the drum and the tail coiled on the cockpit floor. The working line
   sags by its tension (the sail's area, the apparent wind, the luff shiver: a trimmed sheet is straight, a flogging
-  one droops and swings with the sail's flutter phase); the lazy line hangs slack and lies on the deck (a 5 cm height
-  field of the class's deck), round the mast front or the forestay. One mesh per boat with two surfaces (headsail and
+  one droops and swings with the sail's flutter phase); the lazy line hangs slack and lies on the deck (a 2.5 cm height
+  field of the class's deck), round the mast front or the forestay. The rings move as a damped rope guided by that
+  hanging shape (`sail_visuals.md` §11.3 "Rope"): a sail corner or a route that jumps sends a smooth, damped wave
+  along the line instead of a jump or a zig-zag; `BoatSheets.snap()` lays the lines on their shapes at once (a
+  respawn). One mesh per boat with two surfaces (headsail and
   flying-sail lines), rewritten in place by the native `SheetRopes` in the frames a sail is redrawn (thin, when a
-  metre is under 31 px on screen, at most 15 Hz). Cost on an M-series Mac: about 50 µs per redraw for a wm7 with jib and kite (1 870 vertices), 1 µs per frame
-  between redraws; the GDScript `SheetRopesRef` about 15 times slower.
+  metre is under 31 px on screen, at most 15 Hz). Cost on an M-series Mac: about 45 µs per redraw for a wm7 with jib and kite (1 870 vertices), 1 µs per frame
+  between redraws; the GDScript `SheetRopesRef` about 25 times slower.
 - **Levels of detail** (`sail_visuals.md` §11.4): one model per boat, simplified by the engine by size on screen (see
   "Notes on the imported boats"); the moving parts follow the helm and the sails at every distance; the sheets are
   full, thin or hidden by the size of a metre on screen. `BoatLivery` puts the boat's one material on every node.
@@ -252,10 +257,9 @@ starts. The prefetch and the spreading are on while the scene processes itself (
   the same `SeaModel` (`FakeSim.use_sea`), and the Sea's clock follows the ticks (`sea_time_ms(tick - 1 + alpha)`),
   so hull and water agree. The cameras keep clear of the water through `CamTypes.Target.sea_height`, a function
   `(x east, y north) -> height`, set to `Sea.height_at` (`sea.md` §7.2 at the frame's render time).
-- **Options** not wired to a settings screen yet: `PlayerControls` (helm key mode, dead zone and curve, sheet rate,
-  hold or toggle, sheet turns auto-trim off), `CameraRig.options` (speed, invert, reduced motion, smooth switch,
-  auto-recentre), `Hud.assist` (Full, Standard, Minimal). Not implemented yet: mouse helm, one-hand layout,
-  rebinding UI, vibration.
+- **Options** the settings screen does not offer, kept at their defaults (`menus.md` §3): `PlayerControls`
+  (stick curve gamma, sheet rate scale, sheet turns auto-trim off), `CameraRig.options` (smooth switch). Not
+  implemented yet: mouse helm, one-hand layout.
 
 ## Rules scenarios
 
@@ -301,7 +305,7 @@ Flags after `--`:
 | `--perf-seconds=N` | quit after N seconds (from the scene's start, after loading) |
 | `--render-scale=0.67` | this run's render scale (0.5 to 1, or 50 to 100), over the setting; not saved |
 | `--upscaler=fsr` | this run's upscaler: `fsr`, `bilinear` or `metalfx` (MetalFX spatial, Metal only) |
-| `--aa=off` | this run's anti-aliasing: `off`, `fxaa` or `smaa` (the default, `water_render.md` §7); not saved |
+| `--aa=off` | this run's anti-aliasing: `off`, `fxaa` or `smaa`, over the setting (SMAA, or FXAA on an integrated GPU's first start, `water_render.md` §7); not saved |
 | `--quality=M` | this run's quality tier: `L`, `M` or `H`, over the setting; not saved |
 | `--no-vsync` | this run without vsync, to see the headroom; not saved |
 | `--shadow-splits=0` | this run's sun shadow cascades: `0` (off), `1`, `2` or `4`, over the tier; not saved |
@@ -377,6 +381,27 @@ the driver does not measure (headless). With vsync on the frame rate stops at th
 settings (or compare `gpu_ms` with the frame time) to see the headroom. The first seconds include shader
 compilation.
 
+**Scene builds and the warm-up.** A scene change builds the new scene on the main thread behind the navy fade
+(`docs/specs/menus.md` §5). `tests/load_cost.gd` times the builds headless, from the engine's start: the sail scene
+as a 16-boat quick race (`--scene=race`, with the pause menu and results screen), free sail (`free`) or the main
+menu with its backdrop (`menu`), `--runs` builds in one process (the first cold, the later ones as Race again finds
+the caches; `--after-menu` builds and frees the main menu first, as Start race finds them), with the sail scene's
+parts (`build_ms`) and the warm-up's copies:
+
+```
+godot --headless --path game -s res://tests/load_cost.gd -- --scene=race --fleet=16 --runs=3
+```
+
+The GPU does nothing headless, so shader and pipeline compilation is not in those numbers. To see it, run the game
+in a window (asks the owner first) with `--fade-log`: each scene change prints its measures, the build, the warm-up
+frames under the navy and the renderer's pipeline compilations (mesh, surface, draw, specialization) under the navy
+(`warm_pipelines`) and during the fade in (`in_pipelines`). A `draw` count above 0 in `in_pipelines` is a stutter
+the warm-up missed.
+
+```
+godot --path game -- --fade-log
+```
+
 **Renderer comparison.** The project renders with Forward+. To try the Mobile renderer (built for tile-based GPUs
 such as Apple's M1) without changing the project, pass Godot's own flag before `--`:
 
@@ -422,16 +447,66 @@ distance and the frustum, and prints the cost per sail. `tests/sheets_lod_test.g
 tests 21 and 22: the native `SheetRopes` against `SheetRopesRef` and against Godot's own vertex encoding, the wm7 and
 wm12 sheets from the clew to the lead and the drum, sag by load, the lazy sheet on the deck, a tack, a sail down,
 the kite's sheet, lazy sheet and tack line; the level switch with its hysteresis, the livery on every level and the
-moving parts; the rope materials by function, baked and procedural; and the cost per boat. The previews: `tests/sail_preview_dump.gd` sails a boat on
+moving parts; the rope materials by function, baked and procedural; and the cost per boat. `tests/ropes_test.gd`
+(run by the same script) runs test 30: every class sailed on the core through a kite hoist, the kite upwind, a gybe,
+let fly, an over-sheet, a drop and a tack, every line's rings measured each frame for kinks, jumps, stretched
+segments and NaNs (`-- probe` prints the numbers without the limits). `tests/ropes_preview_dump.gd -- <tag>` then
+`tests/ropes_preview.py before after` set the ropes of two builds side by side through those moments, into
+`docs/design/ropes_2026-11-07/`. The previews: `tests/sail_preview_dump.gd` sails a boat on
 the core into trimmed, eased, let-fly, tacking, hoisting, reaching, running and dropping situations and dumps the
 bent boat, `tests/sail_preview.py` renders them offscreen to `generated/sail_preview/` (with `--publish` the
 JPEGs in `tests/previews/sails_*.jpg`). It lights the boat with the default daytime preset (`SkyRig`) under the
-game's sky; the lighting model is a stand-in for Godot's.
+game's sky; the lighting model is a stand-in for Godot's. `sail_preview_dump.gd -- kite_ac` then
+`tests/kite_ac_preview.py` draw the kites from measured surfaces (wm7, wm21) next to the hinge model, one sheet per
+class and view, into `docs/design/kite_ac_2026-11-06/`; `-- kite_ac2` then `kite_ac_preview.py --second` every
+spinnaker class, into `docs/design/kite_ac_2026-11-06b/`.
+
+## Kite tuner
+
+A windowed tool to shape a class's flying kite by hand, live (`docs/specs/sail_visuals.md` §4.1, WM-173):
+
+```
+godot --path game res://scenes/tools/kite_tuner.tscn -- --class=wm9
+godot --path game res://scenes/tools/kite_tuner.tscn -- --class=wm7 --kite=kite --twa=150 --tws=12 --gybe=port
+```
+
+It needs the generated boats (`tests/run_boat_import_test.sh`) and, for the native shapes, the built extension
+(`native/build.sh`; without it the GDScript reference draws the same shape, slower). On the left: the class, the
+kite, which side the wind comes from, the true wind angle (60 to 180°) and speed, and the kite's and the main's
+sheet as a share of the core's optimum (the main and the kite are set at the class's optimum angles, the jib is
+down); then one slider per set parameter of §4.1, grouped (depth, draft, belly, twist, foot, girth, edges, corners,
+forward; the forestay ones only on a pole kite, the twist-by-AWA ones only on an asymmetric), plus the kite's
+`camber` and `twist_top`. Hover a slider for what it does; `D` puts it back to its default. A bold name is away from
+its default, a red value is not saved yet. The kite is bent by the same `SailShape` as in a race, on the generated
+boat. Top right: fixed views (abeam windward and leeward, ahead, above, chase); drag on the boat to orbit, the wheel
+to zoom.
+
+**Model** switches the kite between the hinge model (every slider above) and the lofted model of
+`docs/specs/sail_visuals.md` §6.5 (only for a kite whose class names a kite shape file, so its sidecar has lofted
+shapes; every spinnaker class since 2026-11-06): the loft shows two sliders only, its depth over the measured shape and the whole kite turned
+further out or in about its luff. Save writes `model` with the keys. The lofted shapes themselves change only when
+the generator rebuilds the boat (from `data/sails/<shape>.kite_shape.json`).
+
+- **Save** writes `visual.sails.<kite>.look` and `.set` in `data/classes/<id>.boat.json`: only the values away from
+  their defaults, everything else in the file as it was (one line changes in the shipped class files). A value
+  back at its default is removed.
+- **Revert** goes back to the class file; **Reset to defaults** sets every value to its default (save to keep it);
+  **Copy values** puts the changed values on the clipboard as JSON.
+
+After a save the game shows the new shape at the next race or sail scene start: `BoatView` reads the class file's
+blocks over the sidecar's copies, so no rebuild is needed. The generator's previews (`<id>_downwind.png`, the
+`kite_preview` sheets, `<id>.sets.json` for the parity test) follow after a rebuild of the boat:
+`cd tools/boatgen && python3 -m boatgen ../../data/classes/<id>.boat.json` (GLB, sidecar, previews), or
+`python3 -m boatgen.kite_preview ../../data/classes/<id>.boat.json` for the kite sheets only; then
+`game/tests/run_boat_import_test.sh`. The set parameters are presentation only: the core, the VPP and `data/perf`
+do not read them, so nothing else needs regenerating (the planform keys of `data_format.md` §3.5 do change the area
+and the tables). `tests/kite_tuner_test.gd` (in `tests/run_ui_tests.sh`) runs the tuner headless on copies of the
+class files.
 
 ## Race HUD
 
 `Hud` shows the race whenever the sim it is ticked with has one (`SimSource.has_race()`), so the sail scene needs
-no extra call; `RaceHudValues` (`Hud.race`) computes the values every tick from the race and rules readers, for the
+no extra call (on free sail's laid course, hud.md §7.2, `RaceHudValues.free` and the next mark items only); `RaceHudValues` (`Hud.race`) computes the values every tick from the race and rules readers, for the
 viewed boat. What it shows (`docs/specs/hud.md`):
 
 - **Start** (§9): the countdown ("Warning in", "Start in" with tenths in the last 10 s, then the race clock), the
@@ -444,7 +519,7 @@ viewed boat. What it shows (`docs/specs/hud.md`):
 - **Position** (§10): rank with the 2 s hysteresis (finishes at once), gap to the leader at the last common split or
   as an estimate (`~`), the boats ahead and behind; the ranking list while `rankings` is held (Tab).
 - **Rules** (§11, §12): the highest priority awareness line, the protest prompt (8 s) and the hail button and reply,
-  both wired into `PlayerControls`; the penalty panel (rule text and other boat, turn ring with tack and gybe
+  both wired into `PlayerControls` and both off until online play exists (`Bindings.online_play`); the penalty panel (rule text and other boat, turn ring with tack and gybe
   ticks, zone and reset notes, deadline, the disqualification warning); penalty, served, late, finish blocked
   and disqualification banners.
 - **Radar** (§8): heading-up or north-up (Z), range 100 m to 3 km in x1.5 steps (= and -), both remembered in
@@ -452,16 +527,21 @@ viewed boat. What it shows (`docs/specs/hud.md`):
   the wind arrow.
 - **Feed and results** (§13): six lines of 8 s; provisional results at the own finish, the core's results at the
   close (AI badges, projected finishes marked `proj.`).
-- **Assists** (§14): `Hud.assist` and `Hud.shows(element)`; the wind shadow view is not drawn yet.
-- **Portrait** (§16.5): on any screen taller than wide the HUD lays out for 9:16 clips: race bug and wind page on
-  top, the alert lane (countdown, penalty panel, rule text) large under them, the instruments compact at the
+- **Helm strip** (§5): the trim gauges under manual trim, the sail state word (`LUFFING`, `STALLED`, `IN IRONS`,
+  `LET FLY`, auto trim too), the sail strip with each front sail's key (the busy flash blinks the running change),
+  the hoist cue and the `Bad air` line in the notes over it.
+- **Prompts**: every key the HUD names comes from `Bindings.prompt(action)`: the live binding on the device used
+  last (`Bindings.pad_last`, set by `InputReader`), so a pad shows `D-PAD UP  CLOSE` on the course map.
+- **Assists** (§14): `Hud.assist` and `Hud.shows(element)`; the wind shadow view is a later item (no key).
+- **Portrait** (§16.5): on any screen taller than wide the HUD lays out for 9:16 clips: the race bug top
+  left, the alert lane (countdown, penalty panel, rule text) large under it, the instruments compact at the
   bottom, Glance by default. Turn it on with Settings, Graphics, Capture preset: Portrait 9:16 (a 1080 x 1920
   window, for the session only: the game always starts with it off), or open the game at that size:
   `godot --path game --resolution 1080x1920` (add `--write-movie out.avi --fixed-fps 60` for Movie Maker).
 
 Names, skippers and AI levels come from `Hud.race.names`, `skippers`, `ai_levels` (boat index to text; defaults
 "You" and "Boat n"). `Hud.hud_event(kind, data)` reports signals, OCS, penalties, served penalties, rule warnings,
-the finish, the protest prompt and the results for the audio. `Hud.ui_input(raw)` takes the ranking and radar keys
+the finish, the protest prompt, the start limit warnings and the DNS at the limit, and the results for the audio. `Hud.ui_input(raw)` takes the ranking and radar keys
 from a `RawInput`; without it the Hud polls the input map (not headless).
 
 ## UI tests
@@ -566,20 +646,46 @@ window/stretch/mode="viewport"
 
 ## Menus
 
-`scenes/menu/main_menu.tscn` is the main scene (`docs/specs/menus.md`): Quick race, Free sail, Settings, Quit.
-Start writes `GameSetup.current()` and changes to `scenes/sail_test.tscn`. The pause menu is a scene of its own
-that the sail scene instances as a child; it follows the scene's pause, holds the boat's controls while open and
-applies the settings to the scene.
+`scenes/menu/main_menu.tscn` is the main scene (`docs/specs/menus.md`): the wordmark, the live backdrop and the
+menu card with Continue, Race, Free sail, Settings and Quit, each with a one-line hint. Race and Free sail open
+the stepped setup (`setup_panel.gd`, `SetupPanel`): 1 Boat, 2 Venue, 3 Race, 4 Start (free sail: Boat, Venue, Set
+sail), one page with a step bar, Back and Next (or Start race / Set sail) and Esc or B one step back. On the Boat
+step the page is narrow and the live backdrop (`menu_stage.gd`, `MenuStage`) shows the chosen class as a showcase
+boat the camera circles; the class and the venue are pickers (`MenuRow.picker`: left and right cycle, Enter or A is
+Next); the Venue step draws the venue chart (`course_map.gd` at the venue's bounds with its land); the Race and
+Start steps show the race card (the briefing and the course map). The class facts, the character lines and the
+venue shapes come from `menu_data.gd`. Start writes `GameSetup.current()` and changes to `scenes/sail_test.tscn`.
+The pause menu is a scene of its own that the sail scene instances as a child; it follows the scene's pause,
+holds the boat's controls while open and applies each setting to the scene as it changes (`Settings.apply_live`).
+Its Restart reloads the scene on the running seed (`GameSetup.restart_seed`), the same race again; the results
+screen's Race again is the new day. While the main menu shows, `menu_ambience.gd` (`MenuAmbience`) plays a quiet sea
+and wind bed with a halyard or a gull now and then on the ambience bus; the live backdrop stays silent. The settings
+screen names the actions in plain words from `scripts/controls/action_names.gd`.
 
 ```
 game/tests/run_menus_test.sh
 ```
 
-checks that the lists match the files on disk, that a quick race and a free sail write `GameSetup` and ask for
-the sail scene, keyboard navigation, the settings file round trip, the apply calls (the render scale on the
-root viewport's 3D scale and upscaler, Auto's rule), the layout at 1280 × 800 at
-every UI scale, and the pause menu over the sail scene on FakeSim. To look at the menus (opens a window):
-`godot --path game`.
+checks that the lists match the files on disk, that the race setup's steps and the free sail write `GameSetup`
+and ask for the sail scene (walked with the keyboard and the gamepad: the pickers cycle the classes and the
+venues, Next, Back, Esc and B), the venue chart, the showcase boat on the live backdrop, the settings file round
+trip, the apply calls (the render scale on the root viewport's 3D scale and upscaler, Auto's rule), the layout of
+every step at 1280 × 800 and in portrait at every UI scale, the settings' names, the menu keys and sounds, the
+menu ambience, and the pause menu over the sail scene on FakeSim (settings applied at once, Restart's seed);
+then `tests/history_test.gd` checks the race history file on a temporary file (load, save, the cap, the best per
+course and class, the best line, a corrupt file, an unknown version).
+To look at the menus (opens a window): `godot --path game`. Headless previews of every screen and step
+(`docs/specs/menus.md` §1.1 lists the states):
+
+```
+godot --headless --path game -s res://tests/menu_preview_dump.gd [-- --size=1920x1080]
+python3 game/tests/menu_preview.py [--publish] [--src game/generated/menu_preview/1920x1080]
+```
+
+The dump writes what each screen draws to `generated/menu_preview/<shot>.json` (a size subfolder with `--size`),
+the renderer draws them in Barlow over a still backdrop to `<shot>.jpg` (with `--publish` also
+`docs/design/frames/menus_<shot>.jpg`); the showcase boat is in the live scene only, so the Boat step's preview
+shows the page over the still backdrop.
 
 ## Audio
 
@@ -810,7 +916,12 @@ surface before the binding exists.
 
 `scenes/sea/sky_day.tscn` (`SkyRig`) is the daytime light: the sky shader (saturated blue ramp, sun disc and halo,
 cumulus), the sun light, a distance haze toward the horizon colour, sky reflections, the camera exposure and the glow on the
-sun's glints, set from one group of parameters. Sun and sky keep their clear-day proportion (the sun about four
+sun's glints, set from one group of parameters. On tier L it swaps the sky shader for `sky_l.gdshader`, which draws
+the clouds in Godot's half-resolution pass (`water_render.md` §7). Two load-time bakes, the whitecap foam texture
+(`SeaTextures.caps_image`) and the grade's LUT (`LookFx.lut_images`), are kept in `user://cache/` by `BakeCache`
+(`scenes/sea/bake_cache.gd`, keyed by the building script's md5, the parameters and the engine version) so a later
+start reads them instead of building; `BakeCache.enabled = false` builds every time (the water test checks the
+read-back bytes). Sun and sky keep their clear-day proportion (the sun about four
 fifths of the light on a level surface), and the exposure brings the scene back to screen range. Two inputs
 set it (`water_render.md` §4.5, `scenes/sea/daylight.gd`, `Daylight`): the time of day (`SkyRig.hour`, a local clock
 hour; the sun from it and the venue's latitude, longitude and date) and the conditions (`SkyRig.conditions`: clear,
@@ -828,7 +939,8 @@ in its header). The daylight previews: `python3 tests/daylight_preview.py --dump
 chase shot at five hours and four conditions, grade off against the default: `tests/previews/daylight_*.jpg`).
 `tests/look_test.gd` (in `run_ui_tests.sh`) checks the sun position, the hour keys and conditions, the look files,
 the grade and the SSAO per tier. The anti-aliasing is SMAA 1x on every tier (`water_render.md` §7): the project default, kept with
-the upscaler by `Settings.apply_render_scale` (off only under a temporal upscaler).
+the upscaler by `Settings.apply_render_scale` (off only under a temporal upscaler); the Graphics setting can make it
+FXAA, which a first start on an integrated GPU picks (`menus.md` §3 device defaults, `tests/menus_test.gd`).
 
 ### Water tests
 

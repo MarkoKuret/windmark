@@ -46,9 +46,10 @@ def hydrostatics(boat):
     for g in boat.skin:
         below, _ = split_by_plane_z(g, 0.0)
         wet += mesh_area(below) if below is not None else 0.0
-    wet_app = mesh_area(app.fin_geom) + mesh_area(app.bulb)
-    rb, _ = split_by_plane_z(app.rudder_geom, 0.0)
-    wet_app += mesh_area(rb) if rb is not None else 0.0
+    wet_app = mesh_area(app.fin_geom) + (mesh_area(app.bulb) if app.has_bulb else 0.0)
+    for rg in app.rudder_geoms:
+        rb, _ = split_by_plane_z(rg, 0.0)
+        wet_app += mesh_area(rb) if rb is not None else 0.0
     crew = cls["crew"]["weight"]
     tpc = RHO_SEA * h["Aw"] * 0.01
     A_fin, A_rud = app.lateral_areas()
@@ -165,7 +166,9 @@ def collision(boat, n_st=14, n_g=4):
         parts["bulb"] = box(b1 - b0, 0.5 * (b0 + b1))
     rp = np.array([app.rud_le_root, app.rud_le_tip, app.rud_le_tip - [app.rud_ct, 0, 0],
                    app.rud_le_root - [app.rud_cr, 0, 0]])
-    parts["rudder"] = _slab(rp, app.rud_tc * app.rud_cr)
+    for name, M in app.side_matrices().items():
+        slab = _slab(rp, app.rud_tc * app.rud_cr)
+        parts[name] = slab if app.rud_count == 1 else slab.transformed(M)
     return parts
 
 
@@ -207,6 +210,9 @@ def rig_data(boat):
         "mast_chord": _r(rig.chord, 3), "mast_width": _r(rig.width, 3),
         "spreaders": [g(t) for _, t in rig.spreaders],
     }
+    if boat.app.rud_count > 1:
+        # twin blades, each turning about its own (canted) stock; `rudder_stock` is then the tiller's
+        d["rudders"] = [{"node": n, "stock": g(pv), "axis": _r(ax, 5)} for n, (pv, ax) in boat.app.blade_pivots().items()]
     if rig.pole_flown:
         # pivot on the mast axis at the heel height; at rest the pole points forward and its end is the tack
         d["pole_pivot"] = g(rig.pole_pivot)
@@ -216,6 +222,9 @@ def rig_data(boat):
     if "wheel" in boat.pivots:
         d["wheel_hub"] = g(boat.pivots["wheel"])
         d["wheel_axis"] = [1.0, 0.0, 0.0]
+    if "wheel_2" in boat.pivots:
+        # twin wheels: every hub, port first (node `wheel`, then `wheel_2`); `wheel_hub` is the first
+        d["wheel_hubs"] = [g(boat.pivots[n]) for n in ("wheel", "wheel_2")]
     # sheet leads for the engine to draw the sheets of the set sails (starboard side; mirror y for port):
     # headsails clew -> car block -> primary winch, flying sails clew -> quarter block -> winch
     from .running import sheet_leads
@@ -239,6 +248,10 @@ def sail_data(boat):
                                      "u mirrored on the starboard layer, plus the layer side (port layer on +y)",
                      "area_m2": _r(s.area, 3), "area_target_m2": target, "centroid": _r(to_body(s.centroid()[None], ox)[0], 4),
                      "corners": corners, "look": s.look(boat.hull.L)}
+        if s.set_block() is not None:   # sail_visuals.md 4.1: a kite's set parameters
+            out[name]["set"] = s.set_block()
+        if s.loft_block(boat) is not None:  # sail_visuals.md 6.5: a kite's lofted flying shapes
+            out[name]["loft"] = s.loft_block(boat)
         if s.measure:
             out[name]["rule"] = {"luff": _r(s.measure["luff"], 3), "leech": _r(s.measure["leech"], 3),
                                  "foot": _r(s.measure["foot"], 3), "mid_girth": _r(s.measure["mid_girth"], 3),

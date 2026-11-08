@@ -5,6 +5,14 @@ extends SceneTree
 ## boat (the sails from their SailShape) with a camera to generated/sail_preview/<shot>/. Step 2,
 ## tests/sail_preview.py, renders them offscreen with OpenGL.
 ##   godot --headless --path game -s res://tests/sail_preview_dump.gd [-- shot ...]
+##   godot --headless --path game -s res://tests/sail_preview_dump.gd -- kite_loft    (the comparison of
+##       sail_visuals.md §6.5: wm7's kite on the hinge and the lofted model, tests/kite_loft_preview.py)
+##   godot --headless --path game -s res://tests/sail_preview_dump.gd -- kite_ac      (wm7 and wm21 on the hinge
+##       model and on the measured surfaces of §6.5, tests/kite_ac_preview.py)
+##   godot --headless --path game -s res://tests/sail_preview_dump.gd -- kite_ac2     (every spinnaker class on
+##       its measured surface, tests/kite_ac_preview.py --second)
+##   godot --headless --path game -s res://tests/sail_preview_dump.gd -- kite_ac3     (wm9 and wm21 only, the
+##       surface model, tests/kite_ac_preview.py --third)
 
 const KNOT := 1852.0 / 3600.0
 const OUT := "res://generated/sail_preview"
@@ -93,6 +101,111 @@ var SHOTS := [
 ]
 
 
+## sail_visuals.md §6.5: wm7's kite drawn on the hinge model and on the lofted one at AWA about 64, 95 and 124 deg
+## (12 kn, the helm holding the apparent wind), each from the leeward side, the stern quarter and the bow quarter
+var KITE_LOFT_VIEWS := {
+	"side": {"side": 1, "fwd": 0.05, "up": 0.1, "dist": 15.5},
+	"stern": {"side": 1, "fwd": -0.72, "up": 0.2, "dist": 15.5},
+	"bow": {"side": 1, "fwd": 0.72, "up": 0.12, "dist": 15.5},
+}
+
+
+func _kite_loft_shots() -> Array:
+	var out := []
+	for awa in [64, 95, 124]:
+		for model in ["hinge", "loft"]:
+			out.append({"name": "kite_loft_%d_%s" % [awa, model], "cls": "wm7", "tws": 12.0, "twa": float(awa) + 30.0,
+				"model": model, "views": KITE_LOFT_VIEWS,
+				"legs": [{"t": 12.0, "awa": float(awa)}, {"t": 45.0, "awa": float(awa), "req": "kite"}],
+				"cam": KITE_LOFT_VIEWS["side"]})
+	return out
+
+
+## sail_visuals.md §6.5: the kites from measured surfaces (wm7 the AC33 asymmetric at AWA about 60, 95 and 130 deg;
+## wm21 the IACC symmetric series at TWA about 150 and 180 deg), each on the hinge model and on the fixed surface
+## shape, from the leeward side, the stern quarter and the bow quarter (tests/kite_ac_preview.py)
+func _kite_ac_shots() -> Array:
+	var out := []
+	for awa in [60, 95, 130]:
+		for model in ["hinge", "loft"]:
+			out.append({"name": "kite_ac_wm7_awa%d_%s" % [awa, model], "cls": "wm7", "tws": 12.0,
+				"twa": float(awa) + 30.0, "model": model, "views": KITE_LOFT_VIEWS,
+				"legs": [{"t": 12.0, "awa": float(awa)}, {"t": 45.0, "awa": float(awa), "req": "kite"}],
+				"cam": KITE_LOFT_VIEWS["side"]})
+	var big := {}
+	for v in KITE_LOFT_VIEWS:
+		big[v] = KITE_LOFT_VIEWS[v].duplicate()
+		big[v]["dist"] = 46.0
+	for twa in [150, 177]:
+		for model in ["hinge", "loft"]:
+			out.append({"name": "kite_ac_wm21_twa%d_%s" % [twa, model], "cls": "wm21", "tws": 12.0,
+				"twa": float(twa), "model": model, "views": big,
+				"legs": [{"t": 15.0, "twa": float(twa)}, {"t": 60.0, "twa": float(twa), "req": "spin"}],
+				"cam": big["side"]})
+	return out
+
+
+## sail_visuals.md §6.5 (2026-11-06b): every spinnaker class on its measured surface (asymmetrics at AWA about 60, 95
+## and 130 deg, symmetrics at TWA about 150 and 177 deg), from the leeward side, the stern quarter and the bow
+## quarter; wm7 and wm21 on the surface model only (tests/kite_ac_preview.py sets them against the first pass's
+## sheets), the others on the hinge model too. The camera distance scales with the boat (2.15 LOA).
+const KITE_AC_CLASSES := {"wm7": "kite", "wm10": "a2", "wm12": "a2", "wm16": "a2", "wm9": "kite", "wm21": "spin"}
+
+
+func _kite_ac2_shots(only: Array = [], prefix: String = "kite_ac2", top: bool = false) -> Array:
+	var out := []
+	for cls in KITE_AC_CLASSES:
+		if not only.is_empty() and not cls in only:
+			continue
+		var views := {}
+		for v in KITE_LOFT_VIEWS:  # wm7 and wm21 as the first pass framed them; the bigger boats a little wider
+			views[v] = KITE_LOFT_VIEWS[v].duplicate()
+			views[v]["dist_loa"] = 2.15 if cls in ["wm7", "wm21"] else 2.4
+		if top:  # looking down from above the masthead, the forestay's clearance in plan
+			views["top"] = {"side": 0.12, "fwd": 0.2, "up": 1.0, "dist_loa": 1.9}
+		var sid: String = KITE_AC_CLASSES[cls]
+		var models: Array = ["loft"] if cls in ["wm7", "wm21"] or not only.is_empty() else ["hinge", "loft"]
+		var sym: bool = cls in ["wm9", "wm21"]
+		for ang in ([150, 177] if sym else [60, 95, 130]):
+			for model in models:
+				var legs: Array = [{"t": 15.0, "twa": float(ang)}, {"t": 60.0, "twa": float(ang), "req": sid}] if sym \
+					else [{"t": 12.0, "awa": float(ang)}, {"t": 45.0, "awa": float(ang), "req": sid}]
+				out.append({"name": "%s_%s_%s%d_%s" % [prefix, cls, "twa" if sym else "awa", ang, model], "cls": cls,
+					"tws": 12.0, "twa": float(ang) if sym else float(ang) + 30.0, "model": model, "views": views,
+					"legs": legs, "cam": views["side"]})
+	return out
+
+
+## sail_visuals.md §6.5 (2026-11-07e): wm7 and wm21 with the kite hoisted at TWA 40 and 60 (12 kn, the helm holding
+## the true wind angle), from the leeward side and the bow quarter (tests/kite_ac_preview.py --flog)
+func _kite_flog_shots() -> Array:
+	var out := []
+	for cls in ["wm7", "wm21"]:
+		var sid: String = KITE_AC_CLASSES[cls]
+		var views := {}
+		for v in ["side", "bow"]:
+			views[v] = KITE_LOFT_VIEWS[v].duplicate()
+			views[v]["dist_loa"] = 2.15
+		for ang in [40, 60]:
+			out.append({"name": "kite_flog_%s_twa%d" % [cls, ang], "cls": cls, "tws": 12.0, "twa": float(ang),
+				"views": views, "legs": [{"t": 15.0, "twa": float(ang)}, {"t": 20.0, "twa": float(ang), "req": sid}],
+				"cam": views["side"]})
+	return out
+
+
+## (2026-11-07e) one gybe each for wm7 and wm21 seen from astern: 12 kn, the kite set on a broad reach (TWA 150),
+## then the helm to the other broad reach; 8 frames a second apart from the turn (tests/kite_ac_preview.py --gybe)
+func _kite_gybe_shots() -> Array:
+	var out := []
+	for cls in ["wm7", "wm21"]:
+		var sid: String = KITE_AC_CLASSES[cls]
+		var cam := {"side": 0.15, "fwd": -0.98, "up": 0.3, "dist": 19.0 if cls == "wm7" else 55.0}
+		out.append({"name": "kite_gybe_%s" % cls, "cls": cls, "tws": 12.0, "twa": 150.0, "cam": cam,
+			"snaps": [41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0],
+			"legs": [{"t": 40.0, "twa": 150.0, "req": sid}, {"t": 9.0, "twa": -150.0}]})
+	return out
+
+
 var _twa := 0.0
 
 
@@ -109,11 +222,41 @@ func _main() -> void:
 	var want := OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var names := []
-	for spec in SHOTS:
+	var shots := SHOTS
+	if want.has("kite_loft"):
+		shots = _kite_loft_shots()
+		want = []
+	elif want.has("kite_ac"):
+		shots = _kite_ac_shots()
+		want = []
+	elif want.has("kite_ac2"):
+		shots = _kite_ac2_shots()
+		want = []
+	elif want.has("kite_ac3"):  # §6.5 (2026-11-07): the symmetric kites, the run set as at TWA 150
+		shots = _kite_ac2_shots(["wm9", "wm21"], "kite_ac3")
+		want = []
+	elif want.has("kite_ac4"):  # §6.5 (2026-11-07b): the symmetric kites ahead of the forestay, and from above
+		shots = _kite_ac2_shots(["wm9", "wm21"], "kite_ac4", true)
+		want = []
+	elif want.has("kite_ac5"):  # §6.5 (2026-11-07c): the run shape projected forward; wm21's fractional rig
+		shots = _kite_ac2_shots(["wm9", "wm21"], "kite_ac5", true)
+		want = []
+	elif want.has("kite_ac6"):  # §6.5 (2026-11-07d): back to the v2 run; wm21's fractional rig
+		shots = _kite_ac2_shots(["wm9", "wm21"], "kite_ac6")
+		want = []
+	elif want.has("kite_flog"):  # §6.5 (2026-11-07e): the kite up close-hauled and on a close reach, flogging
+		shots = _kite_flog_shots()
+		want = []
+	elif want.has("kite_gybe"):  # §6.5, sails.md §5.5 (2026-11-07e): a gybe from astern, 8 frames
+		shots = _kite_gybe_shots()
+		want = []
+	for spec in shots:
 		if want.is_empty() or want.has(spec["name"]):
 			_shot(spec)
-		if FileAccess.file_exists(OUT.path_join(spec["name"]).path_join("scene.json")):
-			names.append(spec["name"])
+		for v in spec.get("views", {"": null}):
+			var nm: String = spec["name"] + ("_" + v if v != "" else "")
+			if FileAccess.file_exists(OUT.path_join(nm).path_join("scene.json")):
+				names.append(nm)
 	var f := FileAccess.open(OUT.path_join("index.json"), FileAccess.WRITE)
 	f.store_string(JSON.stringify(names))
 	quit(0)
@@ -135,6 +278,9 @@ func _shot(spec: Dictionary) -> void:
 	var prev := sim.sails(b)
 	var cur := prev
 	var note := ""
+	var elapsed := 0.0
+	var snaps: Array = spec.get("snaps", [])
+	var snap_i := 0
 	for leg in spec["legs"]:
 		var ticks := int(float(leg["t"]) / SimSource.DT)
 		var req := InputFrame.SAIL_NONE
@@ -146,6 +292,8 @@ func _shot(spec: Dictionary) -> void:
 			f.tick = sim.tick()
 			if leg.has("h"):
 				f.h_cmd = float(leg["h"])
+			elif leg.has("awa"):  # hold the apparent wind angle
+				f.h_cmd = clampf(1.0 * Frames.angle_diff(s.awa, deg_to_rad(float(leg["awa"]))), -1.0, 1.0)
 			else:
 				f.h_cmd = clampf(1.5 * Frames.angle_diff(s.twa, deg_to_rad(float(leg["twa"]))), -1.0, 1.0)
 			var auto: bool = leg.get("auto", true)
@@ -161,21 +309,47 @@ func _shot(spec: Dictionary) -> void:
 			_twa = sim.state(b).twa
 			# the shapes' drivers (flutter phase, backed factor) run every tick as in the scene
 			bv.apply_sails(prev, cur, 1.0, SimSource.DT)
+			elapsed += SimSource.DT
+			if snap_i < snaps.size() and elapsed >= float(snaps[snap_i]) - 1e-4:  # a frame of a strip (a gybe)
+				bv.apply(sim.render_pose(b, 1.0))
+				var st0 := sim.state(b)
+				var sv0 := spec.duplicate()
+				sv0["name"] = "%s_f%d" % [spec["name"], snap_i]
+				_dump(sv0, bv, st0, "%s: t %.1f s twa %.0f awa %.0f" % [sv0["name"], elapsed, rad_to_deg(st0.twa),
+					rad_to_deg(st0.awa)])
+				snap_i += 1
 			if _until(String(leg.get("until", "")), cur, idx):
 				break
+	if spec.has("model"):  # sail_visuals.md §6.5: the kite on the model asked for
+		for sp in bv.sail_parts:
+			if KiteSet.is_kite(sp.type):
+				var ks := sp.kset.duplicate()
+				ks["model"] = spec["model"]
+				bv.reshape_kite(sp.id, {}, ks)
 	bv.apply(sim.render_pose(b, 1.0))
-	bv.apply_sails(prev, cur, 1.0, 1.0 / 60.0)
+	for k in 3:  # the main's stop (§7.6) reads the kite's clew as last placed
+		bv.apply_sails(prev, cur, 1.0, 1.0 / 60.0)
 	var st := sim.state(b)
 	var sails_note := []
 	for sp in bv.sail_parts:
 		var ss: SimSource.SailState = cur.sails[sp.index]
 		var so: SimSource.SailOutput = cur.out[sp.index]
-		sails_note.append("%s %s p%.2f beta %.0f I %.2f%s" % [sp.id, ["down", "prep", "hoist", "up", "prep_drop",
-			"drop"][ss.phase], ss.progress, rad_to_deg(ss.beta), so.luff_shiver, " backed" if so.backed else ""])
+		sails_note.append("%s %s p%.2f beta %.0f I %.2f%s%s" % [sp.id, ["down", "prep", "hoist", "up", "prep_drop",
+			"drop"][ss.phase], ss.progress, rad_to_deg(ss.beta), so.luff_shiver, " backed" if so.backed else "",
+			(" gamma %.0f ease %.0f" % [rad_to_deg(ss.pole), rad_to_deg(sp.shape.get_ease())]) if KiteSet.is_kite(sp.type) else ""])
 	note = "%s: twa %.0f awa %.0f aws %.1f kn heel %.0f | %s" % [spec["name"], rad_to_deg(st.twa), rad_to_deg(st.awa),
 		st.aws / KNOT, rad_to_deg(st.phi), ", ".join(sails_note)]
 	print(note)
-	_dump(spec, bv, st, note)
+	if spec.has("views"):
+		for v in spec["views"]:
+			var sv := spec.duplicate()
+			sv["name"] = spec["name"] + "_" + v
+			sv["cam"] = spec["views"][v].duplicate()
+			if sv["cam"].has("dist_loa"):
+				sv["cam"]["dist"] = float(sv["cam"]["dist_loa"]) * info.loa
+			_dump(sv, bv, st, note + " | " + spec.get("model", "") + ", " + v)
+	else:
+		_dump(spec, bv, st, note)
 	bv.free()
 
 

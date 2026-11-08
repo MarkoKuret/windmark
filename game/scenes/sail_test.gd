@@ -11,6 +11,9 @@ extends Node3D
 ## player races on `course` from the core's spawn through the start sequence (CoreSimSource.create_race) against
 ## `fleet_size - 1` AI boats of `ai_level` (the core's AI skippers, ai.md), every boat drawn by its own BoatView
 ## (hull, rig, sails at the distance update rates of sail_visuals.md §11, wakes). The player is boat 0.
+## Free sailing on the core lays `course` too when it is one of the venue's (courses.md §6.4, menus.md §1.1: the
+## marks, lines and committee boats with no race; the boat starts at the race's spawn and the HUD and the CourseView
+## lead her round it, hud.md §7.2); `course` "" sails on empty water from the start point.
 ##
 ## Set-up: the scene's exports, replaced by GameSetup.current() when the menus have written one (GameSetup.next
 ## set) or `setup` is given, then by the command-line flags (see _user_args). Seed 0 picks one from the clock.
@@ -44,6 +47,9 @@ extends Node3D
 ## on the same SeaModel the Sea draws (FakeSim.use_sea) and the Sea's clock follows the sim ticks.
 
 const PAUSE_MENU := "res://scenes/menu/pause_menu.tscn"
+## controls.md §2 reset_boat in a race: the first press asks, a second within this many seconds restarts
+const RESTART_CONFIRM_S := 3.0
+const MSG_RESTART_ASK := "Restart the race? Press %s again"
 const RESULTS_SCREEN := "res://scenes/menu/results_screen.gd"
 const SETTINGS_SCRIPT := "res://scripts/settings.gd"
 
@@ -52,7 +58,7 @@ enum SeaSource { AUTO, CORE_SAMPLES, PLACEHOLDER }
 
 ## AUTO: the core when the GDExtension is loaded, else FakeSim
 @export var sim_kind: SimKind = SimKind.AUTO
-@export_enum("wm7", "wm12", "wmc") var class_id := "wm7"
+@export_enum("wm7", "wm9", "wm10", "wm12", "wm16", "wm21", "wmc") var class_id := "wm7"
 ## core: the venue (data/venues/<venue>.venue.json) and the start point (world ENU m)
 @export var venue := "practice_waters"
 @export var start_x := 0.0
@@ -83,6 +89,7 @@ var weather_settings := {}
 @export var racing := true
 ## core only: race on `course` (game/data/courses/<venue>/<id>) instead of free sailing
 @export var race_mode := false
+## the race's course; free sailing lays it too when it is on `venue` ("" for empty water)
 @export var course := "practice_waters/example_wl"
 ## race mode: boats in the race including the player (the rest are AI), the AI level (CoreSimSource.AI_LEVELS),
 ## "speed only" levels (ai.md §13), and `watch`: an AI sails the player's boat too and spectating is on
@@ -94,6 +101,9 @@ var weather_settings := {}
 ## the pause menu of scenes/menu as a child (it applies the player's settings); without it, `apply_settings`
 ## applies them at start
 @export var with_pause_menu := true
+## the capture keys (clean pause, slow motion; controls.md §7) are live without the capture preset or a shot
+## script (`--capture-keys`)
+@export var capture_keys := false
 ## the results screen of scenes/menu (menus.md §5) in a quick race (not watching, not a scenario)
 @export var with_results := true
 @export var apply_settings := true
@@ -140,6 +150,8 @@ var boat_views: Array[BoatView] = []
 var boat_liveries: Array = []
 ## the results screen (menus.md §5), null without one
 var results: Node = null
+## seconds left in which a second `reset_boat` press restarts the race (controls.md §2), 0 when not asking
+var _restart_ask_t := 0.0
 ## the player's race is over and the camera has eased into the finish view (cameras.md §9.1)
 var _race_over_seen := false
 ## the session set-up to apply instead of GameSetup.next (tests); null: GameSetup.next when the menus wrote one
@@ -198,6 +210,14 @@ var _shot_camera := {}
 
 var _chat: LineEdit
 var _paused_label: Label
+## the regular camera last named in the helm notes (-1 before the first frame)
+var _cam_noted := -1
+const CAMERA_NOTES := {
+	CameraRig.Mode.CHASE: "Camera: chase",
+	CameraRig.Mode.ONBOARD: "Camera: onboard",
+	CameraRig.Mode.AERIAL: "Camera: aerial",
+	CameraRig.Mode.FREE: "Camera: free. The boat keys fly it, R puts it back",
+}
 ## the capture rate note (hud.md §16.6): on the overlay layer, so it shows with the HUD hidden too
 var _rate_note: Label
 ## the own boat's sail states of the last two ticks (render interpolation)
@@ -217,19 +237,35 @@ enum TickWork { HUD, AUDIO, COURSE }
 var _tick_due: Array[int] = []
 var _in_advance := false
 var _ticked_this_frame := false
+## the scene's build in ms by part (setup, core, views, venue, hud, course, audio, pause, results, rest; tests/load_cost.gd)
+var build_ms := {}
+var _build_t := 0
+
+
+## Closes the build part `part` (ms since the last mark into build_ms).
+func _build_mark(part: String) -> void:
+	var t := Time.get_ticks_usec()
+	build_ms[part] = (t - _build_t) / 1000.0
+	_build_t = t
 
 
 func _ready() -> void:
+	_build_t = Time.get_ticks_usec()
 	_apply_setup()
 	_user_args()
+	if GameSetup.restart_seed != 0 and not watch:
+		world_seed = GameSetup.restart_seed  # the pause menu's Restart: the same race again (menus.md §2)
+	GameSetup.restart_seed = 0
 	_load_scenario()
 	_load_shot()
 	if world_seed == 0:
 		world_seed = 1 + (Time.get_ticks_usec() ^ int(Time.get_unix_time_from_system() * 1000.0)) % 2000000000
 	_apply_light()
 	on_core = sim_kind == SimKind.CORE or (sim_kind == SimKind.AUTO and CoreSimSource.available())
+	_build_mark("setup")
 	var b := _setup_core() if on_core else _setup_fake()
 	assert(b >= 0, "class %s did not load" % class_id)
+	_build_mark("core")
 	controls = PlayerControls.new()
 	controls.bind(sim, b)
 	runner = SimRunner.new(sim, controls, b)
@@ -238,6 +274,7 @@ func _ready() -> void:
 	add_child(reader)
 	var info := sim.class_info(b)
 	_build_views()
+	_build_mark("views")
 	target.loa = info.loa
 	target.beam_max = info.beam_max
 	target.geometry = BoatGeometry.onboard(info, boat_view.model)
@@ -250,6 +287,7 @@ func _ready() -> void:
 	venue_view.build(VenueShapes.from_core((sim as CoreSimSource).core) if on_core else VenueShapes.from_file(venue),
 		venue)
 	target.ground = venue_view.ground_height
+	_build_mark("venue")
 	rig = CameraRig.new()
 	rig.name = "CameraRig"
 	add_child(rig)
@@ -282,7 +320,9 @@ func _ready() -> void:
 	layer.add_child(_paused_label)
 	_rate_note = _make_rate_note()
 	layer.add_child(_rate_note)
+	_build_mark("hud")
 	_build_course()
+	_build_mark("course")
 	audio = GameAudio.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -300,9 +340,12 @@ func _ready() -> void:
 		late.name = "EndOfFrame"
 		late.scene = self
 		add_child(late)
+	_build_mark("audio")
 	_shot_window()
 	_add_pause_menu()
+	_build_mark("pause")
 	_add_results()
+	_build_mark("results")
 	if Settings.render_scale_override > 0.0 or Settings.upscaler_override != "" or Settings.aa_override != "":
 		Settings.current().apply_render_scale(get_tree().root)
 	if no_hud:
@@ -322,6 +365,7 @@ func _ready() -> void:
 	look_panel.scene = self
 	add_child(look_panel)
 	_shot_begin()
+	_build_mark("rest")
 	built = true
 
 
@@ -369,6 +413,8 @@ func session_setup() -> GameSetup:
 	g.wind_from_deg = weather_from_deg if weather != "" else wind_from_deg
 	g.shift = weather_shift
 	g.gusts = weather_gusts
+	g.light_time = light_time
+	g.light_conditions = light_conditions
 	g.seed = world_seed
 	return g
 
@@ -428,7 +474,8 @@ func _apply_setup() -> void:
 ## compare), `--ssao=on|off|tier` (contact shading over the tier), `--dof=off`, `--haze=<factor>`,
 ## `--caps=off`, `--drawn-wind=<kn>`, `--chase-bank=off`, `--aa=off|fxaa|smaa`, `--quality=L|M|H`,
 ## `--render-scale=0.67`, `--no-boat-shadows`, `--no-drawn-shadows`;
-## `--course=<venue>/<id>` (race mode), `--seed=<n>` (0: from the clock), `--livery=<id>` (the player's livery),
+## `--course=<venue>/<id>` (race mode; after `--free` the course free sailing lays, `none` for empty water),
+## `--seed=<n>` (0: from the clock), `--livery=<id>` (the player's livery),
 ## `--wind=<kn>`, `--wind-from=<deg>`,
 ## `--fake` (FakeSim), `--core`; measuring (hud.md §17): `--perf` (the frame-time overlay), `--perf-log=PATH`,
 ## `--perf-seconds=N`, `--upscaler=fsr|bilinear|metalfx`, `--no-vsync`,
@@ -439,6 +486,7 @@ func _apply_setup() -> void:
 func _user_args() -> void:
 	var fleet_given := false
 	var race_flag := false
+	var free_flag := false
 	for a in OS.get_cmdline_user_args():
 		if DevLook.apply_flag(self, a):
 			continue
@@ -449,11 +497,14 @@ func _user_args() -> void:
 			race_flag = true
 		elif a == "--free":
 			race_mode = false
+			free_flag = true
 			fleet_size = 1
 		elif a.begins_with("--course="):
 			course = a.trim_prefix("--course=")
-			race_mode = true
-			race_flag = true
+			if course == "none":
+				course = ""
+			race_mode = not free_flag
+			race_flag = not free_flag
 		elif a.begins_with("--fleet="):
 			fleet_size = clampi(a.trim_prefix("--fleet=").to_int(), 1, 40)
 			fleet_given = true
@@ -461,6 +512,8 @@ func _user_args() -> void:
 			ai_level = a.trim_prefix("--level=").to_lower()
 		elif a == "--speed-only":
 			ai_speed_only = true
+		elif a == "--capture-keys":
+			capture_keys = true
 		elif a == "--watch":
 			watch = true
 		elif a.begins_with("--venue="):
@@ -727,6 +780,8 @@ func _snapshot_sails(reset := false) -> void:
 
 ## extra world settings for the core (tests: a shorter free-sailing time before the warning signal)
 var core_settings := {}
+## free sailing on a laid course: the boat's spawn (x, y, heading) the reset key puts her back at; INF without one
+var free_spawn := Vector3.INF
 
 
 ## The core world on the venue: free sailing (no race), the boat placed at the start point, or in race mode
@@ -768,6 +823,11 @@ func _make_core() -> CoreSimSource:
 	var cs := CoreSimSource.new()
 	cs.settings = {"wind_speed": wind_speed_kn * HudFormat.KNOT, "wind_from": deg_to_rad(wind_from_deg),
 		"puffs": puffs, "shift_preset": shift_preset, "race_seed": world_seed}
+	if race_mode and not watch:
+		# a quick race (menus.md §1): no DNF for a slow finish (race.md §7.3) and the P flag (race.md §3.3): a boat
+		# over early dips back behind the line, nobody has to round an end in her first race
+		cs.settings["finish_window"] = false
+		cs.settings["prep_flag"] = 0
 	cs.settings.merge(core_settings, true)
 	_resolve_weather(cs)
 	var ok := cs.create(venue)
@@ -781,7 +841,7 @@ func _make_core() -> CoreSimSource:
 			if ok and watch:
 				cs.ai_take_over(b)
 		else:
-			ok = cs.place_boat(b, start_x, start_y, _start_psi())
+			ok = _lay_free_course(cs, b)
 	if not ok or b != 0:
 		push_warning("sail test: the core did not start (%s); using FakeSim" % cs.last_error())
 		return null
@@ -821,6 +881,29 @@ func _resolve_weather(cs: CoreSimSource) -> void:
 	puffs = bool(r["puffs"])
 
 
+## The course free sailing lays (courses.md §6.4): `course` when it is one of the venue's, else "" (empty water).
+func free_course_id() -> String:
+	if race_mode or course == "" or scenario_run != null:
+		return ""
+	if course.ends_with(".json"):
+		return course
+	return course if course.begins_with(venue + "/") else ""
+
+
+## Free sailing: lays the course with the boat at its spawn (remembered for the reset key), or places the boat at
+## the start point on empty water (no course, or one that cannot be laid in this wind).
+func _lay_free_course(cs: CoreSimSource, b: int) -> bool:
+	var id := free_course_id()
+	if id != "" and cs.lay_course(id, b):
+		var s := cs.state(b)
+		free_spawn = Vector3(s.pos_x, s.pos_y, s.psi)
+		return true
+	if id != "":
+		print("sail test: free sail on empty water, the course was not laid (%s)" % cs.last_error())
+	free_spawn = Vector3.INF
+	return cs.place_boat(b, start_x, start_y, _start_psi())
+
+
 func _start_psi() -> float:
 	return Frames.wrap_2pi(deg_to_rad(wind_from_deg) - deg_to_rad(start_twa_deg))
 
@@ -829,7 +912,7 @@ func _build_course() -> void:
 	if course_view:
 		course_view.queue_free()
 		course_view = null
-	if not (on_core and race_mode and (sim as CoreSimSource).core.has_race()):
+	if not (on_core and (sim as CoreSimSource).has_course()):
 		sea.set_overlay_lines([])
 		sea.set_overlay_circles([])
 		return
@@ -872,6 +955,8 @@ func reset_boat(new_world := false) -> void:
 			runner.paused = false
 			viewed = clampi(scenario_run.scenario.view, 0, sim.boat_count() - 1)
 			hud.local_commands = viewed == b
+	elif on_core and free_spawn != Vector3.INF:
+		(sim as CoreSimSource).place_boat(b, free_spawn.x, free_spawn.y, free_spawn.z)
 	elif on_core:
 		(sim as CoreSimSource).place_boat(b, start_x, start_y, _start_psi())
 	else:
@@ -1050,6 +1135,7 @@ func step_frame(dt: float) -> void:
 		raw = raw.without_buttons()  # the look panel has the keys (hud.md §18); the sim keeps running
 	if shot != null or not is_nan(quit_at):
 		_shot_frame(raw)  # cameras.md §9.2
+	_restart_ask_t = maxf(_restart_ask_t - dt, 0.0)
 	_ui_actions(raw)
 	hud.pick_enabled = not runner.paused and not controls.text_focus  # not through the menu or chat (hud.md §16.4.1)
 	hud.map_enabled = hud.pick_enabled  # nor the map key (hud.md §8.1)
@@ -1087,6 +1173,7 @@ func step_frame(dt: float) -> void:
 	elif CameraRig.is_clip(rig.mode) or cin.clip:
 		rig.course = ClipCourse.from_race(course_view, viewed, target.loa)  # cameras.md §9
 	rig.frame(target, cin, dt)
+	_note_camera()
 	var t5 := Time.get_ticks_usec()
 	PerfStats.add(&"camera", t5 - t4)
 	hud.frame(dt, controls)
@@ -1096,7 +1183,7 @@ func step_frame(dt: float) -> void:
 	audio.paused = runner.paused or (capture.allowed and capture.frozen)
 	capture.frame(dt)
 	_place_rate_note()
-	audio.countdown_beeps = hud.assist == Hud.Assist.FULL
+	audio.countdown_beeps = GameAudio.beeps_at(hud.assist)
 	if not measure_off.has("audio"):
 		audio.frame(dt, rig.camera, rig.mode == CameraRig.Mode.ONBOARD)
 	PerfStats.add(&"audio", Time.get_ticks_usec() - t6)
@@ -1198,30 +1285,57 @@ func _wake_state(b: int, p: SimSource.RenderPose) -> Dictionary:
 	}
 
 
+## cameras.md §6: a switch to another regular camera is named in the helm notes for 3 s (the free camera says what
+## its keys do); the first camera, the clip cameras and the finish view are not.
+func _note_camera() -> void:
+	var m := rig.mode
+	if m == _cam_noted or CameraRig.is_clip(m) or m == CameraRig.Mode.FINISH:
+		return
+	if _cam_noted >= 0 and CAMERA_NOTES.has(m):
+		hud.note(CAMERA_NOTES[m])
+	_cam_noted = m
+
+
 func _ui_actions(r: RawInput) -> void:
 	if controls.text_focus:
 		if r.was_pressed(&"pause_menu"):
 			_close_chat()
 		return
-	if r.was_pressed(&"chat"):
+	# a menu has the keys (controls.md §7): the pause key, the screenshot and the cameras stay, the rest waits
+	var menu := controls.menu_open or _results_open()
+	if not menu and online and r.was_pressed(&"chat"):  # offline nobody listens: Enter must not take the keys
 		_chat.visible = true
 		_chat.grab_focus()
 		controls.set_text_focus(true)
 		return
-	if r.was_pressed(&"hud_hide"):
+	if not menu and r.was_pressed(&"hud_hide"):
 		hud.toggle_hidden()
-	if capture.handle(r):
-		_set_world_tags(capture.world_tags)
+	if not menu:
+		# the capture keys only with the capture preset, a shot script or --capture-keys (controls.md §7)
+		capture.keys = capture_keys or shot != null or Settings.current().capture_preset != "off"
+		if capture.handle(r):
+			_set_world_tags(capture.world_tags)
 	if r.was_pressed(&"pause_menu"):
-		# Esc closes the course map first (hud.md §8.1), then clears a selection (hud.md §16.4.1), then pauses
-		if runner.paused or not (hud.close_map() or hud.clear_selection()):
+		# Esc closes the course map first (hud.md §8.1), then clears a selection (hud.md §16.4.1), then pauses;
+		# in the pause menu's settings it goes back to the card (menus.md §2)
+		var pm := get_node_or_null("PauseMenu")
+		if pm != null and pm.has_method("back_from_settings") and pm.back_from_settings():
+			pass
+		elif runner.paused or not (hud.close_map() or hud.clear_selection()):
 			runner.paused = not runner.paused  # offline: pause the simulation, the cameras still move
 			_paused_label.visible = runner.paused
 	if r.was_pressed(&"screenshot"):
 		_screenshot()
-	if r.was_pressed(&"reset_boat"):
-		reset_boat()
-	if can_spectate():
+	if not menu and r.was_pressed(&"reset_boat"):
+		# controls.md §2: a race asks first (a second press within RESTART_CONFIRM_S restarts it); free sailing and
+		# a rules scenario re-place at once
+		if on_core and race_mode and scenario_run == null and _restart_ask_t <= 0.0:
+			_restart_ask_t = RESTART_CONFIRM_S
+			controls.messages.append(MSG_RESTART_ASK % PlayerControls.key_text(&"reset_boat", "it"))
+		else:
+			_restart_ask_t = 0.0
+			reset_boat()
+	if can_spectate() and not controls.menu_open:
 		var n := sim.boat_count()
 		var before := viewed
 		if r.was_pressed(&"spectate_next"):
@@ -1234,6 +1348,11 @@ func _ui_actions(r: RawInput) -> void:
 			hud.local_commands = viewed == runner.boat
 			_update_target(runner.alpha())
 			rig.retarget(target)
+
+
+## The results screen (menus.md §5) is open over the race.
+func _results_open() -> bool:
+	return results != null and bool(results.get("is_open"))
 
 
 ## cameras.md §1: the player steps through the boats when not racing, or once their boat has finished, retired

@@ -106,6 +106,19 @@ class HullShape:
         keel_f = -self.Tc + h["rocker_fwd"] * np.abs(ef) ** self.k_prof
         keel_a = -self.Tc + h["rocker_aft"] * np.abs(ea) ** k_aft
         stem = (x - self.x_fwl) * self.stem_slope
+        sc = float(h.get("stem_curve") or 0.0)
+        if sc > 0 and self.L - self.x_fwl > 0.02:
+            # a spoon bow (class character, `stem_curve`): above the DWL the stem bows forward of the straight
+            # line by up to `stem_curve` m, fullest a third of the way up, meeting the DWL and the stem head where
+            # the straight stem does (so the waterline, the overhang and the physics stay); below the DWL the
+            # straight line runs on into the forefoot
+            fb = h["freeboard_bow"]
+            sc = min(sc, 0.9 * (self.L - self.x_fwl) / 3.08)      # keeps x(z) monotonic (see below)
+            zt = np.linspace(0.0, fb, 240)
+            t = zt / fb
+            bulge = np.sqrt(t) * (1 - t) / 0.3849                  # 1 at t = 1/3
+            xt = self.x_fwl + zt / self.stem_slope + sc * bulge
+            stem = np.where(x >= self.x_fwl, np.interp(x, xt, zt, right=fb), stem)
         r = h["stem_radius"]
         fwd = smax(keel_f, stem, r)
         # the smooth max lifts the waterline crossing slightly: remove it with a ramp so it stays at x_fwl
@@ -114,6 +127,18 @@ class HullShape:
         # (cubic ramp: flat at the deepest point, so the canoe-body draft stays exact)
         fwd = fwd - lift * np.clip((x - self.x_md) / (self.x_fwl - self.x_md), 0, 1) ** 3
         z = np.where(x >= self.x_md, fwd, keel_a)
+        ch = h.get("counter_height")
+        if ch is not None and self.x_awl > 1e-3 and h["rocker_aft"] >= self.Tc - 1e-3:
+            # a long counter stern: aft of the waterline the profile runs on as a cubic from the waterline end (its
+            # slope continued) to the transom bottom `counter_height` above the DWL, arriving at its mean slope
+            T = self.x_awl
+            a = h["rocker_aft"] * k_aft / max(self.x_md - self.x_awl, 1e-6)
+            z0 = -self.Tc + h["rocker_aft"]
+            m = (float(ch) - z0) / T
+            t = np.clip((self.x_awl - x) / T, 0, 1)
+            hz = (z0 * (2 * t ** 3 - 3 * t ** 2 + 1) + a * T * (t ** 3 - 2 * t ** 2 + t)
+                  + float(ch) * (-2 * t ** 3 + 3 * t ** 2) + m * T * (t ** 3 - t ** 2))
+            z = np.where(x < self.x_awl, hz, z)
         return np.minimum(z, self.zs(x) - 1e-4)
 
     def zm(self, x):

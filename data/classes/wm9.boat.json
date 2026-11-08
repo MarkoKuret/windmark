@@ -1,0 +1,72 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "wm9",
+  "name": "Windmark 9 Classic",
+  "version": 2,
+  "hull": {
+    "loa": 9.2,
+    "lwl": 7.3,
+    "beam_max": 2.14,
+    "bwl": 1.72,
+    "draft_canoe": 0.34,
+    "displacement": 1520,
+    "prismatic": 0.54,
+    "section_shape": {"type": "round", "midship_coefficient": 0.70},
+    "rocker": {"fwd": 0.34, "aft": 0.34},
+    "freeboard": {"bow": 0.92, "mid": 0.58, "stern": 0.72},
+    "transom_width": 0.95,
+    "stem_x": 4.55,
+    "transom_x": -4.65,
+    "max_beam_station": 0.47,
+    "bow_fineness": 1.6
+  },
+  "keel": {
+    "type": "fin",
+    "depth": 1.42,
+    "chord_root": 1.45,
+    "chord_tip": 0.85,
+    "thickness": 0.09,
+    "sweep": 0.40,
+    "x": -0.22,
+    "fin_mass": 960,
+    "bulb_mass": 0
+  },
+  "rudder": {"type": "spade", "depth": 1.15, "chord_root": 0.46, "chord_tip": 0.27, "thickness": 0.12, "x": -3.25},
+  "rig": {
+    "I": 9.9,
+    "J": 3.35,
+    "P": 10.3,
+    "E": 3.4,
+    "mast_height": 12.1,
+    "mast_x": 1.15,
+    "boom_height": 1.55,
+    "fractional": 0.86,
+    "pole": 3.35
+  },
+  "sails": [
+    {"id": "main", "type": "main", "area": 20.0},
+    {"id": "jib", "type": "jib", "area": 13.5},
+    {"id": "kite", "type": "spinnaker_sym", "area": 44.5, "foot": 4.8, "mid_girth_frac": 0.95}
+  ],
+  "crew": {"count": 3, "weight": 285, "hiking_arm": 1.0},
+  "start": {"front_sail": "jib"},
+  "visual": {
+    "hull": {"bilge_fillet": 0.30, "topside_flare": 2.0, "sheer_spring": 0.06, "stem_curve": 0.12},
+    "rudder": {"sweep": 0.22},
+    "deck": {
+      "cockpit": {"length": 3.0, "width": 0.66, "width_aft": 0.54, "depth": 0.36, "open_transom": false, "aft_deck": 1.15},
+      "cabin": {"height": 0.14, "meet_aft_of_mast": 0.05, "slope_from": 0.45, "width": 0.52, "side_rake": 0.30, "edge_radius": 0.03, "windows": false,
+        "front": "upright", "plan_round": 0.1, "front_length": 0.1, "front_height": 0.8},
+      "lifelines": false,
+      "steering": "tiller",
+      "hatches": 1,
+      "toe_rail": 0.045,
+      "toe_rail_material": "wood",
+      "coaming_board": {"height": 0.10, "thickness": 0.03, "material": "wood"},
+      "hardware_finish": "bronze",
+      "hatch_style": "classic"
+    },
+    "rig": {"spreaders": 1, "spreader_sweep": 0.05, "backstay": true, "spars": "alloy", "boom_section": "round", "runners": true},
+    "sails": {"main": {"head_width": 0.12}, "kite": {"set": {"model": "loft", "shape": "iacc_sym_series"}}}
+  }
+}

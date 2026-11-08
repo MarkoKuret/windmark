@@ -31,6 +31,8 @@ class Deck:
         self.xc0 = float(ck.get("aft_deck", 0.0))
         self.xc1 = self.xc0 + float(ck["length"])
         self.ck_frac = float(ck["width"])
+        # a tapered cockpit (`width_aft`, class character): narrower at its aft end than at the coachroof
+        self.ck_frac_aft = float(ck["width_aft"]) if ck.get("width_aft") is not None else self.ck_frac
         self.ck_depth = float(ck["depth"])
         self.open_transom = bool(ck.get("open_transom", True)) and self.xc0 <= 1e-6
         cb = d.get("cabin")
@@ -50,50 +52,86 @@ class Deck:
             self.cab_slope_from = float(cb.get("slope_from", 0.3))
             self.cab_rake = float(cb.get("side_rake", 0.35))
             self.cab_r = float(cb.get("edge_radius", 0.05 * (L / 12) ** 0.5))
+            # class character: how far from the nose the plan rounds in, and an upright trunk-cabin front
+            self.cab_plan_round = float(cb.get("plan_round", 0.2))
+            self.cab_front = str(cb.get("front", "faired"))
+            self.cab_front_len = float(cb.get("front_length", 0.12 * (L / 12) ** 0.5))
+            self.cab_front_h = float(cb.get("front_height", 0.75))
         else:
             self.xk0 = self.xk1 = self.xc1
         self.margin = float(d["nonslip_margin"])
+        # raised cockpit coamings (data_format.md 3.7.4): the side deck rises to a flat top along the cockpit's edge
+        cm = d.get("coaming")
+        self.coaming = None if not cm else {"h": float(cm["height"]), "w": float(cm["width"]), "r": float(cm["ramp"]),
+                                            "aft": float(cm.get("fade_aft", 0.5)), "fwd": float(cm.get("fade_fwd", 0.4))}
         self.helm = self._helm() if d.get("steering") == "wheel" else None
 
     def _helm(self):
-        """The helm of a wheel boat (data_format.md 3.7.3): wheel position, diameter and hub on the centreline, and
-        with `well` the slot let into the cockpit floor for the wheel's lower part (x0, x1, half width, bottom)."""
+        """The helm of a wheel boat (data_format.md 3.7.3): wheel position, diameter and hub, and with `well` the
+        slot let into the cockpit floor for the wheel's lower part (x0, x1, half width, bottom, centre `yc`). One
+        wheel on the centreline, or with `twin` two, their hubs `spacing` apart (`hubs`, `slots`: port first;
+        `hub` and `slot` are the first)."""
         L = self.hull.L
         s = (L / 12.0) ** 0.7
         w = self.cls["deck"].get("wheel") or {}
         well = bool(w.get("well", False))
+        twin = bool(w.get("twin", False))
         x_w = min(self.xc0 + 1.25 * s, self.xc1 - 0.8)
-        dw = float(w.get("diameter") or min(1.9 * float(self.yc(x_w)) * 0.9, 1.35 * s))
+        if twin:
+            dw = float(w.get("diameter") or min(0.9 * float(self.yc(x_w)), 1.2 * s))
+        else:
+            dw = float(w.get("diameter") or min(1.9 * float(self.yc(x_w)) * 0.9, 1.35 * s))
         hub_h = float(w.get("hub_height") or (0.62 * (L / 12.0) ** 0.5 if well else dw / 2 + 0.12))
-        slot = None
-        if well and hub_h < dw / 2:
-            half_x = 0.5 * 0.04 * dw + 0.05                    # the rim's thickness (hardware.wheel) and 5 cm
+        R = dw / 2
+        half_x = 0.5 * 0.04 * dw + 0.05                        # the rim's thickness (hardware.wheel) and 5 cm
+        if well and hub_h < R:
             r = self.cls.get("rudder") or {}
             if r.get("type", "spade") == "spade" and r.get("x_stock") is not None:
                 # the slot's aft wall 5 cm ahead of the rudder stock's bearing (hardware.rudder_fittings)
                 x_w = max(x_w, float(r["x_stock"]) + 0.11 * s + 0.05 + half_x)
-            zf = float(self.floor_z(x_w))
-            R = dw / 2
-            slot = {"x0": x_w - half_x, "x1": x_w + half_x, "y": float(np.sqrt(R * R - hub_h * hub_h)) + 0.05,
-                    "z": zf - (R - hub_h) - 0.04}
-            # the box stays inside the hull: 5 cm above the canoe body's bottom and inside its sides
-            for x in (slot["x0"], slot["x1"]):
-                zk = float(self.hull.zk(np.array([x]))[0])
-                if slot["z"] < zk + 0.05 or slot["y"] > self.hull.half_breadth_at(x, slot["z"]) - 0.05:
-                    raise ValueError(f"wheel slot ({2 * slot['y']:.2f} m wide, bottom {slot['z']:.2f} m) does not fit "
-                                     "inside the hull: raise visual.deck.wheel.hub_height (data_format.md 3.7.3)")
-        if dw > 1.9 * float(self.yc(x_w)):
-            raise ValueError(f"wheel diameter {dw:.2f} m does not fit the cockpit ({2 * float(self.yc(x_w)):.2f} m wide "
-                             "at the wheel; data_format.md 3.7.3)")
+        yc = float(self.yc(x_w))
+        if twin:
+            sp = w.get("spacing")
+            # default: each wheel's outer rim 0.25 m inside the cockpit's side
+            sp = float(sp) if sp is not None else 2 * (yc - R - 0.25)
+            if sp < dw + 0.1:
+                raise ValueError(f"twin wheels {sp:.2f} m apart overlap ({dw:.2f} m diameter; "
+                                 "visual.deck.wheel.spacing, data_format.md 3.7.3)")
+            ys = [sp / 2, -sp / 2]
+        else:
+            ys = [0.0]
         zf = float(self.floor_z(x_w))
-        return {"x": x_w, "diameter": dw, "hub": np.array([x_w, 0.0, zf + hub_h]), "floor_z": zf, "slot": slot}
+        slots = []
+        if well and hub_h < R:
+            for yh in ys:
+                slot = {"x0": x_w - half_x, "x1": x_w + half_x, "y": float(np.sqrt(R * R - hub_h * hub_h)) + 0.05,
+                        "z": zf - (R - hub_h) - 0.04, "yc": yh}
+                # the box stays inside the hull: 5 cm above the canoe body's bottom and inside its sides
+                for x in (slot["x0"], slot["x1"]):
+                    zk = float(self.hull.zk(np.array([x]))[0])
+                    if (slot["z"] < zk + 0.05
+                            or abs(yh) + slot["y"] > self.hull.half_breadth_at(x, slot["z"]) - 0.05):
+                        raise ValueError(f"wheel slot ({2 * slot['y']:.2f} m wide, bottom {slot['z']:.2f} m) does "
+                                         "not fit inside the hull: raise visual.deck.wheel.hub_height "
+                                         "(data_format.md 3.7.3)")
+                slots.append(slot)
+            if twin and slots[0]["yc"] - slots[0]["y"] < 0.05:
+                raise ValueError("twin wheel slots meet on the centreline: raise visual.deck.wheel.spacing "
+                                 "(data_format.md 3.7.3)")
+        if max(abs(y) for y in ys) + R > 0.95 * yc:
+            raise ValueError(f"wheel diameter {dw:.2f} m does not fit the cockpit ({2 * yc:.2f} m wide "
+                             "at the wheel; data_format.md 3.7.3)")
+        hubs = [np.array([x_w, yh, zf + hub_h]) for yh in ys]
+        return {"x": x_w, "diameter": dw, "hub": hubs[0], "hubs": hubs, "floor_z": zf,
+                "slot": slots[0] if slots else None, "slots": slots}
 
     def in_slot(self, x, y):
-        """Inside the wheel slot in the cockpit floor (arrays)."""
-        sl = self.helm["slot"] if self.helm else None
-        if sl is None:
-            return np.zeros(np.broadcast(np.asarray(x), np.asarray(y)).shape, dtype=bool)
-        return (np.asarray(x) > sl["x0"]) & (np.asarray(x) < sl["x1"]) & (np.abs(np.asarray(y)) < sl["y"])
+        """Inside a wheel slot in the cockpit floor (arrays)."""
+        x, y = np.asarray(x), np.asarray(y)
+        out = np.zeros(np.broadcast(x, y).shape, dtype=bool)
+        for sl in (self.helm["slots"] if self.helm else []):
+            out |= (x > sl["x0"]) & (x < sl["x1"]) & (np.abs(y - sl["yc"]) < sl["y"])
+        return out
 
     # ------------------------------------------------------------------------------------------------------
     # analytic surfaces (for placing hardware)
@@ -103,7 +141,28 @@ class Deck:
 
     def deck_z(self, x, y):
         bs = np.maximum(self.hull.bs(x), 1e-6)
+        z = self.hull.zs(x) + self.camber(x) * (1 - np.clip(np.abs(y) / bs, 0, 1) ** 2)
+        if self.coaming is None:
+            return z
+        return z + self.coaming_h(x, y)
+
+    def plain_deck_z(self, x, y):
+        """The deck without its coamings."""
+        bs = np.maximum(self.hull.bs(x), 1e-6)
         return self.hull.zs(x) + self.camber(x) * (1 - np.clip(np.abs(y) / bs, 0, 1) ** 2)
+
+    def coaming_h(self, x, y):
+        """Height of the coaming over the plain deck at (x, y): `height` over a flat top `width` wide outboard of the
+        cockpit's edge, then down a smooth ramp `ramp` wide to the side deck; fading to nothing toward the transom
+        (`fade_aft`) and toward the coachroof's aft face (`fade_fwd`). Zero inside the cockpit."""
+        c = self.coaming
+        x, y = np.broadcast_arrays(np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64))
+        sm = lambda t: (lambda u: u * u * (3 - 2 * u))(np.clip(t, 0.0, 1.0))
+        d = np.abs(y) - self.yc(x)
+        prof = np.where(d < -1e-9, 0.0, 1.0 - sm((d - c["w"]) / c["r"]))
+        env = sm((x - self.xc0) / max(c["aft"], 1e-6)) * (1.0 - sm((x - (self.xc1 - c["fwd"])) / max(c["fwd"], 1e-6)))
+        env = np.where((x >= self.xc0) & (x <= self.xc1), env, 0.0)
+        return c["h"] * env * prof
 
     def deck_normal(self, x, y, h=1e-3):
         x, y = float(x), float(y)
@@ -111,9 +170,16 @@ class Deck:
         dzdy = (float(self.deck_z(x, y + h)) - float(self.deck_z(x, y - h))) / (2 * h)
         return normalize(np.array([-dzdx, -dzdy, 1.0]))
 
+    def ck_width_frac(self, x):
+        """The cockpit's width as a fraction of the local half-beam: `width` at its forward end, `width_aft` at the
+        aft end, linear between (arrays)."""
+        t = np.clip((np.asarray(x, dtype=np.float64) - self.xc0) / max(self.xc1 - self.xc0, 1e-6), 0, 1)
+        return self.ck_frac_aft + (self.ck_frac - self.ck_frac_aft) * t
+
     def yc(self, x):
         """Cockpit half-width."""
-        return self.ck_frac * self.hull.bs(np.clip(x, self.xc0, self.xc1))
+        xc = np.clip(x, self.xc0, self.xc1)
+        return self.ck_width_frac(xc) * self.hull.bs(xc)
 
     def floor_z(self, x):
         return self.deck_z(x, 0.0) - self.ck_depth
@@ -126,7 +192,8 @@ class Deck:
         x = np.asarray(x, dtype=np.float64)
         u = np.clip((x - self.xk0) / (self.xk1 - self.xk0), 0, 1)
         base = np.minimum(self.cab_frac * self.hull.bs(x), float(self.yc(self.xk0)))
-        e = np.clip((u - 0.8) / 0.2, 0, 1)
+        pr = min(max(self.cab_plan_round, 0.02), 0.95)
+        e = np.clip((u - (1 - pr)) / pr, 0, 1)
         return np.where((x >= self.xk0) & (x <= self.xk1), base * np.sqrt(np.clip(1 - e * e, 0, 1)), 0.0)
 
     def cab_height(self, x):
@@ -138,8 +205,19 @@ class Deck:
             return np.zeros_like(x)
         u = (x - self.xk0) / (self.xk1 - self.xk0)
         sf = self.cab_slope_from
-        v = np.clip((u - sf) / max(1 - sf, 1e-6), 0, 1)
-        h = self.cab_h * 0.5 * (1 + np.cos(np.pi * v))
+        if self.cab_front == "upright":
+            # a trunk cabin: the top slopes gently from `height` at slope_from to front_height of it, then drops
+            # along a quarter ellipse over `front_length` to the deck, so the front stands nearly upright
+            lk = self.xk1 - self.xk0
+            fl = min(self.cab_front_len, 0.5 * lk)
+            x_f = self.xk1 - fl
+            uf = np.clip((x - self.xk0 - sf * lk) / max(x_f - self.xk0 - sf * lk, 1e-6), 0, 1)
+            h_top = self.cab_h * (1 - (1 - self.cab_front_h) * uf)
+            q = np.clip((x - x_f) / max(fl, 1e-6), 0, 1)
+            h = np.where(x <= x_f, h_top, self.cab_h * self.cab_front_h * np.sqrt(np.clip(1 - q * q, 0, 1)))
+        else:
+            v = np.clip((u - sf) / max(1 - sf, 1e-6), 0, 1)
+            h = self.cab_h * 0.5 * (1 + np.cos(np.pi * v))
         r = min(self.cab_r, 0.8 * self.cab_h)
         dx = np.clip(self.xk0 + r - x, 0, r)
         h = np.minimum(h, self.cab_h - r + np.sqrt(np.maximum(r * r - dx * dx, 0)))
@@ -241,7 +319,9 @@ class Deck:
 
     def y_inner(self, x):
         x = np.asarray(x, dtype=np.float64)
-        return np.where(x <= self.xc1, self.yc(x), np.where(x <= self.xk1, self.yk(x), 0.0))
+        inner = np.where(x <= self.xc1, self.yc(x), np.where(x <= self.xk1, self.yk(x), 0.0))
+        # an aft deck closes over the centreline aft of the cockpit
+        return np.where(x < self.xc0, 0.0, inner) if self.xc0 > 1e-6 else inner
 
     # ------------------------------------------------------------------------------------------------------
     # uv1 frames of the livery textures
@@ -263,18 +343,23 @@ class Deck:
         """The coachroof's aft face on the deck's uv1 (data_format.md 8.5): its own rectangle in a corner of the plan
         image the deck does not use (forward of the bow on the port side), so lines painted down it read as on the
         top and the cockpit floor. {"x": the face's x, "y": (min, max), "z": (min, max) of the face, "plan": (x, y)
-        of the face's (y min, z max) corner in the plan, "scale": plan metres per face metre}, or None without a
-        coachroof."""
-        if not self.has_cabin:
-            return None
+        of the face's (y min, z max) corner in the plan, "scale": plan metres per face metre}. On a flush deck the face
+        is the cockpit's forward bulkhead."""
         if hasattr(self, "_face_frame"):
             return self._face_frame
-        x = float(self.xk0)
-        yb = float(self.yk(x))
-        yck = float(self.yc(x))
-        z0 = float(self.floor_z(x))
-        z1 = float(np.max(self.cabin_z(np.full(9, x), np.linspace(-yb, yb, 9))))
-        fy = max(yb, yck)
+        if self.has_cabin:
+            x = float(self.xk0)
+            yb = float(self.yk(x))
+            yck = float(self.yc(x))
+            z0 = float(self.floor_z(x))
+            z1 = float(np.max(self.cabin_z(np.full(9, x), np.linspace(-yb, yb, 9))))
+            fy = max(yb, yck)
+        else:
+            # a flush deck: the cockpit's forward bulkhead is the face
+            x = float(self.xc1)
+            fy = float(self.yc(x))
+            z0 = float(self.floor_z(x))
+            z1 = float(self.deck_z(x, 0.0))
         W, H = 2 * fy, max(z1 - z0, 0.05)
         x0, yt, w, h = self.plan_rect()
         L = self.hull.L
@@ -369,6 +454,8 @@ class Deck:
 
     # ------------------------------------------------------------------------------------------------------
     def build(self, n_out=9, n_st=90, skin=(18, 13), lite=0):
+        if self.coaming is not None:
+            n_out = max(n_out, 18)
         """Deck part; `n_st` deck stations (plus the feature breaks) and the hull skin's girth counts `skin`
         (the transom face must meet the skin) set the level of detail. `lite` 1 (the game's LOD0) keeps the coaming
         bevels and trims with plainer sections, 2 (LOD1) leaves the bevels and the rub strake out."""
@@ -380,8 +467,11 @@ class Deck:
         # deck stations: hull stations plus the feature breaks, dense near the cabin front
         xs = list(hull.stations_x(n_st))
         xs += [self.xc0, self.xc1, self.xk1]
-        if self.has_cabin:
-            xs += [self.xc1 + 1e-4]     # the deck steps in from the cockpit's edge to the coachroof's base here
+        # the deck steps in from the cockpit's edge to the coachroof's base here (on a flush deck: closes over the
+        # centreline right at the cockpit's front)
+        xs += [self.xc1 + 1e-4]
+        if self.xc0 > 1e-6:
+            xs += [self.xc0 - 1e-4]     # and an aft deck right at its aft end
         if self.has_cabin:
             # the coachroof: even stations, denser over the rounded aft edge and the nose
             lk = self.xk1 - self.xk0
@@ -400,6 +490,20 @@ class Deck:
         S[:, 1] = a
         S[:, -2] = 1 - a
         S[:, 2:-2] = a[:, None] + (1 - 2 * a[:, None]) * ((np.arange(2, n_out - 1) - 1) / (n_out - 2))[None, :]
+        if self.coaming is not None:
+            # columns over the coaming: its flat top and its ramp (from the inner edge outward), the rest of the side
+            # deck evenly between the margins
+            c = self.coaming
+            dz = np.concatenate([np.linspace(0.0, c["w"], 4)[1:], c["w"] + c["r"] * np.linspace(0.0, 1.0, 7)[1:]])
+            n_in = len(dz)
+            # where the side deck is narrower than the coaming (forward, aft of the transom fade) the columns squeeze
+            room = (1 - 2 * a) * span * 0.85
+            k = np.minimum(1.0, room / dz[-1])
+            S_in = 1 - (dz[None, :] * k[:, None]) / span[:, None]          # from the inner edge outward
+            S_in = np.minimum(S_in, (1 - a - 1e-3)[:, None])
+            k_out = n_out - 3 - n_in                                     # even columns outboard of the coaming
+            S_out = a[:, None] + (S_in[:, -1:] - a[:, None]) * (np.arange(1, k_out + 1) / (k_out + 1))[None, :]
+            S[:, 2:-2] = np.sort(np.concatenate([S_out, S_in[:, ::-1]], 1), 1)
         Y = bs[:, None] - S * span[:, None]
         X = np.broadcast_to(xs[:, None], Y.shape)
         Z = self.deck_z(X, Y)
@@ -416,6 +520,8 @@ class Deck:
         if self.has_cabin:
             self._cabin(part, xs, n_roof=max(3, round(7 * n_st / 90)), fine=n_st >= 60)
         self._sheer_trim(part, n=max(16, round(120 * n_st / 90)), lite=lite)
+        if self.cls["deck"].get("coaming_board"):
+            self._coaming_boards(part, lite=lite)
         for mat, gs in part.slots.items():      # every deck surface: the plan view (the transom has its own)
             for g in gs:
                 g.uv1 = self.face_uv1(g.P) if mat == "face" and self.face_frame() else self.plan_uv1(g.P)
@@ -467,8 +573,9 @@ class Deck:
         if sl is None:
             self._floor(part, xs, -yc, yc, 9)
         else:
-            # the floor round the wheel slot (data_format.md 3.7.3): aft and forward of it whole, beside it in two
-            # strips; the slot a box with gelcoat walls and bottom
+            # the floor round the wheel slots (data_format.md 3.7.3): aft and forward of them whole, beside them in
+            # strips; each slot a box with gelcoat walls and bottom (twin wheels: two slots abreast)
+            slots = sorted(self.helm["slots"], key=lambda q: q["yc"])
             xs_f = np.unique(np.concatenate([xs, [sl["x0"], sl["x1"]]]))
             aft, fwd = xs_f[xs_f <= sl["x0"] + 1e-9], xs_f[xs_f >= sl["x1"] - 1e-9]
             mid = xs_f[(xs_f >= sl["x0"] - 1e-9) & (xs_f <= sl["x1"] + 1e-9)]
@@ -476,19 +583,25 @@ class Deck:
                 self._floor(part, aft, -self.yc(aft), self.yc(aft), 9)
             if len(fwd) > 1:
                 self._floor(part, fwd, -self.yc(fwd), self.yc(fwd), 9)
-            self._floor(part, mid, -self.yc(mid), -sl["y"], 3)
-            self._floor(part, mid, sl["y"], self.yc(mid), 3)
-            x0, x1, yw, zb = sl["x0"], sl["x1"], sl["y"], sl["z"]
+            edges = [-self.yc(mid)]
+            for q in slots:
+                edges += [np.full_like(mid, q["yc"] - q["y"]), np.full_like(mid, q["yc"] + q["y"])]
+            edges.append(self.yc(mid))
+            for k in range(0, len(edges), 2):
+                self._floor(part, mid, edges[k], edges[k + 1], 3)
+            x0, x1 = sl["x0"], sl["x1"]
             z0, z1 = float(self.floor_z(x0)), float(self.floor_z(x1))
-            part.add("gelcoat", planar_polygon(np.array([[x0, -yw, zb], [x1, -yw, zb], [x1, yw, zb], [x0, yw, zb]]),
-                                               [0, 0, 1]))
-            part.add("gelcoat", planar_polygon(np.array([[x0, -yw, zb], [x0, yw, zb], [x0, yw, z0], [x0, -yw, z0]]),
-                                               [1, 0, 0]))
-            part.add("gelcoat", planar_polygon(np.array([[x1, yw, zb], [x1, -yw, zb], [x1, -yw, z1], [x1, yw, z1]]),
-                                               [-1, 0, 0]))
-            for sy in (1.0, -1.0):
-                part.add("gelcoat", planar_polygon(np.array([[x0, sy * yw, zb], [x1, sy * yw, zb], [x1, sy * yw, z1],
-                                                             [x0, sy * yw, z0]]), [0, -sy, 0]))
+            for q in slots:
+                yr, yl, zb = q["yc"] - q["y"], q["yc"] + q["y"], q["z"]
+                part.add("gelcoat", planar_polygon(np.array([[x0, yr, zb], [x1, yr, zb], [x1, yl, zb],
+                                                             [x0, yl, zb]]), [0, 0, 1]))
+                part.add("gelcoat", planar_polygon(np.array([[x0, yr, zb], [x0, yl, zb], [x0, yl, z0],
+                                                             [x0, yr, z0]]), [1, 0, 0]))
+                part.add("gelcoat", planar_polygon(np.array([[x1, yl, zb], [x1, yr, zb], [x1, yr, z1],
+                                                             [x1, yl, z1]]), [-1, 0, 0]))
+                for sy, yw in ((1.0, yl), (-1.0, yr)):
+                    part.add("gelcoat", planar_polygon(np.array([[x0, yw, zb], [x1, yw, zb], [x1, yw, z1],
+                                                                 [x0, yw, z0]]), [0, -sy, 0]))
         # side walls
         for side in (1.0, -1.0):
             ytop = side * yc
@@ -515,7 +628,8 @@ class Deck:
             ys = np.linspace(-float(self.yc(x)), float(self.yc(x)), 9)
             top = np.stack([np.full_like(ys, x), ys, self.deck_z(x, ys)], -1)
             bot = np.stack([np.full_like(ys, x), ys[::-1], np.full_like(ys, float(self.floor_z(x)))], -1)
-            part.add("gelcoat", planar_polygon(np.vstack([top, bot]), [-1, 0, 0]))
+            # its own rectangle of the deck plan (face_frame), as the coachroof's aft face
+            part.add("face", planar_polygon(np.vstack([top, bot]), [-1, 0, 0]))
         if not self.open_transom:
             x = self.xc0
             ys = np.linspace(-float(self.yc(x)), float(self.yc(x)), 9)
@@ -650,20 +764,53 @@ class Deck:
         g.uv1 = self.transom_uv1(g.P)
         part.add("transom", g)
 
+    def _coaming_boards(self, part, lite=0):
+        """Low coaming boards round the cockpit (class character, `visual.deck.coaming_board`): a varnished wood (or
+        gelcoat, carbon) plank standing on the deck along each side of the well, across its aft end on an aft deck
+        and across its forward end on a flush deck, `height` high and `thickness` thick."""
+        cb = self.cls["deck"]["coaming_board"]
+        h, t = float(cb["height"]), float(cb["thickness"])
+        mat = {"wood": "wood", "gelcoat": "gelcoat", "carbon": "carbon"}[str(cb.get("material", "wood"))]
+        n = 24 if lite else 40
+        for side in (1.0, -1.0):
+            xs = np.linspace(self.xc0 - 0.5 * t, self.xc1 + (0.5 * t if not self.has_cabin else 0.0), n)
+            y = side * (self.yc(xs) + 0.5 * t + 0.004)
+            path = np.stack([xs, y, self.plain_deck_z(xs, y)], -1)
+            _board(part, path, h, t, mat, lite)
+        ends = []
+        if self.xc0 > 1e-6:
+            ends.append(self.xc0 - 0.5 * t)
+        if not self.has_cabin:
+            ends.append(self.xc1 + 0.5 * t)
+        for x in ends:
+            yc = float(self.yc(x))
+            ys = np.linspace(-(yc + t), yc + t, 9)
+            path = np.stack([np.full_like(ys, x), ys, self.plain_deck_z(x, ys)], -1)
+            _board(part, path, h, t, mat, lite)
+
     def _sheer_trim(self, part, n=120, lite=0):
         """Toe rail on the deck edge and a rub strake just below the sheer on the hull (`lite`: plainer sections,
         2 without the rub strake)."""
         hull = self.hull
         xs = np.linspace(0.0, hull.L - 0.01, n)
         tr = float(self.cls["deck"]["toe_rail"])
+        # the rail's material (class character): moulded gelcoat, an anodised alloy rail or a varnished wood rail
+        # (taller than wide, a flat top); none at all with a size of 0 (a flush grand-prix deck)
+        trm = {"gelcoat": "gelcoat", "alloy": "alloy", "wood": "wood"}[str(self.cls["deck"].get("toe_rail_material", "gelcoat"))]
         for side in (1.0, -1.0):
+            if tr <= 1e-4:
+                continue
             bs = hull.bs(xs)
             inboard = np.minimum(tr * 0.6, bs * 0.5)
-            path = np.stack([xs, side * (bs - inboard), self.deck_z(xs, bs - inboard) + tr * 0.35], -1)
-            prof = rounded_rect(tr * 0.9, tr * 0.7, tr * 0.25, 2)
+            if trm == "wood":
+                path = np.stack([xs, side * (bs - inboard), self.deck_z(xs, bs - inboard) + tr * 0.5], -1)
+                prof = rounded_rect(tr * 1.1, tr * 0.55, tr * 0.08, 1)
+            else:
+                path = np.stack([xs, side * (bs - inboard), self.deck_z(xs, bs - inboard) + tr * 0.35], -1)
+                prof = rounded_rect(tr * 0.9, tr * 0.7, tr * 0.25, 2)
             if lite:
                 prof = np.array([[0.45, 0.35], [-0.45, 0.35], [-0.45, -0.35], [0.45, -0.35]]) * tr
-            part.add("gelcoat", sweep(path, prof, up=np.array([0, 0, 1.0])))
+            part.add(trm, sweep(path, prof, up=np.array([0, 0, 1.0])))
             if lite >= 2:
                 continue
             # rub strake: a small half-round just below the sheer, following the topside
@@ -674,6 +821,12 @@ class Deck:
                 rs = rounded_rect(0.022, 0.018, 0.008, 2) if not lite else \
                     np.array([[0.009, 0.011], [-0.009, 0.011], [-0.009, -0.011], [0.009, -0.011]])
                 part.add("rubber", sweep(path2[ok], rs, up=np.array([0, 0, 1.0])))
+
+
+def _board(part, path, height, thick, mat, lite=0):
+    """A low board standing on a path along the deck (its lower edge on the surface): a thin rounded plank."""
+    prof = rounded_rect(height, thick, 0.3 * thick, 1 if lite else 2)
+    part.add(mat, sweep(path + np.array([0, 0, 0.5 * height - 0.004]), prof, up=np.array([0, 0, 1.0])))
 
 
 def _orient(g, want):

@@ -41,6 +41,17 @@ struct Steady {
   float sway;         // sideways drift at the end (boat.md §6.4): only below the grip speed (a broached polar)
 };
 
+bool is_kite(const wm::PerfData& p, std::int32_t sail) {
+  const wm::SailType t = p.sails[static_cast<std::size_t>(sail)].type;
+  return t == wm::SailType::spinnaker_sym || t == wm::SailType::spinnaker_asym;
+}
+
+// boat.md §5.8: the config flies a kite beyond its usable angle (slower there than the main alone)
+bool kite_flogs(const wm::PerfData& p, const wm::ConfigPerf& c, float tws_kn, float twa) {
+  return c.front_sail >= 0 && is_kite(p, c.front_sail) &&
+         c.polar.at(kn(tws_kn), twa) < p.config_for(-1)->polar.at(kn(tws_kn), twa);
+}
+
 Steady run_steady(const wm::PerfData& p, const wm::ConfigPerf& c, float tws_kn, float twa, float seconds) {
   wm::Boat boat;
   boat.init(&p, 7, 0);
@@ -92,6 +103,31 @@ const float kTwsSet[] = {4, 6, 8, 10, 12, 16, 20, 25};
 // 0.2 deg. Run without the wobble, which is not part of the tables. Points where the main-only config's boom limit
 // stops the main short of its optimum at the table heel are reported and skipped: there the boat over-sheets,
 // heels more and rounds into a heel of its own (a data consistency question for the VPP).
+// §5.8 a kite beyond its usable angle: hoisted close-hauled and on a close reach (12 kn) it flogs; the boat holds
+// the table's speed less the kite's flogging drag over the hull's resistance slope, far below the main alone where
+// the kite makes no way, and the kite's luff shivers at least its flogging share (sails.md §7).
+TEST_CASE("boat: a kite beyond its usable angle flogs and slows the boat") {
+  for (const std::string cls : kClasses) {
+    const wm::PerfData& p = perf_no_wobble(cls);
+    const wm::ConfigPerf* main = p.config_for(-1);
+    for (const wm::ConfigPerf& c : p.configs) {
+      if (c.front_sail < 0 || !is_kite(p, c.front_sail)) continue;
+      for (int twa_d : {50, 60}) {
+        const float ta = deg(static_cast<float>(twa_d));
+        const float v_m = main->polar.at(kn(12.0f), ta);
+        const float v_k = c.polar.at(kn(12.0f), ta);
+        const float f_k = wm::clamp((v_m - v_k) / v_m, 0.0f, 1.0f);
+        const Steady r = run_steady(p, c, 12.0f, ta, 120.0f);
+        const Steady m = run_steady(p, *main, 12.0f, ta, 120.0f);
+        MESSAGE(cls, " twa ", twa_d, ": kite ", to_kn(r.v), " kn (table ", to_kn(v_k), "), main alone ", to_kn(m.v),
+                " kn, flogging share ", f_k);
+        if (f_k > 0.05f) CHECK(r.v < r.expect_v - 0.05f);    // below the table: the flogging drag
+        if (f_k > 0.3f) CHECK(r.v < 0.5f * m.v);            // far below the main alone
+      }
+    }
+  }
+}
+
 TEST_CASE("boat: steady polar and heel match the tables") {
   for (const std::string cls : kClasses) {
     const wm::PerfData& p = perf_no_wobble(cls);
@@ -101,6 +137,8 @@ TEST_CASE("boat: steady polar and heel match the tables") {
       for (float tws : kTwsSet) {
         for (int twa_d = 30; twa_d <= 180; twa_d += 10) {
           if (!(c.polar.at(kn(tws), deg(static_cast<float>(twa_d))) > 0.0f)) continue;  // the config's no-go zone
+          // A kite beyond its usable angle flogs (boat.md §5.8): below the table there, its own test above.
+          if (kite_flogs(p, c, tws, deg(static_cast<float>(twa_d)))) continue;
           const Steady r = run_steady(p, c, tws, deg(static_cast<float>(twa_d)), 120.0f);
           if (r.boom_limited) {
             ++skipped;
@@ -143,6 +181,7 @@ TEST_CASE("boat: steady state with the attitude wobble") {
       for (float tws : kTwsSet) {
         for (int twa_d = 30; twa_d <= 180; twa_d += 10) {
           if (!(c.polar.at(kn(tws), deg(static_cast<float>(twa_d))) > 0.0f)) continue;
+          if (kite_flogs(p, c, tws, deg(static_cast<float>(twa_d)))) continue;  // boat.md §5.8, as above
           const Steady r = run_steady(p, c, tws, deg(static_cast<float>(twa_d)), 120.0f);
           if (r.boom_limited) continue;
           const float dv = (r.v_mean - r.expect_v) / wm::max(std::fabs(r.expect_v), 0.05f);
@@ -559,6 +598,78 @@ TEST_CASE("boat: helm balance") {
       if (helm == 0.0f) CHECK(lo < deg(75.0f));  // she broaches
       else CHECK(lo > deg(80.0f));               // a full helm at speed catches it
     }
+  }
+}
+
+// §10.14: with the option off (a boat's default) the helm balance table is not read: at any trim and heel a boat
+// with way on holds her heading with the helm centred, and the gust that broaches her with it on (§10.7) leaves
+// her heading alone. A boat that loses way (a kite or a luffing jib near the wind) still falls off (§5.5 fall_off,
+// §10.11); those points are reported.
+TEST_CASE("boat: weather helm off") {
+  for (const std::string cls : kClasses) {
+    const wm::PerfData& p = perf(cls);
+    const std::int32_t kite = static_cast<std::int32_t>(p.sails.size()) - 1;
+    const float crawl = p.config_for(p.start_front_sail)->fall_off.table.axis(0).points.back();  // m/s
+    float worst = 0.0f, worst_v = 0.0f;
+    std::string worst_at;
+    int held = 0, lost = 0;
+    for (std::int32_t sail : {p.start_front_sail, kite}) {
+      const wm::ConfigPerf& c = *p.config_for(sail);
+      REQUIRE(c.weather_helm.present);
+      for (float tws : {6.0f, 10.0f, 16.0f, 22.0f}) {
+        for (float a = 45.0f; a <= 150.0f; a += 15.0f) {
+          const float twa = deg(a);
+          const float v0 = c.polar.at(kn(tws), twa);
+          if (v0 <= 0.0f) continue;
+          for (int trim = 0; trim < 3; ++trim) {  // auto-trimmed, over-sheeted, eased
+            Sim sim(p, tws, 0.0f);
+            sim.boat.set_weather_helm(false);
+            sim.place(twa, v0, sail, trim == 0);
+            if (trim > 0) sim.boat.set_sheet(trim == 1 ? 0.0f : 0.6f);
+            const float psi0 = sim.s().psi;
+            float v_min = sim.s().v;
+            for (int i = 0; i < static_cast<int>(60.0f / DT); ++i) {
+              sim.step();
+              v_min = wm::min(v_min, sim.s().v);
+            }
+            const float drift = std::fabs(wm::wrap_pi(sim.s().psi - psi0));
+            if (v_min > crawl) {
+              ++held;
+              CHECK_MESSAGE(drift < deg(0.5f), cls, " ", sail_name(p, sail), " ", tws, " kn ", a, " deg trim ", trim,
+                            ": heading drift ", to_deg(drift), " deg in 60 s, v ", to_kn(sim.s().v), " kn");
+            } else {
+              ++lost;
+              if (drift > worst) {
+                worst = drift;
+                worst_v = v_min;
+                worst_at = sail_name(p, sail) + " " + std::to_string(static_cast<int>(tws)) + " kn " +
+                           std::to_string(static_cast<int>(a)) + " deg trim " + std::to_string(trim);
+              }
+            }
+            // the start sail auto-trimmed keeps way on at every point, the kite from a beam reach on
+            if (trim == 0 && (sail == p.start_front_sail || a >= 90.0f)) CHECK(v_min > crawl);
+          }
+        }
+      }
+    }
+    MESSAGE(cls, ": weather helm off, helm centred 60 s: ", held, " runs with way on held their heading, ", lost,
+            " lost way and fell off, the most by ", to_deg(worst), " deg (", worst_at, ", slowest ", to_kn(worst_v),
+            " kn)");
+    // the gust of §10.7, helm centred throughout: no broach
+    const wm::ConfigPerf& dn = *p.config_for(kite);
+    Sim g(p, 20.0f, 0.0f);
+    g.boat.set_weather_helm(false);
+    const float twa_r = deg(100.0f);
+    g.place(twa_r, dn.polar.at(kn(20.0f), twa_r), kite);
+    const float psi0 = g.s().psi;
+    g.run(5.0f);
+    g.env.wind_speed = kn(26.0f);
+    g.env.wind_speed_clean = g.env.wind_speed;
+    g.run(5.0f);
+    const float drift = std::fabs(wm::wrap_pi(g.s().psi - psi0));
+    MESSAGE(cls, ": kite reaching at 100 deg, gust 20 to 26 kn, weather helm off: heading drift ", to_deg(drift),
+            " deg, heel ", to_deg(g.s().phi), " deg");
+    CHECK(drift < deg(0.5f));
   }
 }
 

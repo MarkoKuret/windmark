@@ -51,7 +51,10 @@ view    = look along (target - eye + (0, lift, 0)), up = +Y   // the lift moves 
   each wave; a "follow the waves" option sets `tau_heave = 0`.
 - Player input: orbit `az` at 120°/s and `el` at 60°/s at full deflection (keys, stick) or 0.3° per pixel of mouse
   drag (drag right = `az` +, drag down = `el` +); zoom `R` by ×1.12 per wheel notch or ×2 per second held (keys,
-  triggers); `fov` with the `camera_fov` modifier (Alt, `controls.md` §3) + zoom, by the same factors.
+  triggers); `fov` with the `camera_fov` modifier (Alt, `controls.md` §3) + zoom, by the same factors. A trackpad's
+  two-finger vertical scroll and pinch zoom continuously (fractional notches, `controls.md` §4) and its horizontal
+  scroll orbits as a mouse drag; the same gestures zoom and turn every camera that takes the wheel and the drag
+  (onboard and free `fov`, aerial `H`, the clip cameras of §9).
 - **Recentre** (`controls.md`): `R = R0`, `el = 13.5°`, `az = 0`, `fov = 40°`. Optional auto-recentre of `az` after
   5 s without camera input (off by default), with `τ = 1 s`.
 
@@ -84,7 +87,8 @@ player sees what the helmsman sees (owner decision 2026-10-15, replacing the ear
 tiller steering (sitting on the windward side deck, just forward of the tiller's end, hand on the extension):
   xh = tiller_tip.x + 0.15         ; yh_abs = 0.90 * half-beam of the deck at xh ; zh = deck(xh, yh) + 0.80
 wheel steering (standing on the cockpit floor behind the windward half of the rim, looking over it):
-  xh = wheel_hub.x - 0.70 * R      ; yh_abs = 0.55 * R                          ; zh = deck(xh, yh) + 1.60
+  xh = wheel_hub.x - 0.70 * R      ; yh_abs = |wheel_hub.y| + 0.55 * R           ; zh = deck(xh, yh) + 1.60
+  (twin wheels: behind the windward wheel, the hub's |y| from rig.wheel_hub; one wheel: on the centreline, 0)
 tiller_tip = the forward end of the rudder part at rest (it carries the tiller); rudder_stock.x + 0.13 * loa
              without the mesh
 R          = the wheel's rim radius, half the wheel part's athwartships extent; 0.07 * loa without the mesh
@@ -160,8 +164,13 @@ A fly camera for looking around the course, spectating and replays.
 
 - **Cycle**: chase → onboard → aerial → free → chase. Direct keys select a mode (`controls.md` §3). The clip
   cameras (§9) have their own key and are outside this cycle: `camera_next` from a clip camera selects chase.
-- **Cuts** by default. Option "smooth switch": chase ↔ aerial blend over 0.4 s (position `lerp`, orientation
-  `slerp`, `fov` `lerp`, smoothstep weight); other pairs always cut.
+- **Named**: a switch to another regular camera is named in the HUD's helm notes for 3 s (`Camera: chase`,
+  `Camera: onboard`, `Camera: aerial`, `Camera: free. The boat keys fly it, R puts it back`), so a player who
+  cycles into the free camera knows why the boat stopped answering. The camera the session starts in, the clip
+  cameras and the finish view are not named.
+- **Cuts** by default. The code's `smooth_switch` option (not offered in the settings, `menus.md` §3): chase ↔
+  aerial blend over 0.4 s (position `lerp`, orientation `slerp`, `fov` `lerp`, smoothstep weight); other pairs
+  always cut.
 - Each mode keeps its parameters across switches and across races (saved in the player profile); **recentre** resets
   only the current mode. A session always starts in a regular camera: a clip camera is never saved as the mode.
 - **Presets**: 8 slots, for the four regular cameras (store does nothing while a clip camera is shown). Recall = select the stored mode with its stored parameters; store = the current mode and
@@ -220,11 +229,17 @@ defaults.
 
 | shot | eye | aim | fov |
 | --- | --- | --- | --- |
-| **start line** | `C + 20·û` at 6 m above the still water, `û` the horizontal unit vector from `P` to `C` (20 m outside the committee boat end, on the line's extension) | `P` on the still water: looking down the line | 30° |
+| **start line** | `C + 20·û + 12·p̂` at 8 m above the still water, `û` the horizontal unit vector from `P` to `C`, `p̂` the horizontal unit vector from the line to the pre-start side (20 m outside the committee boat end and 12 m behind the line, astern of the committee boat) | `P` on the still water: looking down the line | 30° |
 | **mark** | `M + 40·(sin β, cos β)` (east, north) at 6 m, `β = bearing(M → Q) + 45°·s`: on the approach side, 45° off the approach line, away from the side the boats pass | the leading boat (race order) inside the zone (within `3·loa` of `M`), else the viewed boat: her reference point 2 m up, smoothed with `τ = 0.5 s` (cut to it when the shot is selected) | 35° |
 | **long lens** | a chase camera (§2) with its own parameters: `R = 150` m, `el = 5°`, `az = 0`, `tau_yaw = 1.5 s`, `tau_heave = 0.3 s`, `lift = 1` m | as §2 | 12° |
 | **helicopter** | an orbit about the viewed boat at radius `r = 120` m and height `h = 60` m: `eye = target + (r·sin α, h, −r·cos α)`, `α` (compass, from the boat to the eye) starts astern (`ψ + 180°`) when the shot is selected and turns at 5°/s clockwise seen from above | the boat's reference point on the still water | 35° |
 
+- **Start line shot placement** (WM-159): a committee boat lies head to wind at its end, so her hull spans the
+  line's extension on both sides (7 m of a 14 m boat astern of the line) and her flybridge, about 5 m up, sat right
+  on the old sight line (20 m outside the end on the extension, 6 m up): the shot showed the cabin. From 12 m behind
+  the line and 8 m up the sight line to the pin passes 11 m astern of the committee boat and 7 m above the water at
+  her distance, so the fleet coming to the line is in view with the committee boat's stern low in the corner of
+  the frame.
 - **Fixed shots** (start line, mark) do not move with the boat. When the next mark changes (she has rounded), the
   mark camera cuts to the new one. When there is no next mark any more (finished, retired), it keeps its last eye
   and aims at the viewed boat.
@@ -328,8 +343,8 @@ files are tuned by eye: their times are the best guesses of the clip, not rules.
 7. Presets: store in slot 3, change every parameter, recall slot 3: all parameters and the mode restored exactly;
    factory reset restores the eight chase presets.
 8. Shake: a contact at 2 m/s gives a peak offset of 0.08 m and less than 5 % of it after 0.9 s.
-9. Start line shot: with `P` at (0, 0) and the committee boat end `C` at (100, 0) (east, north), the eye is at
-   east 120 m, north 0, 6 m up, and looks at `P` within 0.1°.
+9. Start line shot: with `P` at (0, 0), the committee boat end `C` at (100, 0) (east, north) and the pre-start
+   side to the south, the eye is at east 120 m, north −12 m, 8 m up, and looks at `P` within 0.1°.
 10. Mark shot: `M` at (0, 500) approached from `Q` = (0, 0): left to port the eye is at bearing 225° from `M`
    (east −28.28, north 471.72, 6 m up), left to starboard at 135°; with two boats in the zone it aims at the one
    ahead in race order, with the zone empty at the viewed boat.
@@ -355,6 +370,9 @@ files are tuned by eye: their times are the best guesses of the clip, not rules.
    actions is refused; cues run in time order; a camera cue selects its mode (a clip camera with the course); a
    `slow`, `pause`, `resume`, `hud`, `tags` and `input` cue act as their keys do and the shot time keeps running
    through the pause; `end` (and `--quit-at`) end the run; a race shot with `start` begins at that time from the gun.
+17. Trackpad zoom: a camera input of −2.5 notches (a pan gesture, `controls.md` §8 test 11) sets the chase `R`
+   to `R / 1.12^−2.5` within 1e-6 (fractional notches, no rounding), and +2.5 the inverse; the aerial `H` and the
+   onboard `fov` follow the same factor.
 
 ## 11. Later: TV director and replay
 

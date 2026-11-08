@@ -29,9 +29,12 @@ var t := TestLog.new()
 func _init() -> void:
 	test_countdown_flags()
 	test_start_panel()
+	test_banner_priority()
+	test_start_limit()
 	test_next_mark()
 	test_laylines_shift_hint()
 	test_position()
+	test_opponents()
 	test_rules_messages()
 	test_radar_colours()
 	test_penalties_prompts()
@@ -165,8 +168,11 @@ func test_start_panel() -> void:
 	t.near(r.line_dist, -100.0, 1e-3, "distance to line: s(bow)")
 	t.near(r.t_line, 20.0, 1e-3, "t_line 20 s")
 	t.near(r.burn, 10.0, 1e-3, "time to burn +10 s")
-	t.ok(h.text_of("line") == "Line  -100 m" and h.text_of("tline") == "To line  0:20" and h.text_of("burn") == "Burn  +10 s",
+	t.ok(h.text_of("line") == "Line  -100 m" and h.text_of("tline") == "To line  0:20" and h.text_of("burn") == "Burn  +0:10",
 		"%s | %s | %s" % [h.text_of("line"), h.text_of("tline"), h.text_of("burn")])
+	# hud.md §1, §9.2: the time to burn is a signed m:ss gap with no unit, never "S" (starboard) for seconds
+	t.ok(h.value_of("burn") == "+0:10" and h.unit_of("burn") == "", "burn value %s, unit '%s'" % [h.value_of("burn"),
+		h.unit_of("burn")])
 	# heading away from the line: the COG ray misses it
 	sim.put(0, 0.0, -103.5, PI, 5.0)
 	sim.line_status(0)
@@ -223,6 +229,125 @@ func test_start_panel() -> void:
 	h.free()
 
 
+# ---- §9.1 banner priority, §9.4 start limit ----------------------------------------------------------------------
+
+## the gun tick: Start, the over boats' OCS and X up, in the core's order
+func _gun_events() -> Array:
+	return [_rev(RaceText.Ev.SIGNAL, {"signal": RaceText.SignalKind.START}),
+		_rev(RaceText.Ev.BOAT_OCS, {"boat": 0, "flag": RaceText.Flag.P}),
+		_rev(RaceText.Ev.SIGNAL, {"signal": RaceText.SignalKind.X_UP})]
+
+
+func test_banner_priority() -> void:
+	t.begin("banner priority at the gun: own OCS over Start over the recall (hud.md §9.1)")
+	var sim := RaceStubSim.new()
+	sim.put(0, 0.0, 2.0, 0.0, 3.0)
+	sim.line_status(0, true)
+	sim.put(1, 50.0, -30.0, 0.0, 3.0)
+	sim.line_status(1)
+	sim.race_d["race_time"] = -1.0
+	var h := _hud(sim)
+	var got := []
+	h.hud_event.connect(func(k: String, _d: Dictionary) -> void: got.append(k))
+	sim.race_d["state"] = RaceText.RaceState.RACING
+	sim.race_d["race_time"] = 0.0
+	sim.race_d["x_flag"] = true
+	sim.boats_d[0]["ocs"] = true
+	sim.race_ev = _gun_events()
+	_refresh(h, sim)
+	sim.race_ev = []
+	t.ok(h.text_of("banner") == "OCS: return behind the line", "over at the gun: her OCS line (%s)" % h.text_of("banner"))
+	t.ok(got.has("ocs"), "and the ocs event for its sound")
+	t.ok(h.feed_text().has("Start") and h.feed_text().has("Individual recall: X flag"),
+		"Start and the recall in the feed: %s" % str(h.feed_text()))
+	_refresh(h, sim, 0, 40)
+	t.ok(h.text_of("banner") == "OCS: return behind the line", "still her OCS line 2 s on")
+	h.free()
+	# the other boat, not over: Start; the recall does not replace it
+	var h2 := _hud(sim, 1)
+	var got2 := []
+	h2.hud_event.connect(func(k: String, _d: Dictionary) -> void: got2.append(k))
+	sim.race_ev = _gun_events()
+	_refresh(h2, sim, 1)
+	sim.race_ev = []
+	t.ok(h2.text_of("banner") == "Start", "not over: Start (%s)" % h2.text_of("banner"))
+	t.ok(not got2.has("ocs"), "no ocs event for another boat's OCS")
+	t.ok(h2.feed_text().has("Individual recall: X flag"), "the recall in the feed")
+	_refresh(h2, sim, 1, 20)
+	t.ok(h2.text_of("banner") == "Start", "Start stays up through its time")
+	# a lower banner while hers shows goes to the feed; a later one of her own replaces it
+	sim.race_ev = [_rev(RaceText.Ev.SIGNAL, {"signal": RaceText.SignalKind.X_DOWN})]
+	_refresh(h2, sim, 1)
+	t.ok(h2.text_of("banner") == "Start", "X down does not replace Start")
+	sim.race_ev = [_rev(RaceText.Ev.STARTED, {"boat": 1, "t": 1.2})]
+	_refresh(h2, sim, 1)
+	sim.race_ev = []
+	t.ok(h2.text_of("banner") == "Started", "her own Started replaces it (%s)" % h2.text_of("banner"))
+	h2.free()
+
+
+func test_start_limit() -> void:
+	t.begin("start limit: warnings at 2:00 and 1:00, DNS at the limit (hud.md §9.4)")
+	var sim := RaceStubSim.new(3)
+	sim.put(0, 0.0, -50.0, PI, 3.0)
+	sim.line_status(0)
+	sim.put(1, 30.0, 300.0, 0.0, 3.0)
+	sim.line_status(1)
+	sim.put(2, 60.0, 2.0, 0.0, 3.0)
+	sim.line_status(2, true)
+	sim.boats_d[1]["started"] = true
+	sim.boats_d[1]["next"] = 1
+	sim.race_d["state"] = RaceText.RaceState.RACING
+	sim.race_d["start_limit_s"] = 240.0
+	sim.race_d["race_time"] = 100.0
+	var h := _hud(sim)
+	var h_ocs := _hud(sim, 2)
+	var h_started := _hud(sim, 1)
+	sim.boats_d[2]["ocs"] = true
+	var warned := {}
+	for i in 1000:  # 100 s to 150 s: nothing; then the 2:00 warning
+		sim.race_d["race_time"] = 100.0 + i * SimSource.DT
+		_refresh(h, sim)
+		_refresh(h_ocs, sim, 2)
+		_refresh(h_started, sim, 1)
+		for x in [[h, 0], [h_ocs, 2], [h_started, 1]]:
+			var txt: String = x[0].text_of("banner")
+			if txt != "" and not warned.has("%d:%s" % [x[1], txt]):
+				warned["%d:%s" % [x[1], txt]] = sim.race_d["race_time"]
+	t.ok(warned.has("0:Start within 2:00 or you are out (DNS)"), "2:00 warning: %s" % str(warned.keys()))
+	t.near(float(warned.get("0:Start within 2:00 or you are out (DNS)", 0.0)), 120.0, 0.051, "at 2:00 before the limit")
+	t.ok(warned.has("2:Return within 2:00 or you score OCS"), "OCS: return to start")
+	t.ok(not warned.has("1:Start within 2:00 or you are out (DNS)") and warned.keys().filter(
+		func(k: String) -> bool: return k.begins_with("1:")).is_empty(), "nothing for a boat that started")
+	sim.race_d["race_time"] = 180.0
+	_refresh(h, sim)
+	t.ok(h.text_of("banner") == "Start within 1:00 or you are out (DNS)", "1:00 warning: " + h.text_of("banner"))
+	t.ok(h.race.banner != null and h.race.banner.tint == RaceHudValues.Tint.YELLOW, "in yellow")
+	# at the limit: the DNS ghost, another boat's in the feed
+	var got := []
+	h.hud_event.connect(func(k: String, _d: Dictionary) -> void: got.append(k))
+	sim.race_d["race_time"] = 240.0
+	sim.boats_d[0]["ghost"] = true
+	sim.boats_d[0]["ghost_reason"] = RaceText.Ghost.DNS
+	sim.boats_d[0]["code"] = 3
+	sim.boats_d[2]["ocs_scored"] = true
+	sim.race_ev = [_rev(RaceText.Ev.GHOSTED, {"boat": 0, "ghost": RaceText.Ghost.DNS})]
+	_refresh(h, sim)
+	_refresh(h_ocs, sim, 2)
+	sim.race_ev = []
+	t.ok(h.text_of("banner") == "DID NOT START: no start within 4:00" and h.race.banner.full,
+		"DNS: the full-width banner (%s)" % h.text_of("banner"))
+	t.ok(got.has("dns") and h.race.race_over and h.race.end_reason == "ghost", "her race is over")
+	t.ok(h_ocs.feed_text().has("You did not start"), "another boat's DNS in the feed: %s" % str(h_ocs.feed_text()))
+	t.ok(h_ocs.text_of("banner") == "Not returned: you score OCS", "OCS released: " + h_ocs.text_of("banner"))
+	sim.race_d["race_time"] = 250.0
+	_refresh(h_ocs, sim, 2, 100)
+	t.ok(h_ocs.text_of("banner") == "", "once")
+	h.free()
+	h_ocs.free()
+	h_started.free()
+
+
 # ---- §7, §4 ------------------------------------------------------------------------------------------------------
 
 func test_next_mark() -> void:
@@ -276,7 +401,7 @@ func test_next_mark() -> void:
 	t.ok(r.vmg > 0.0, "VMG on a run is positive towards the leeward mark (%.2f)" % r.vmg)
 	t.near(r.target_speed, 3.5, 1e-3, "target speed on a run: V_dn")
 	t.near(h.dial_reference(), deg_to_rad(150.0), 1e-6, "run: coloured against the downwind VMG angle")
-	t.ok(r.next_name == "Gate Gate left / Gate right" and r.next_sides.size() == 2, "gate: both buoys' arrows: " + r.next_name)
+	t.ok(r.next_name == "Gate left / right" and r.next_sides.size() == 2, "gate: both buoys' arrows: " + r.next_name)
 	t.near(r.next_dist, (Vector2(60, 700) + 3.5 * Vector2(sin(psi_run), cos(psi_run))).distance_to(Vector2(20, 100)) - 1.0,
 		1e-2, "gate: the nearer buoy")
 	# sailing away from the mark: VMC negative (a reach)
@@ -387,9 +512,11 @@ func test_position() -> void:
 	h.race.names = {1: "Nora"}
 	_refresh(h, sim)
 	t.ok(h.text_of("rank") == "2 / 3", "rank: " + h.text_of("rank"))
-	t.ok(h.text_of("gap") == "Leader  +100 m  +0:18 @ Windward", "gap to the leader at the common split: " + h.text_of("gap"))
-	t.ok(h.text_of("ahead") == "Ahead  Nora  +100 m" and h.text_of("behind") == "Behind  Boat 3  -100 m",
-		"%s | %s" % [h.text_of("ahead"), h.text_of("behind")])
+	t.ok(h.text_of("gap") == "Leader  Nora  +100 m  +0:18 @ Windward",
+		"the leader named, the gap at the common split: " + h.text_of("gap"))
+	t.ok(h.text_of("ahead") == "" and h.text_of("behind") == "Behind  Boat 3  -100 m",
+		"no ahead line when the boat ahead leads (the leader line names her): '%s' | %s" % [h.text_of("ahead"),
+			h.text_of("behind")])
 	# the order flips: shown only after it has held for 2 s
 	sim.order = PackedInt32Array([0, 1, 2])
 	_refresh(h, sim, 0, 39)
@@ -425,6 +552,69 @@ func test_position() -> void:
 	_refresh(h, sim)
 	var rows := h.ranking_text()
 	t.ok(h.ranking_panel.visible and rows.size() == 3 and rows[0].begins_with("1  Boat 3"), "ranking list: %s" % str(rows))
+	h.free()
+
+
+func test_opponents() -> void:
+	t.begin("opponents with a face: the leader named, the boat ahead with a time gap, sail numbers (hud.md §10)")
+	var sim := RaceStubSim.new(4)
+	sim.race_d["state"] = RaceText.RaceState.RACING
+	sim.race_d["race_time"] = 300.0
+	for b in 4:
+		sim.boats_d[b]["started"] = true
+		sim.boats_d[b]["next"] = 2
+		sim.boats_d[b]["last_rounded"] = 1
+		sim.put(b, 100.0 * b, 500.0, PI, 3.0)
+	sim.boats_d[0]["D"] = 1500.0
+	sim.boats_d[1]["D"] = 1400.0
+	sim.boats_d[2]["D"] = 1600.0
+	sim.boats_d[3]["D"] = 1450.0
+	sim.order = PackedInt32Array([1, 3, 0, 2])
+	sim.splits = {"0:1": 250.0, "1:1": 232.0, "2:1": 260.0, "3:1": 245.0}
+	var h := _hud(sim)
+	var r := h.race
+	r.names = {1: "Nora", 2: "Ivo", 3: "Kestrel"}
+	r.boat_names = {0: "Sirocco", 1: "Nora", 2: "Ivo", 3: "Kestrel"}
+	r.sail_numbers = {0: "7", 1: "12", 2: "3", 3: "21"}
+	r.ai_levels = {1: "Expert", 2: "Easy", 3: "Pro"}
+	h.density_auto = false
+	h.density = Hud.Density.RACE
+	_refresh(h, sim)
+	t.ok(h.text_of("gap") == "Leader  Nora  +100 m  +0:18 @ Windward", "leader named: " + h.text_of("gap"))
+	t.ok(h.text_of("ahead") == "Ahead  Kestrel  +50 m  +0:05 @ Windward",
+		"the boat ahead with her split gap: " + h.text_of("ahead"))
+	var bug := _page_texts(h.bug_block)
+	t.ok(h.has_item("bug_ahead") and bug.has(h.text_of("gap")) and bug.has(h.text_of("ahead"))
+		and not bug.has(h.text_of("behind")), "Race density: the leader and the boat ahead, not the one behind: %s"
+		% str(bug))
+	h.density = Hud.Density.GLANCE
+	h.frame(0.3)
+	bug = _page_texts(h.bug_block)
+	t.ok(not bug.has(h.text_of("gap")) and not bug.has(h.text_of("ahead")), "Glance: no gap lines: %s" % str(bug))
+	h.density = Hud.Density.DATA
+	h.frame(0.3)
+	bug = _page_texts(h.bug_block)
+	t.ok(bug.has(h.text_of("ahead")) and bug.has("Behind  Ivo  -100 m"), "Data: ahead and behind: %s" % str(bug))
+	# the boat ahead rounds the next mark: her gap is the estimate over V_ref, marked ~, with no split label
+	sim.boats_d[3]["last_rounded"] = 2
+	sim.boats_d[3]["next"] = 3
+	_refresh(h, sim)
+	t.ok(r.ahead_estimate and h.text_of("ahead").begins_with("Ahead  Kestrel  +50 m  ~+")
+		and not h.text_of("ahead").contains("@"), "between splits the estimate: " + h.text_of("ahead"))
+	t.near(r.ahead_time, 50.0 / r._v_ref(sim, 0), 1e-6, "estimate = distance / V_ref")
+	# the ranking list: sail numbers, the boat and skipper as the results name them (menus.md §5)
+	h.show_ranking = true
+	_refresh(h, sim)
+	var rows := h.ranking_text()
+	t.ok(rows.size() == 4 and rows[0] == "1  12  Nora  [AI · Expert]    " and rows[1].begins_with("2  21  Kestrel  [AI · Pro]  +50 m")
+		and rows[2].begins_with("3  7  Sirocco  [You]  +100 m"), "ranking rows: %s" % str(rows))
+	var tab := _page_texts(h.ranking_panel)
+	t.ok(tab.has("SAIL") and tab.has("SKIPPER") and tab.has("21") and tab.has("KESTREL") and tab.has("AI · Pro"),
+		"ranking table: a Sail column: %s" % str(tab))
+	for rw in r.ranking_rows():
+		var b := int(rw["boat"])
+		t.ok(rw["name"] == r.boat_label(b) and rw["skipper"] == r.skipper_label(b) and rw["sail"] == r.sail_numbers[b],
+			"row %d named as in the results: %s, %s, %s" % [b, rw["sail"], rw["name"], rw["skipper"]])
 	h.free()
 
 
@@ -588,18 +778,18 @@ func test_penalties_prompts() -> void:
 		"turn_gybes": 0, "deadline_s": 32.4, "received": 1, "turning_for_penalty": false}
 	_refresh(h, sim)
 	sim.rules_ev = []
-	t.ok(h.text_of("banner") == "PENALTY: Port tack keeps clear of starboard (Nora)", "penalty banner: " + h.text_of("banner"))
+	t.ok(h.text_of("banner") == "PENALTY · RULE 10", "penalty banner, short (hud.md §12.2): " + h.text_of("banner"))
 	t.ok(h.penalty_panel.visible and h.text_of("pen_head") == "Penalty: Port tack keeps clear of starboard (Nora)",
 		h.text_of("pen_head"))
 	t.ok(h.text_of("pen_deadline") == "Deadline  0:32", "deadline: " + h.text_of("pen_deadline"))
-	t.ok(h.text_of("pen_turn") == "Sail clear and turn: one tack and one gybe", h.text_of("pen_turn"))
-	# turning: the turn as a number, TACK lit
+	t.ok(h.text_of("pen_turn") == "Sail clear, then one full turn", h.text_of("pen_turn"))
+	# turning: the turn as a number in the ring (no state text), TACK lit
 	sim.rules_d[0]["turning_for_penalty"] = true
 	sim.rules_d[0]["turn_progress"] = deg_to_rad(-210.0)
 	sim.rules_d[0]["turn_tacks"] = 1
 	_refresh(h, sim)
-	t.ok(h.text_of("pen_turn") == "Turn: 210°" and h.turn_view.turn_deg > 209.9 and h.turn_view.tack_done
-		and not h.turn_view.gybe_done, "turn progress: " + h.text_of("pen_turn"))
+	t.ok(h.text_of("pen_turn") == "" and h.turn_view.turn_deg > 209.9 and h.turn_view.tack_done
+		and not h.turn_view.gybe_done, "turn progress in the ring, no state text: '%s'" % h.text_of("pen_turn"))
 	var turn_texts := h.turn_view.primitives().filter(func(q: Dictionary) -> bool: return q["k"] == "text") \
 		.map(func(q: Dictionary) -> String: return q["text"])
 	var turn_arcs := h.turn_view.primitives().filter(func(q: Dictionary) -> bool: return q["k"] == "arc")
@@ -609,7 +799,7 @@ func test_penalties_prompts() -> void:
 	sim.put(0, 0, 985, 0.7, 3.0)
 	sim.race_d["race_type"] = RaceText.RACE_MATCH
 	_refresh(h, sim)
-	t.ok(h.text_of("pen_turn") == "Turn: 210°", "no zone guess near the mark: " + h.text_of("pen_turn"))
+	t.ok(h.text_of("pen_turn") == "", "no zone guess near the mark: '%s'" % h.text_of("pen_turn"))
 	sim.rules_d[0]["turn_in_zone"] = true
 	_refresh(h, sim)
 	t.ok(h.text_of("pen_turn") == "Not counted: inside the zone", h.text_of("pen_turn"))
@@ -620,7 +810,7 @@ func test_penalties_prompts() -> void:
 	sim.rules_d[0]["turning_for_penalty"] = false
 	sim.rules_d[0]["turn_progress"] = 0.0
 	_refresh(h, sim)
-	t.ok(h.text_of("pen_turn") == "Sail clear and turn: one tack and one gybe", "no reset inferred: "
+	t.ok(h.text_of("pen_turn") == "Sail clear, then one full turn", "no reset inferred: "
 		+ h.text_of("pen_turn"))
 	# each reset reason from the core, shown for 3 s
 	var texts := {RaceText.TurnReset.PAUSED: "Turn reset: paused", RaceText.TurnReset.REVERSED: "Turn reset: turned back",
@@ -636,7 +826,7 @@ func test_penalties_prompts() -> void:
 	_refresh(h, sim, 0, RaceHudValues.RESET_TICKS - 2)
 	t.ok(h.text_of("pen_turn") == "Turn reset: mark rounded", "reset text over the new turn: " + h.text_of("pen_turn"))
 	_refresh(h, sim, 0, 3)
-	t.ok(h.text_of("pen_turn") == "Turn: 15°", "reset text gone after 3 s: " + h.text_of("pen_turn"))
+	t.ok(h.text_of("pen_turn") == "", "reset text gone after 3 s: '%s'" % h.text_of("pen_turn"))
 	sim.rules_d[0]["turning_for_penalty"] = false
 	sim.rules_d[0]["turn_progress"] = 0.0
 	sim.rules_d[0]["turn_reset"] = RaceText.TurnReset.NONE
@@ -685,10 +875,25 @@ func test_penalties_prompts() -> void:
 	_refresh(h, sim)
 	sim.rules_ev = []
 	t.ok(h.text_of("banner") == "DISQUALIFIED: penalty not taken within 2 minutes", h.text_of("banner"))
-	# protest prompt with its 8 s countdown, wired into PlayerControls
+	# protest prompt with its 8 s countdown, wired into PlayerControls; online only (controls.md §2): offline neither
+	# the protest nor the hail prompt shows and the hooks say no, so H and P send nothing
 	var pc := PlayerControls.new()
 	h.frame(0.01, pc)
 	t.ok(not pc.protest_prompt.call(), "no protest prompt")
+	t.ok(not Bindings.online_play, "no online play yet: hail and protest are off")
+	sim.rules_ev = [_uev(RaceText.Rev.PROTESTABLE, {"boat": 1, "other": 0, "rule": R.R11, "deadline": 8.0})]
+	_refresh(h, sim)
+	sim.rules_ev = []
+	h.frame(0.01, pc)
+	t.ok(h.race.protest_prompt() and not pc.protest_prompt.call() and h.text_of("prompt") == "",
+		"offline: a protestable incident shows no prompt and P sends nothing")
+	sim.hail = {"available": true, "hailed_by": 1}
+	_refresh(h, sim)
+	t.ok(not pc.hail_available.call() and not pc.hailed.call() and h.text_of("prompt") == "",
+		"offline: no hail prompt and H sends nothing")
+	sim.hail = {}
+	# the online code path stays (behind Bindings.online_play)
+	Bindings.online_play = true
 	sim.rules_ev = [_uev(RaceText.Rev.PROTESTABLE, {"boat": 1, "other": 0, "rule": R.R11, "deadline": 8.0})]
 	_refresh(h, sim)
 	sim.rules_ev = []
@@ -702,10 +907,20 @@ func test_penalties_prompts() -> void:
 	sim.hail = {"available": true, "hailed_by": -1}
 	_refresh(h, sim)
 	t.ok(pc.hail_available.call() and h.text_of("prompt") == "Hail: room to tack [H]", "hail button: " + h.text_of("prompt"))
+	# the prompt names the live binding (controls.md §3 Prompts): a rebound key; on the pad, which has no hail
+	# button, the key still
+	Bindings.set_slot("hail", 0, ["key", KEY_J, ""])
+	Bindings.pad_last = true
+	_refresh(h, sim)
+	t.ok(h.text_of("prompt") == "Hail: room to tack [J]", "rebound, pad last: " + h.text_of("prompt"))
+	Bindings.pad_last = false
+	DefaultBindings.apply_to_input_map()
 	sim.hail = {"available": false, "hailed_by": 1}
 	_refresh(h, sim)
 	t.ok(pc.hailed.call() and h.text_of("prompt") == "Nora hails for room to tack: tack, or reply [H] you tack",
 		h.text_of("prompt"))
+	Bindings.online_play = false
+	sim.hail = {}
 	h.free()
 
 
@@ -754,9 +969,11 @@ func test_results_feed() -> void:
 	_refresh(h, sim, 0, RaceHudValues.CARD_TICKS)
 	var rows := h.results_text_rows()
 	t.ok(h.race.results_final and h.results_panel.visible and h.results_title == "Results", "final results shown")
-	t.ok(rows.size() == 3 and rows[0] == ["1", "Nora", "", "Expert", "0:23:20.00", "", "", "1"], "row 1: %s" % str(rows[0]))
-	t.ok(rows[1][4] == "0:23:32.35" and rows[1][5] == "+0:12" and rows[1][1] == "You", "row 2: %s" % str(rows[1]))
-	t.ok(rows[2][4] == "0:25:00.00 proj." and rows[2][3] == "Pro", "projected AI finish marked: %s" % str(rows[2]))
+	t.ok(rows.size() == 3 and rows[0] == ["1", "", "Nora", "AI · Expert", "0:23:20.00", "", "", "1"],
+		"row 1 (place, sail, boat, skipper as on the results screen): %s" % str(rows[0]))
+	t.ok(rows[1][4] == "0:23:32.35" and rows[1][5] == "+0:12" and rows[1][2] == "You" and rows[1][3] == "You",
+		"row 2: %s" % str(rows[1]))
+	t.ok(rows[2][4] == "0:25:00.00 proj." and rows[2][3] == "AI · Pro", "projected AI finish marked: %s" % str(rows[2]))
 	h.free()
 
 
@@ -768,7 +985,7 @@ func test_assists_text() -> void:
 	var table := {
 		"laylines": [true, true, false], "layline_distance": [true, true, false], "zone": [true, true, false],
 		"radar_colours": [true, true, false], "shift": [true, true, false], "burn_bias": [true, true, false],
-		"shadow_view": [true, false, false], "sail_hint": [true, false, false],
+		"sail_hint": [true, false, false],
 	}
 	var ok := true
 	for k in table:
@@ -862,20 +1079,21 @@ func test_density() -> void:
 	var G := Hud.Density.GLANCE
 	var RC := Hud.Density.RACE
 	var D := Hud.Density.DATA
-	var data_only := ["vmg_kn", "awa", "sog", "cog", "aws", "heel_bar"]
+	var data_only := ["vmg_kn", "awa", "sog", "cog", "twd", "aws"]
+	var race_cells := ["hdg", "heel_bar"]  # the cluster at Race and Data (hud.md §16.3); "tws" is at every level
 	# pre-start
 	var sim := _pre_sim()
 	var h := _hud(sim)
 	_refresh(h, sim, 0, 5)
 	t.ok(h.phase() == "pre", "phase pre: " + h.phase())
 	var g := _items_at(h, G)
-	t.ok(_has_all(g, ["bsp", "twa_dial", "start_min", "radar", "helm"]) and _has_none(g, ["hdg", "bug",
-		"wind_page", "start_full", "feed"]), "pre-start Glance: %s" % str(g))
+	t.ok(_has_all(g, ["bsp", "tws", "twa_dial", "start_min", "radar", "helm"]) and _has_none(g, race_cells + ["bug",
+		"start_full", "feed"]), "pre-start Glance: %s" % str(g))
 	var rc := _items_at(h, RC)
-	t.ok(_has_all(rc, ["hdg", "start_full", "wind_page", "bug", "feed"]) and _has_none(rc, data_only + ["cue", "target"]),
+	t.ok(_has_all(rc, race_cells + ["start_full", "feed_own"]) and _has_none(rc, data_only + ["bug", "feed"]),
 		"pre-start Race: %s" % str(rc))
 	var d := _items_at(h, D)
-	t.ok(_has_all(d, data_only + ["bug_lap"]), "pre-start Data: %s" % str(d))
+	t.ok(_has_all(d, race_cells + data_only + ["bug", "bug_lap", "feed"]), "pre-start Data: %s" % str(d))
 	h.frame(0.3)
 	t.ok(not _page_texts(h.inst_page).has("SPEED / TARGET") and not _page_texts(h.inst_page).has("TARGET"),
 		"pre-start: no target speed")
@@ -887,26 +1105,38 @@ func test_density() -> void:
 	_refresh(h, sim, 0, 200)
 	t.ok(h.phase() == "beat", "phase beat: " + h.phase())
 	g = _items_at(h, G)
-	t.ok(_has_all(g, ["bsp", "twa_dial", "bug", "feed_own"]) and _has_none(g, ["cue", "hdg", "target", "wind_page",
-		"shift", "bug_lap", "feed"] + data_only), "beat Glance: %s" % str(g))
+	t.ok(_has_all(g, ["bsp", "tws", "twa_dial", "bug", "feed_own"]) and _has_none(g, ["cue", "target", "shift",
+		"bug_lap", "bug_gap", "bug_ahead", "mark_eta", "feed"] + race_cells + data_only), "beat Glance: %s" % str(g))
 	h.frame(0.3)
 	var page := _page_texts(h.inst_page)
-	t.ok(page.has("BOAT SPEED") and page.has("TWA") and not page.has("SPEED / TARGET") and not page.has("HEADING")
-		and not " ".join(page).contains("%"), "Glance page: speed and the TWA dial, no target: %s" % str(page))
-	t.ok(h.radar.compact and not h.wind_page.visible and h.bug_block.visible, "Glance: small radar, no wind page")
+	t.ok(page.has("BOAT SPEED") and page.has("TRUE WIND") and page.has("TWA") and not page.has("SPEED / TARGET")
+		and not page.has("HEADING") and not " ".join(page).contains("%"),
+		"Glance page: speed, the true wind speed and the TWA dial, no target: %s" % str(page))
+	t.ok(h.radar.compact and h.bug_block.visible and not page.has("HEEL") and not page.has("TWD"),
+		"Glance: small radar, no heel and no TWD on the page")
+	var tws_prims := h.inst_page.primitives().filter(func(q: Dictionary) -> bool:
+		return q["k"] == "text" and q["text"] == h.value_of("tws"))
+	t.ok(tws_prims.size() == 1 and is_equal_approx(tws_prims[0]["size"], roundf(52.0 * h._k))
+		and HudPaint.page_size(h) == Vector2(654, 150),
+		"Glance: the true wind speed at 52 on a 654 x 150 page (%s)" % str(tws_prims))
 	rc = _items_at(h, RC)
-	t.ok(_has_all(rc, ["hdg", "wind_page", "shift", "bug_lap", "feed"]) and _has_none(rc,
-		data_only + ["bug_gaps", "hint", "cue", "target"]), "beat Race: %s" % str(rc))
+	t.ok(_has_all(rc, race_cells + ["shift", "bug_gap", "bug_ahead", "mark_eta", "feed_own"]) and _has_none(rc,
+		data_only + ["bug_lap", "bug_gaps", "mark_brg", "feed", "hint", "cue", "target"]),
+		"beat Race: the racer's list and nothing more: %s" % str(rc))
 	h.frame(0.3)
 	page = _page_texts(h.inst_page)
-	t.ok(page.has("HEADING") and not page.has("TARGET") and not page.has("SOG") and h.wind_page.visible,
-		"Race page: heading, no target, wind page: %s" % str(page))
+	t.ok(page.has("HEADING") and page.has("TRUE WIND") and page.has("HEEL") and not page.has("TARGET")
+		and not page.has("SOG") and not page.has("VMG") and not page.has("TWD"),
+		"Race page: heading, true wind and heel with the dial, no target, no Data cells: %s" % str(page))
+	t.ok(h.get_node_or_null("Wind") == null and h.feed_block.position.y == HudStyle.margins(h._screen_size()).y,
+		"no wind page: the top right holds the feed at the margin")
 	d = _items_at(h, D)
-	t.ok(_has_all(d, data_only + ["bug_gaps", "hint"]), "beat Data: %s" % str(d))
+	t.ok(_has_all(d, data_only + ["bug_ahead", "bug_lap", "bug_gaps", "mark_brg", "feed", "hint"]), "beat Data: %s" % str(d))
 	h.frame(0.3)
 	page = _page_texts(h.inst_page)
 	t.ok(page.has("SOG") and page.has("COG") and page.has("AWS") and not page.has("POLAR %") and page.has("HEEL")
-		and page.has("VMG") and page.has("AWA"), "Data page: %s" % str(page))
+		and page.has("VMG") and page.has("AWA") and page.has("TRUE WIND") and page.has("TWD"),
+		"Data page, the wind on it: %s" % str(page))
 	# the assist still decides: no sail hint below Full, no shift on Minimal
 	h.assist = Hud.Assist.STANDARD
 	t.ok(not _items_at(h, D).has("hint"), "sail hint needs the Full assist")
@@ -923,7 +1153,8 @@ func test_density() -> void:
 	h.frame(0.3)
 	t.ok(h.phase() == "penalty" and h.penalty_panel.visible and h.shown("rules") and h.alerts_block.visible,
 		"Glance keeps the penalty panel and the rules line")
-	t.ok(not h.has_item("hdg") and h.has_item("bsp"), "penalty at Glance: speed and TWA dial only")
+	t.ok(not h.has_item("hdg") and h.has_item("bsp") and h.has_item("tws"),
+		"penalty at Glance: speed, the true wind speed and the TWA dial only")
 	t.ok(_items_at(h, RC).has("hdg"), "penalty at Race: as the leg")
 	h.free()
 	# rounding
@@ -1014,7 +1245,7 @@ func test_density_key_and_settings() -> void:
 
 
 func test_name_tags_and_penalty_turn() -> void:
-	t.begin("name tags within 50 m or selected, no penalty ring, the next-mark arrow by camera (hud.md §16.4, §12.1, §7.1)")
+	t.begin("name tags: boats to watch, all within 50 m, off, selected; no penalty ring; the next-mark arrow by camera (hud.md §16.4, §12.1, §7.1)")
 	var sim := RaceStubSim.new(3)
 	sim.race_d["state"] = RaceText.RaceState.RACING
 	sim.race_d["race_time"] = 100.0
@@ -1046,7 +1277,15 @@ func test_name_tags_and_penalty_turn() -> void:
 	var d2 := Vector2(sim.states[2].pos_x, sim.states[2].pos_y - 400.0).length()
 	t.near(d2, 55.0, 0.01, "boat 2 at 55 m")
 	var names := h.name_tags().map(func(g: Dictionary) -> String: return g["name"])
-	t.ok(names == ["NORA"], "tag on the boat at 45 m only: %s" % str(names))
+	t.ok(names.is_empty() and h.show_names and not h.names_all,
+		"watch (the default): no tag on a boat at 45 m without a rules relation: %s" % str(names))
+	var nkey := RawInput.new()
+	nkey.pressed.append(&"boat_names")
+	h.ui_input(nkey)
+	h.frame(0.01)
+	t.ok(h.names_all and h.text_of("message") == Hud.NOTE_NAMES_ALL, "boat_names: every boat nearby, with its note")
+	names = h.name_tags().map(func(g: Dictionary) -> String: return g["name"])
+	t.ok(names == ["NORA"], "all: tag on the boat at 45 m only: %s" % str(names))
 	h.select_next()
 	t.ok(h.selected.keys() == [1], "select key: nearest first")
 	h.select_next()
@@ -1058,9 +1297,22 @@ func test_name_tags_and_penalty_turn() -> void:
 	t.ok(mast != null and h.pick_at(mast) == 2 and h.selected.has(2), "click on a boat selects it")
 	t.ok(h.pick_at(mast) == 2 and not h.selected.has(2), "a second click clears it")
 	t.ok(h.pick_at(Vector2(2.0, 2.0)) == -1, "a click on empty water picks nothing")
-	h.show_names = false
-	t.ok(h.name_tags().is_empty(), "boat_names off: no tags")
-	h.show_names = true
+	h.ui_input(nkey)
+	h.frame(0.01)
+	t.ok(not h.show_names and not h.names_all and h.name_tags().is_empty() and h.text_of("message") == Hud.NOTE_NAMES_OFF,
+		"boat_names again: off, no tags, with its note")
+	h.ui_input(nkey)
+	h.frame(0.01)
+	t.ok(h.show_names and not h.names_all and h.text_of("message") == Hud.NOTE_NAMES_WATCH,
+		"boat_names again: back to boats to watch")
+	# watch: the boat at 45 m gets her tag once she has a rules relation to the viewed boat
+	sim.pairs_a = [sim.pair(0, 1, {"kc_giver": 0, "kc_holder": 1, "kc_rule": RaceText.Rule.R10})]
+	_refresh(h, sim)
+	names = h.name_tags().map(func(g: Dictionary) -> String: return g["name"])
+	t.ok(h.has_relation(1) and names == ["NORA"], "watch: the boat with a rules relation at 45 m is tagged: %s" % str(names))
+	sim.pairs_a = []
+	_refresh(h, sim)
+	t.ok(not h.has_relation(1) and h.name_tags().is_empty(), "the relation gone, the tag goes")
 	# penalty turn: nothing drawn round the boat in any camera
 	var R := RaceText.Rule
 	sim.rules_d[0] = {"pending": [{"rule": R.R10, "other": 1, "count": 1}], "turn_progress": deg_to_rad(120.0),
@@ -1263,37 +1515,27 @@ func test_boat_card() -> void:
 	h.frame(0.3)
 	h.refresh_text()
 	var c := h.card
-	var me := sim.states[0]
-	var her := sim.states[3]
-	var d := Vector2(her.pos_x - me.pos_x, her.pos_y - me.pos_y)
 	t.ok(c["head"] == "SLO 7 · AI EXPERT" and c["name"] == "MAJA", "header: %s / %s" % [c["head"], c["name"]])
 	t.ok(c["place"] == "1" and c["fleet"] == 4, "place 1 / 4 from the shown order")
-	t.near(c["d_m"], d.length(), 1e-6, "distance from the boat states")
-	t.ok(c["dist"] == HudStyle.split_unit(HudFormat.distance(d.length())), "distance text %s" % str(c["dist"]))
-	var brg := Frames.compass(d.x, d.y)
-	t.near(c["brg_rad"], brg, 1e-9, "bearing to her")
-	t.ok(c["brg"][0] == HudFormat.compass_deg(brg) and c["brg"][1] == "· " + HudFormat.relative_bearing(Frames.wrap_pi(brg - me.psi)).to_upper(),
-		"bearing text %s" % str(c["brg"]))
-	t.ok(c["speed"][0] == HudFormat.speed_kn(her.v) and c["hdg"][0] == HudFormat.compass_deg(her.psi),
-		"speed %s kn, heading %s" % [c["speed"][0], c["hdg"][0]])
-	t.ok(c["hdg"][1] == ("S" if her.twa > 0.0 else "P"), "her tack letter %s (TWA %.0f)" % [c["hdg"][1], rad_to_deg(her.twa)])
+	t.ok(not c.has("dist") and not c.has("brg") and not c.has("speed") and not c.has("hdg"),
+		"no distance, bearing, speed or heading cell (hud.md §16.7)")
 	t.ok(c["course"] == "Next Windward · 25 m ahead of you", "course line: %s" % c["course"])
-	t.ok(c["rules"] == "YOU KEEP CLEAR" and c["rule_text"] == "Port tack keeps clear of starboard (10)"
-		and (c["rules_col"] as Color).is_equal_approx(HudStyle.PORT), "rules: %s, %s" % [c["rules"], c["rule_text"]])
+	t.ok(c["rules"] == "YOU KEEP CLEAR · RULE 10" and int(c["rule"]) == R.R10 and not c.has("rule_text")
+		and (c["rules_col"] as Color).is_equal_approx(HudStyle.PORT), "rules, one line: %s" % c["rules"])
 	t.ok(c["penalty"] == "1 PENALTY OWED · TURNING", "penalty: %s" % c["penalty"])
 	t.ok((c["col"] as Color).is_equal_approx(HudStyle.PORT), "her tag colour is the radar's (red: I keep clear)")
 	h.layout_now()
 	t.ok(h.card_block.visible and h.card_block.position.y + h.card_block.size.y <= h.inst_page.position.y,
 		"the card sits left, over the instrument page")
 	var texts := _page_texts(h.card_block)
-	t.ok(texts.has("MAJA") and texts.has("YOU KEEP CLEAR") and texts.has("1 PENALTY OWED · TURNING"),
-		"the card draws its rows")
+	t.ok(texts.has("MAJA") and texts.has("YOU KEEP CLEAR · RULE 10") and texts.has("1 PENALTY OWED · TURNING")
+		and not texts.has("DIST") and not texts.has("HDG"), "the card draws its rows and no cells: %s" % str(texts))
 	# boat 1: she gives me room, breached; a player with no sail number
 	h.select(1)
 	h.refresh_text()
 	c = h.card
-	t.ok(c["head"] == "AI PRO" and c["rules"] == "SHE GIVES YOU ROOM · BREACH" and c["rule_text"] == "Give mark-room (18.2)"
-		and not c.has("penalty"), "boat 1: %s, %s, %s" % [c["head"], c["rules"], c["rule_text"]])
+	t.ok(c["head"] == "AI PRO" and c["rules"] == "SHE GIVES YOU ROOM · RULE 18.2 · BREACH" and not c.has("penalty"),
+		"boat 1: %s, %s" % [c["head"], c["rules"]])
 	t.ok(c["course"] == "Next Windward · 25 m behind you", "boat 1 course: %s" % c["course"])
 	h.select(2)
 	h.refresh_text()
@@ -1365,11 +1607,11 @@ func test_tack_point_no_line() -> void:
 
 
 func test_card_fits() -> void:
-	t.begin("the boat card fits: 1280 x 800 and 1080 x 1920, UI scale 80 % to 130 %, every density")
+	t.begin("the boat card fits: 1920 x 1080, 1280 x 800 and 1080 x 1920, UI scale 80 % to 130 %, every density")
 	var R := RaceText.Rule
 	var bad := []
 	var checked := 0
-	for scr in [Vector2(1280, 800), Vector2(1080, 1920), Vector2(1280, 720)]:
+	for scr in [Vector2(1920, 1080), Vector2(1280, 800), Vector2(1080, 1920), Vector2(1280, 720)]:
 		for sname in ["beat", "penalty"]:
 			for scale in [0.8, 1.0, 1.3]:
 				for lvl in 3:
@@ -1446,7 +1688,7 @@ static func _text_rects(h: Hud) -> Array:
 
 
 func test_text_fits() -> void:
-	t.begin("every text fits at 1280 x 800 and in portrait at 1080 x 1920, UI scale 80 % to 130 %")
+	t.begin("every text fits at 1920 x 1080, 1280 x 800 and in portrait at 1080 x 1920, UI scale 80 % to 130 %")
 	var R := RaceText.Rule
 	var scenarios := {}
 	var pre := _pre_sim()
@@ -1462,7 +1704,7 @@ func test_text_fits() -> void:
 	var bad := []
 	var blocks_bad := []
 	var checked := 0
-	for scr in [Vector2(1280, 800), Vector2(1080, 1920)]:
+	for scr in [Vector2(1920, 1080), Vector2(1280, 800), Vector2(1080, 1920)]:
 		var tag := "" if scr.x > scr.y else "portrait "
 		for sname in scenarios:
 			for scale in [0.8, 1.0, 1.3]:
@@ -1491,14 +1733,14 @@ func test_text_fits() -> void:
 							var c: Dictionary = rects[j]
 							if (a["r"] as Rect2).grow(-1.0).intersects((c["r"] as Rect2).grow(-1.0)):
 								bad.append("%s: '%s' (%s) overlaps '%s' (%s)" % [what, a["t"], a["b"], c["t"], c["b"]])
+					for p in HudLayoutCheck.problems(h, h.screen_size):
+						blocks_bad.append("%s: %s" % [what, p])
 					if tag != "":
-						for p in HudLayoutCheck.problems(h, h.screen_size):
-							blocks_bad.append("%s: %s" % [what, p])
 						if not h.radar.compact:
 							blocks_bad.append("%s: radar not compact" % what)
 					h.free()
 	t.ok(bad.is_empty(), "%d texts checked, %d problems: %s" % [checked, bad.size(), str(bad.slice(0, 8))])
-	t.ok(blocks_bad.is_empty(), "portrait: no block over another, all on screen, compact radar (%d problems: %s)" % [
+	t.ok(blocks_bad.is_empty(), "no block over another, all on screen, compact radar in portrait (%d problems: %s)" % [
 		blocks_bad.size(), str(blocks_bad.slice(0, 6))])
 	# portrait defaults and scale (hud.md §16.5)
 	t.ok(Hud.default_density(Vector2(1080, 1920)) == Hud.Density.GLANCE, "portrait: default Glance at 1080 x 1920")
@@ -1560,7 +1802,7 @@ func test_course_map() -> void:
 	t.ok(h.map_open and h.map_view.visible, "the map key opens it")
 	# what it hides and what stays over it
 	t.ok(h.race_panel.visible and h.race_panel.get_index() > h.map_view.get_index(), "the alert lane stays over it")
-	var hidden := [h.radar, h.inst_page, h.helm_block, h.world, h.bug_block, h.feed_block, h.wind_page, h.next_panel,
+	var hidden := [h.radar, h.inst_page, h.helm_block, h.world, h.bug_block, h.feed_block, h.next_panel,
 		h.card_block, h.ranking_panel]
 	t.ok(hidden.all(func(b: CanvasItem) -> bool: return not b.visible), "radar, instruments, helm, world tags hidden")
 	var m := h.map_view
@@ -1585,6 +1827,20 @@ func test_course_map() -> void:
 			want_names.append(CourseMapView.gate_label(h.race.mark_label(st["marks"][0]), h.race.mark_label(st["marks"][1])))
 	t.ok(not want_names.is_empty() and want_names.all(func(n: String) -> bool: return map_texts.has(n)),
 		"every rounding mark named on the map: %s" % str(want_names))
+	# the close hint names the map binding on the device used last (controls.md §3 Prompts), rebinding included
+	var close_hint := func() -> String:
+		for q in m.primitives():
+			if q["k"] == "text" and (q["text"] as String).ends_with("CLOSE"):
+				return q["text"]
+		return ""
+	t.ok(map_texts.has("M  CLOSE"), "keyboard: M  CLOSE")
+	Bindings.pad_last = true
+	t.ok(CourseMapView.close_text() == "D-PAD UP  CLOSE", "gamepad: " + CourseMapView.close_text())
+	Bindings.pad_last = false
+	Bindings.set_slot("map", 0, ["key", KEY_K, ""])
+	t.ok(CourseMapView.close_text() == "K  CLOSE", "rebound: " + CourseMapView.close_text())
+	DefaultBindings.apply_to_input_map()
+	t.ok(close_hint.call() != "", "the hint is drawn: " + str(close_hint.call()))
 	t.ok(m.drawn.get(2) == HudStyle.TINTS[T.GREY], "ghost grey")
 	var me_px: Vector2 = m.icons.get(0, Vector2.INF)
 	var mark_icon := false
@@ -1806,6 +2062,7 @@ func test_core_race() -> void:
 	var pen_ok := true
 	var feeds := {}
 	var closed := false
+	var finish_card := {}  # the player's finish card, caught while it shows (5 s, hud.md §13.1)
 	var events := []
 	h.hud_event.connect(func(k: String, d: Dictionary) -> void: events.append(k))
 	var n := 0
@@ -1824,6 +2081,8 @@ func test_core_race() -> void:
 				closed = true
 		if h.race.banner != null:
 			banners[h.race.banner.text] = true
+		if finish_card.is_empty() and h.race.card.get("kind", "") == "finish":
+			finish_card = h.race.card.duplicate()
 		for l in h.race.feed:
 			feeds[l.text] = true
 		var r := h.race
@@ -1886,8 +2145,9 @@ func test_core_race() -> void:
 	t.ok(radar_ok, "radar colours follow the core's pair records (%d pair ticks)" % pairs_seen)
 	t.ok(pen_ok, "penalty panel follows the core's pending penalties")
 	t.ok(bool(rb0["finished"]), "the boat finished")
-	t.ok(h.race.card.get("kind", "") == "finish" and h.race.race_over and h.race.end_reason == "finished",
-		"finish card and race over: %s" % str(h.race.card))
+	# the card lasts 5 s of race time; the other boat may finish later than that, so it is checked when it showed
+	t.ok(finish_card.get("kind", "") == "finish" and h.race.race_over and h.race.end_reason == "finished",
+		"finish card and race over: %s" % str(finish_card))
 	for i in RaceHudValues.CARD_TICKS:
 		sim.step()
 		h.tick(sim, 0)
@@ -1939,8 +2199,10 @@ func test_scene_race() -> void:
 	t.ok(hud.text_of("clock").begins_with("Warning in") or hud.text_of("clock").begins_with("Start in"),
 		"countdown: " + hud.text_of("clock"))
 	t.ok(hud.ranking_panel.visible and rows.size() == 4, "ranking list held open through ui_input")
-	var badges := rows.filter(func(r: String) -> bool: return r.contains("[Expert]"))
+	var badges := rows.filter(func(r: String) -> bool: return r.contains("[AI · Expert]"))
 	t.ok(badges.size() == 3, "AI badges from the sim (%d)" % badges.size())
+	t.ok(rows.all(func(r: String) -> bool: return r.split("  ")[1].is_valid_int()),
+		"every ranking row carries the sail number of her livery: %s" % str(rows))
 	t.ok(hud.race.contacts.size() == 3, "three boats on the radar")
 	raw.held.erase(&"rankings")
 	sc.call("step_frame", 1.0 / 30.0)
@@ -2047,15 +2309,20 @@ func test_ladder_lines() -> void:
 		var e: Array = lad[key]
 		var d: Vector2 = e[1] - e[0]
 		t.ok(absf(d.normalized().dot(lad["axis"])) < 1e-6, "%s square to the axis" % key)
-	var o := Vector2(0, 400)
-	var s := Vector2(sim.states[1].pos_x, sim.states[1].pos_y)
-	t.ok(Geometry2D.get_closest_point_to_segment(o, lad["own_w"][0], lad["own_w"][1]).distance_to(o) < 1e-3
-		and Geometry2D.get_closest_point_to_segment(s, lad["her_w"][0], lad["her_w"][1]).distance_to(s) < 1e-3,
-		"each line through its boat")
+	# both heading north: the bows are half a hull length ahead of the hull reference points
+	var o := Vector2(0, 400 + 0.5 * sim.class_info(0).loa)
+	var s := Vector2(sim.states[1].pos_x, sim.states[1].pos_y + 0.5 * sim.class_info(1).loa)
+	t.ok((lad["own_w"][0] as Vector2).distance_to(o) < 1e-3 and (lad["her_w"][0] as Vector2).distance_to(s) < 1e-3,
+		"each line starts at its boat's bow")
+	var own_d: Vector2 = lad["own_w"][1] - lad["own_w"][0]
+	var her_d: Vector2 = lad["her_w"][1] - lad["her_w"][0]
+	t.ok(own_d.dot(s - o) > 0.0 and her_d.dot(o - s) > 0.0, "each line runs towards the other boat")
+	t.ok(own_d.length() >= absf(s.x - o.x) + Hud.LADDER_PAST - 1e-3 and own_d.length() >= Hud.LADDER_MIN - 1e-3
+		and her_d.length() >= absf(s.x - o.x) + Hud.LADDER_PAST - 1e-3, "each line past the other boat's line (%.0f m)" % own_d.length())
 	var gain := (s.y - o.y) / sim.class_info(0).loa
 	t.near(float(lad["gain"]), gain, 1e-3, "her lead along the axis in hull lengths (%.2f)" % gain)
 	t.ok(lad["text"] == "%.1f L AHEAD" % gain, "label: %s" % lad["text"])
-	t.ok(count.call(own_col) >= 2 and count.call(her_col) >= 2, "both lines drawn, a gap at each boat (%d, %d runs)" % [
+	t.ok(count.call(own_col) >= 1 and count.call(her_col) >= 1, "both lines drawn (%d, %d runs)" % [
 		count.call(own_col), count.call(her_col)])
 	t.ok(h.world.primitives().any(func(q: Dictionary) -> bool: return q["k"] == "text" and q["text"] == lad["text"]),
 		"the gain label drawn")
@@ -2174,20 +2441,35 @@ func test_hoist_cue() -> void:
 			var bars := h.helm_notes.primitives().filter(func(q: Dictionary) -> bool: return q["k"] == "rect" \
 				and (q["col"] as Color).is_equal_approx(HudStyle.MARK))
 			t.ok(bars.size() == 1, "%s: its progress bar" % tag)
-			var texts := []
-			for b in [h.helm_block, h.helm_notes] + h.gauge_views.filter(func(g: TrimGaugeView) -> bool: return g.visible):
-				var o := HudLayoutCheck.offset(h, b)
-				for q in b.primitives():
-					if q["k"] == "text" and q["text"] != "":
-						var r := HudCanvas.prim_rect(q)
-						r.position += o
-						texts.append([q["text"], r])
-			var over := []
-			for i in texts.size():
-				for j in range(i + 1, texts.size()):
-					if (texts[i][1] as Rect2).grow(-1.0).intersects((texts[j][1] as Rect2).grow(-1.0)):
-						over.append("%s / %s" % [texts[i][0], texts[j][0]])
+			var overlaps := func() -> Array:
+				var texts := []
+				for b in [h.helm_block, h.helm_notes] + h.gauge_views.filter(func(g: TrimGaugeView) -> bool: return g.visible):
+					var o := HudLayoutCheck.offset(h, b)
+					for q in b.primitives():
+						if q["k"] == "text" and q["text"] != "":
+							var r := HudCanvas.prim_rect(q)
+							r.position += o
+							texts.append([q["text"], r])
+				var over := []
+				for i in texts.size():
+					for j in range(i + 1, texts.size()):
+						if (texts[i][1] as Rect2).grow(-1.0).intersects((texts[j][1] as Rect2).grow(-1.0)):
+							over.append("%s / %s" % [texts[i][0], texts[j][0]])
+				return over
+			var over: Array = overlaps.call()
 			t.ok(over.is_empty(), "%s: no two helm texts overlap %s" % [tag, str(over)])
+			# the sail strip (hud.md §5.3) at Race and Data, and the sail state word (§5.2) in the sheet value's place
+			# with manual trim: inside the strip and over nothing
+			var strip := _page_texts(h.helm_block).has("2 CODE ZERO")
+			t.ok(strip == (lvl != Hud.Density.GLANCE), "%s: the sail strip %s" % [tag, "shown" if strip else "not shown"])
+			sim.ctrls[0].let_fly = true
+			_refresh(h, sim, 0, 1)
+			h.frame(0.3)
+			over = overlaps.call()
+			var bottom := h.helm_block.extent().end.y <= h.helm_block.size.y + 0.5
+			t.ok(_page_texts(h.helm_block).has("LET FLY") and over.is_empty() and bottom,
+				"%s: LET FLY in the strip, no overlap %s, inside it" % [tag, str(over)])
+			sim.ctrls[0].let_fly = false
 			var greyed := h.gauge_views.filter(func(g: TrimGaugeView) -> bool: return g.visible and g.greyed)
 			var tell := greyed.any(func(g: TrimGaugeView) -> bool: return _page_texts(g).has(g.telltale.to_upper()))
 			t.ok((lvl == Hud.Density.GLANCE or not greyed.is_empty()) and not tell,

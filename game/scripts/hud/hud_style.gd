@@ -6,6 +6,8 @@ extends RefCounted
 const INK := Color("#06121B")
 const PAPER := Color("#F5F8FA")
 const MIST := Color(0.961, 0.973, 0.98, 0.66)
+## hud.md §16.2: the caps labels and captions, quieter than the values they name
+const LABEL := Color(0.961, 0.973, 0.98, 0.55)
 const HAIR := Color(0.961, 0.973, 0.98, 0.42)
 const MARK := Color("#FFD23F")
 const GHOST := Color(0.961, 0.973, 0.98, 0.35)
@@ -69,9 +71,10 @@ static func set_palette(name: String) -> void:
 ## The family at a weight (500, 600, 700) with tabular figures and `tracking` (em) between the letters.
 static func font(weight := 600, tracking := 0.0, size_px := 16) -> Font:
 	var spacing := int(roundf(tracking * size_px))
-	var key := "%d:%d" % [weight, spacing]
-	if _fonts.has(key):
-		return _fonts[key]
+	var key := (weight << 16) + spacing + 32768
+	var have: Variant = _fonts.get(key)
+	if have != null:
+		return have
 	var base: Font = load(FONT_FILES.get(weight, FONT_FILES[600]))
 	var fv := FontVariation.new()
 	fv.base_font = base

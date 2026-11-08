@@ -15,7 +15,9 @@ extends RefCounted
 ##
 ## params: kind (Kind), mode (Mode), furling, fill_gain, fill_curve, flutter_amp, flutter_rate, flutter_rate_max,
 ## twist_top, camber, tack_line_max, furl_radius, boom_pivot, boom_axis, mast_step, mast_axis, fwd, port, up, phi,
-## clearance, mast_head (§7.4; set_obstacles(sails) before each update of a flying sail).
+## clearance, mast_head (§7.4; set_obstacles(sails) before each update of a flying sail); a lofted kite (§6.5):
+## model "loft", loft_awa (the measured AWAs, rad, rising), loft_shapes (per AWA every vertex's local position in
+## grid order, concatenated), loft_depth, loft_trim.
 
 enum Kind { MAIN, HEADSAIL, ASYM, SYM }
 ## BOOM: the main about the boom axis; LUFF: jib, genoa, code zero about the luff; SPRIT: asymmetric on a fixed
@@ -48,6 +50,36 @@ const CLEW_STEP := 0.01
 const CLEW_ITER := 2
 const CLEW_FADE := Vector2(1.3089969, 1.8325957)  # faded out as |beta| goes round the bow
 const CLEW_AWA := Vector2(0.7853982, 1.1344640)  # and in with the AWA over the kite's lowest angles
+## §4.1 the luff and leech curl reach this share of the chord in from the edge; `forward` holds the corners over this
+## share of Sl; `tack_rise` fades out over this share of Sl from the tack
+const CURL_BAND := 0.25
+const HOLD := 0.35
+const TACK_REACH := 0.5
+## §6.5 the lofted belly crosses to the other side as sin(beta + awa) passes +-LOFT_SIDE; the whole kite's turn off
+## the main, the jib and the mast: at most LOFT_EASE_MAX (rad; LOFT_STAY_MAX for a kite on a pole, which also keeps
+## off the forestay, a last resort), in at most LOFT_EASE_STEPS steps
+const LOFT_SIDE := 0.1
+const LOFT_EASE_MAX := 0.5
+const LOFT_STAY_MAX := 1.8
+## §6.5 the drawn whole-kite turn moves at most this fast (rad/s) from the last update's
+const LOFT_EASE_RATE := 0.6
+## §6.5 ... and its belly crosses to the other side at most this fast (per second; 2: a full crossing in 1 s)
+const LOFT_SIDE_RATE := 2.0
+## §6.5 a flogging kite: its side held to leeward forward of the beam (faded out from |AWA| LOFT_FLOG_UP0 over
+## LOFT_FLOG_UP1, rad), its luff collapsing over this share of the chord
+const LOFT_FLOG_UP0 := 70.0 * PI / 180.0
+const LOFT_FLOG_UP1 := 40.0 * PI / 180.0
+const LOFT_FLOG_LUFF := 0.35
+## §6.5 a lofted kite on a pole keeps this share of the foretriangle base ahead of the forestay (the hard rule)
+const LOFT_STAY_CLEAR := 0.04
+const LOFT_EASE_STEPS := 12
+## §6.5 after its first step, the turn's solve looks only at vertices this many clearances near the worst; it keeps
+## LOFT_MARGIN margins (horizontal, §7.4), so the true distance up by the head, where the sails lean, keeps one
+const LOFT_NEAR := 2.0
+const LOFT_MARGIN := 1.2
+## §6.5 |beta| over which the trim and the turn off the obstacles fade in from the centreline, and from where and over
+## how much they fade out round the bow (rad)
+const LOFT_FADE := Vector3(0.1, 1.7453293, 1.0471976)
 
 var rows := 0
 var cols := 0
@@ -70,6 +102,19 @@ var furl_radius := 0.05
 var clearance := 0.0
 var has_mast_head := false
 var mast_head := Vector3.UP
+## §7.4 the forestay (tack fitting, hounds) of a flying sail on a pole, its wall half width and margin
+var has_stay := false
+var stay0 := Vector3.ZERO
+var stay1 := Vector3.ZERO
+var stay_w := 0.0
+var stay_c := 0.0
+var loft_stay_c := 0.0
+var loft_stay := false
+var stay_on := true
+var _turn_set := false
+var _turn_step := 0.0
+var _turn_prev := 0.0
+var _side_prev := 1.0
 var fwd := Vector3(0, 0, 1)
 var port := Vector3(1, 0, 0)
 var up := Vector3(0, 1, 0)
@@ -114,6 +159,27 @@ var _d0row := PackedFloat32Array()  # §7.7 the camber of each row before the cl
 var _kd := 0.0                       # §7.7 the draw-in and draw-down of the last update
 var _kl := 0.0
 
+## §4.1 the kite set parameters read per update (the rest shape the per-row and per-vertex tables at set-up)
+var belly_aft := 0.5
+var belly_up := 0.5
+var twist_exp := 1.5
+var twist_lo := 0.0
+var twist_hi := 0.0
+var twist_run := 0.0
+var foot_sag := 0.0
+var foot_sag_h := 0.35
+var head_drop := 0.0
+var clew_lift := 0.0
+var clew_out := 0.0
+var forward := 0.0
+var tack_rise := 0.0
+var stay_head := 0.3
+var stay_luff := 0.5
+var stay_leech := 0.3
+var _grow := PackedFloat32Array()   # per row: the girth scale
+var _hold := PackedFloat32Array()   # per vertex: the corners' hold of `forward`
+var _rise := PackedFloat32Array()   # per vertex: the share of `tack_rise`
+
 ## drivers kept between frames
 var phi := 0.0
 var s_b := 1.0
@@ -126,6 +192,13 @@ var _ease := 0.0
 ## §7.6 the working lead block on starboard (model axes), with the flag
 var has_lead := false
 var sheet_lead := Vector3.ZERO
+## §6.5 a lofted kite: its measured AWAs and shapes (grid order, one block per AWA), depth scale and trim
+var loft := false
+var _loft_awa := PackedFloat32Array()
+var _loft := PackedVector3Array()
+var loft_depth := 1.0
+var loft_trim := 0.0
+var _turn := 0.0      # §6.5 the turn about the luff of the last update, before the ease
 var _fa := 0.0        # §7.6 the flying shape's share this update (the main's stop weight)
 var _clew0 := Vector3.ZERO  # §7.6 the clew as placed, before the clearance push
 var _tack_d := PackedFloat32Array()  # §7.3 rest distance of each vertex from the tack (the tack pin)
@@ -181,8 +254,58 @@ func configure(rest_mid: PackedVector3Array, r: int, c: int, p: Dictionary) -> b
 	sheet_lead = p.get("sheet_lead", Vector3.ZERO)
 	has_mast_head = p.has("mast_head")
 	mast_head = p.get("mast_head", mast_step + mast_axis)
+	# §4.1 the kite set parameters: the keys given over the defaults of the kind (none on a main or headsail)
+	var kite := kind == Kind.ASYM or kind == Kind.SYM
+	var ks := KiteSet.defaults("spinnaker_asym" if kind == Kind.ASYM else "spinnaker_sym")
+	if kite:
+		for key in ks:
+			if p.has(key):
+				ks[key] = float(p[key])
+	belly_aft = ks["belly_aft"]
+	belly_up = ks["belly_up"]
+	twist_exp = ks["twist_exp"] if kite else 1.5
+	twist_lo = ks["twist_awa_lo"]
+	twist_hi = ks["twist_awa_hi"]
+	twist_run = ks["twist_run"]
+	foot_sag = ks["foot_sag"] if kite else 0.0
+	foot_sag_h = ks["foot_sag_h"]
+	head_drop = ks["head_drop"]
+	clew_lift = ks["clew_lift"]
+	clew_out = ks["clew_out"]
+	forward = ks["forward"]
+	tack_rise = ks["tack_rise"]
+	stay_head = ks["stay_head"]
+	stay_luff = ks["stay_luff"]
+	stay_leech = ks["stay_leech"]
+	loft_depth = ks["loft_depth"] if kite else 1.0
+	loft_trim = ks["loft_trim"] if kite else 0.0
+	# §6.5 the lofted shapes, when the set block picks the loft and the sidecar has them
+	loft = false
+	_turn = 0.0
+	if kite and String(p.get("model", "hinge")) == "loft" and p.get("loft_awa") != null:
+		_loft_awa = PackedFloat32Array(p["loft_awa"])
+		_loft = PackedVector3Array(p.get("loft_shapes", PackedVector3Array()))
+		loft = _loft_awa.size() >= 1 and _loft.size() == _loft_awa.size() * r * c
+	has_stay = mode == Mode.POLE and clearance > 0.0 and p.has("forestay_tack") and p.has("hounds")
+	if has_stay:
+		stay0 = p["forestay_tack"]
+		stay1 = p["hounds"]
+		var dm := stay0 - mast_step
+		var jb := (dm - mast_axis * dm.dot(mast_axis)).length()  # the foretriangle base
+		stay_w = float(ks["stay_width"]) * jb
+		stay_c = maxf(float(ks["stay_clear"]) * jb, clearance)
+	# §6.5 a lofted kite, on a pole or a sprit, keeps ahead of the forestay (the hard rule)
+	loft_stay = loft and clearance > 0.0 and p.has("forestay_tack") and p.has("hounds")
+	if loft_stay:
+		stay0 = p["forestay_tack"]
+		stay1 = p["hounds"]
+		var dm2 := stay0 - mast_step
+		loft_stay_c = LOFT_STAY_CLEAR * (dm2 - mast_axis * dm2.dot(mast_axis)).length()
 	_obs = []
 	_ease = 0.0
+	_turn_set = false
+	_turn_prev = 0.0
+	_side_prev = 1.0
 	tack = rest_mid[0]
 	head = rest_mid[(rows - 1) * cols]
 	lh = (head - tack).normalized()
@@ -225,6 +348,18 @@ func configure(rest_mid: PackedVector3Array, r: int, c: int, p: Dictionary) -> b
 	_trow.resize(rows)
 	_trow.fill(0.0)
 	_prof.resize(n)
+	_grow.resize(rows)
+	_grow.fill(1.0)
+	# §6.3, §6.4, §4.1: the camber's height profile, the draft's exponent, the girth and the edge curls
+	var pk: float = ks["depth_peak_h"]
+	var cf: float = 1.0 - float(ks["depth_foot"])
+	var chd: float = 1.0 - float(ks["depth_head"])
+	var ql: float = log(0.5) / log(float(ks["draft_low"]))
+	var dq: float = log(0.5) / log(float(ks["draft_head"])) - ql
+	var df: float = ks["draft_from_h"]
+	var gm: float = ks["girth_mid"]
+	var lcu: float = ks["luff_curl"]
+	var rcu: float = ks["leech_curl"]
 	for i in rows:
 		for j in cols:
 			var k := i * cols + j
@@ -234,30 +369,55 @@ func configure(rest_mid: PackedVector3Array, r: int, c: int, p: Dictionary) -> b
 		_c[i] = rest_mid[i * cols + cols - 1].distance_to(rest_mid[i * cols])
 		_amid[i] = 0.5 * (_a[i * cols] + _a[i * cols + cols - 1])
 		_hrow[i] = _h[i * cols]
-		var cr := clampf(1.0 - _hrow[i] / CLEW_H, 0.0, 1.0)
+		var cr := clampf(1.0 - _hrow[i] / float(ks["clew_h"] if kite else CLEW_H), 0.0, 1.0)
 		_crow[i] = cr * cr * cr
 		_u0row[i] = _u[i * cols]
 		_ulrow[i] = _u[i * cols + cols - 1]
-		# §6.3 (asymmetric: deepest at 0.3 of the height, the draft forward) and §6.4 (symmetric)
+		# §6.3 (asymmetric: deepest at 0.3 of the height, the draft forward) and §6.4 (symmetric: full depth from
+		# the foot to mid height, the draft in the middle), by the set parameters of §4.1
 		var hr := _hrow[i]
-		if kind == Kind.ASYM:
-			var lo := (0.3 - hr) / 0.3
-			var hi := (hr - 0.3) / 0.7
-			_prow[i] = 1.0 - 0.2 * lo * lo if hr < 0.3 else 1.0 - 0.55 * hi * hi
-			var t := clampf((hr - 0.55) / 0.45, 0.0, 1.0)
-			var q := 0.8 + 0.6 * t * t * (3.0 - 2.0 * t)
-			for j in cols:
-				_prof[i * cols + j] = sin(PI * pow(_uc[i * cols + j], q))
-		else:
-			var hh := 2.0 * hr - 1.0
-			_prow[i] = 1.0 - 0.45 * hh * hh
+		if kite:
+			var lo := (pk - hr) / pk
+			var hi := (hr - pk) / (1.0 - pk)
+			_prow[i] = 1.0 - cf * lo * lo if hr < pk else 1.0 - chd * hi * hi
+			var t := clampf((hr - df) / (1.0 - df), 0.0, 1.0)
+			var q := ql + dq * t * t * (3.0 - 2.0 * t)
+			var b := 1.0 - 2.0 * hr if hr < 0.5 else 2.0 * hr - 1.0
+			_grow[i] = gm + (float(ks["girth_foot"] if hr < 0.5 else ks["girth_head"]) - gm) * b * b
+			var fh := 4.0 * hr * (1.0 - hr)  # the edge curls, none at the corners
 			for j in cols:
 				var uc := _uc[i * cols + j]
-				_prof[i * cols + j] = 4.0 * uc * (1.0 - uc)
+				var pr := 0.0
+				if kind == Kind.ASYM:
+					pr = sin(PI * pow(uc, q))
+				else:
+					var x := uc if q == 1.0 else pow(uc, q)
+					pr = 4.0 * x * (1.0 - x)
+				if lcu != 0.0:
+					var bl := clampf(1.0 - uc / CURL_BAND, 0.0, 1.0)
+					pr += lcu * bl * bl * fh
+				if rcu != 0.0:
+					var br := clampf(1.0 - (1.0 - uc) / CURL_BAND, 0.0, 1.0)
+					pr += rcu * br * br * fh
+				_prof[i * cols + j] = pr
 	furl_radius = float(p.get("furl_radius", 0.02 + 0.006 * sa))
 	_tack_d.resize(n)
 	for k in n:
 		_tack_d[k] = rest_mid[k].distance_to(rest_mid[0])
+	# §4.1 the corners' hold of `forward` and the share of `tack_rise`, from the rest distances to the corners
+	_hold.resize(n)
+	_hold.fill(0.0)
+	_rise.resize(n)
+	_rise.fill(0.0)
+	if kite:
+		var rr := HOLD * sl
+		var hc := rest_mid[(rows - 1) * cols]
+		var cc := rest_mid[cols - 1]
+		for k in n:
+			_hold[k] = Frames.smoothstep01(_tack_d[k] / rr) * Frames.smoothstep01(rest_mid[k].distance_to(hc) / rr) \
+					* Frames.smoothstep01(rest_mid[k].distance_to(cc) / rr)
+			var w := 1.0 - minf(_tack_d[k] / (TACK_REACH * sl), 1.0)
+			_rise[k] = w * w
 	_fa = 0.0
 	_ec.resize(n)
 	_ec.fill(0.0)
@@ -304,14 +464,6 @@ static func fill(v: float, g: float, k: float) -> float:
 	return (1.0 if v >= 0.0 else -1.0) * 0.75 * g * m
 
 
-static func _sgn(x: float) -> float:
-	return 1.0 if x >= 0.0 else -1.0
-
-
-static func _wrap_pi(x: float) -> float:
-	return fposmod(x + PI, TAU) - PI
-
-
 ## sail_visuals.md §5.2, §5.3 and the twist side of §7.1; every frame, paused with the game.
 func advance(dt: float, aws: float, awa: float, backed: bool) -> void:
 	dt = clampf(dt, 0.0, DT_MAX)
@@ -320,10 +472,10 @@ func advance(dt: float, aws: float, awa: float, backed: bool) -> void:
 	var k := 1.0 - exp(-dt / TAU_SMOOTH)
 	s_b += ((-1.0 if backed else 1.0) - s_b) * k
 	if not _tl_set:
-		tl = -_sgn(awa)
+		tl = -Frames.sgn(awa)
 		_tl_set = true
 	else:
-		tl += (-_sgn(awa) - tl) * k
+		tl += (-Frames.sgn(awa) - tl) * k
 
 
 func get_phase() -> float:
@@ -340,10 +492,6 @@ func get_backed_factor() -> float:
 
 func set_backed_factor(v: float) -> void:
 	s_b = v
-
-
-func get_twist_side() -> float:
-	return tl
 
 
 func set_twist_side(v: float) -> void:
@@ -391,9 +539,12 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 	if n == 0:
 		return
 	if not _tl_set:
-		tl = -_sgn(awa)
+		tl = -Frames.sgn(awa)
 		_tl_set = true
 	var shiver := clampf(luff_shiver, 0.0, 1.0)
+	if loft:
+		_update_loft(phase, progress, beta, gamma, shiver, awa, aws)
+		return
 	var amp := flutter_amp * sa
 	# §7: the swing S and the rotation about the (swung) luff or the boom axis
 	var s_t := Transform3D.IDENTITY
@@ -406,11 +557,11 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 			ax = boom_axis
 		Mode.SPRIT:
 			var lim := asin(minf(1.0, tack_line_max * sl / r_h))
-			ge = _sgn(gamma) * minf(absf(gamma), lim)
-			s_t = _about(head, up, ge)
+			ge = Frames.sgn(gamma) * minf(absf(gamma), lim)
+			s_t = Frames.about(head, up, ge)
 		Mode.POLE:
 			ge = gamma
-			s_t = _about(mast_step, mast_axis, ge)
+			s_t = Frames.about(mast_step, mast_axis, ge)
 	if mode == Mode.SPRIT or mode == Mode.POLE:
 		piv = s_t * tack
 		ax = (s_t.basis * lh).normalized()
@@ -424,22 +575,22 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 	var f_fly := 0.0
 	var wv := Vector3.ZERO
 	if kind == Kind.MAIN:
-		var b := fill(sin(_wrap_pi(beta + awa)), fill_gain, fill_curve)
-		d_cam = _sgn(b) * 4.0 * sa * b * b
+		var b := fill(sin(Frames.wrap_pi(beta + awa)), fill_gain, fill_curve)
+		d_cam = Frames.sgn(b) * 4.0 * sa * b * b
 	elif kind == Kind.HEADSAIL:
 		var b := fill(sin(beta), fill_gain, fill_curve) * s_b
-		d_cam = _sgn(b) * 4.0 * sa * b * b
+		d_cam = Frames.sgn(b) * 4.0 * sa * b * b
 		if cam_cap > 0.0:
 			var dm := cam_cap * sa / 0.2362
 			d_cam = dm * tanh(d_cam / dm)
-		_jcam = _sgn(b) * JIB_CAMBER * tanh(absf(b) / JIB_FILL) if b != 0.0 else 0.0
+		_jcam = Frames.sgn(b) * JIB_CAMBER * tanh(absf(b) / JIB_FILL) if b != 0.0 else 0.0
 	else:
 		if kind == Kind.SYM:
 			f_fly = absf(fill(sin(beta), fill_gain, fill_curve))
 		else:
 			f_fly = fill_gain * clampf(aws / KNOT, 3.0, 6.0) / 6.0
 		var uw := fwd * cos(awa) - port * sin(awa)
-		wv = Vector3(uw.dot(ap) * 0.5 / fill_curve, uw.dot(lp) * 0.5, uw.dot(np))
+		wv = Vector3(uw.dot(ap) * belly_aft / fill_curve, uw.dot(lp) * belly_up, uw.dot(np))
 		wv = wv.normalized() if wv.length_squared() > 1e-12 else Vector3(0, 0, 1)
 		var fc := camber * minf(f_fly, 1.15)
 		for i in rows:
@@ -448,13 +599,13 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 	# §7.1 to §7.3 the row twist (an asymmetric spinnaker's opens with the AWA)
 	var tw := twist_top
 	if kind == Kind.ASYM:
-		var ta := clampf((absf(awa) - deg_to_rad(60.0)) / deg_to_rad(70.0), 0.0, 1.0)
-		var tr := clampf((PI - absf(awa)) / deg_to_rad(25.0), 0.0, 1.0)
+		var ta := clampf((absf(awa) - twist_lo) / (twist_hi - twist_lo), 0.0, 1.0)
+		var tr := clampf((PI - absf(awa)) / twist_run, 0.0, 1.0)
 		tw *= ta * ta * (3.0 - 2.0 * ta) * tr * tr * (3.0 - 2.0 * tr)
 	# (signed; the asymmetric spinnaker's on the side away from the wind at once: it is zero where awa changes sign)
 	for i in rows:
-		_trow[i] = -_sgn(awa) * tw * (1.0 - pow(1.0 - _hrow[i], 2.5)) if kind == Kind.ASYM \
-				else tl * tw * pow(_hrow[i], 1.5)
+		_trow[i] = -Frames.sgn(awa) * tw * (1.0 - pow(1.0 - _hrow[i], twist_exp)) if kind == Kind.ASYM \
+				else tl * tw * pow(_hrow[i], twist_exp)
 	# §8.1 which shape
 	var up_shape := phase == 3 or phase == 4 or kind == Kind.MAIN
 	var p := 1.0
@@ -468,7 +619,7 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 		p = clampf(p, 0.0, 1.0)
 	_local(phase, up_shape, p, d_cam, amp, shiver, wv)
 	# §7.4 the ease of a flying sail off the other sails (the head lies on the luff axis)
-	var hd := s_t * head
+	var hd := s_t * (head - lh * (head_drop * sl))  # §4.1 the head as dropped
 	_tack_at = s_t * tack
 	var clearing := clearance > 0.0 and (not _obs.is_empty() or has_mast_head)
 	_ease = 0.0
@@ -477,12 +628,12 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 		_ease = _ease_for(beta, s_t, piv, ax, base, hd)
 	else:
 		_secs = []  # no obstacles: none left over from the last update
-	var es := _sgn(beta) * _ease
+	var es := Frames.sgn(beta) * _ease
 	# §7.7 the clew set by its sheet (with the sail as eased): the low rows again with the solved draw-in, draw-down
 	_kd = 0.0
 	_kl = 0.0
-	var g_c := (1.0 - _smoothstep01((absf(_wrap_pi(beta)) - CLEW_FADE.x) / (CLEW_FADE.y - CLEW_FADE.x))) \
-			* _smoothstep01((absf(awa) - CLEW_AWA.x) / (CLEW_AWA.y - CLEW_AWA.x))
+	var g_c := (1.0 - Frames.smoothstep01((absf(Frames.wrap_pi(beta)) - CLEW_FADE.x) / (CLEW_FADE.y - CLEW_FADE.x))) \
+			* Frames.smoothstep01((absf(awa) - CLEW_AWA.x) / (CLEW_AWA.y - CLEW_AWA.x))
 	if kind == Kind.ASYM and has_lead and g_c > 0.0:
 		var kk := _clew_set(beta, base + es, piv, ax, s_t, wv)
 		_kd = g_c * kk.x
@@ -497,7 +648,7 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 	# §7 placement, row by row with the twist toward leeward
 	for i in rows:
 		var th := base + _trow[i] + es
-		var xr := _about(piv, ax, th) * s_t
+		var xr := Frames.about(piv, ax, th) * s_t
 		for j in cols:
 			var k := i * cols + j
 			var lc := _loc[k]
@@ -513,9 +664,289 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 		elif phase == 5:
 			_fa = 1.0 - pow(p, 0.3)
 	_clew0 = _mid[cols - 1]
+	if _fa > 0.0 and (forward != 0.0 or tack_rise != 0.0):
+		_shift()
+	if has_stay and _fa > 0.0:
+		_stay()
 	if clearing:
 		_push(awa, hd)
 	_layers(np)
+
+
+## §6.5 a lofted kite: the measured shapes blended by the AWA, scaled by the fill, the belly on the side the wind
+## blows it to, then placed whole: turned about its luff by the core's sheet angle (and the trim), and further out
+## only as far as the main, the jib and the mast need. No local bending.
+func _update_loft(phase: int, progress: float, beta: float, gamma: float, shiver: float, awa: float,
+		aws: float) -> void:
+	var s_t := Transform3D.IDENTITY
+	var ge := 0.0
+	if mode == Mode.SPRIT:
+		var lim := asin(minf(1.0, tack_line_max * sl / r_h))
+		ge = Frames.sgn(gamma) * minf(absf(gamma), lim)
+		s_t = Frames.about(head, up, ge)
+	elif mode == Mode.POLE:
+		ge = gamma
+		s_t = Frames.about(mast_step, mast_axis, ge)
+	var piv := s_t * tack
+	var ax := (s_t.basis * lh).normalized()
+	# the measured shapes by the AWA (smoothstep between neighbours, held beyond the ends)
+	var m := _loft_awa.size()
+	var x := absf(Frames.wrap_pi(awa))
+	var i0 := 0
+	var i1 := 0
+	var t := 0.0
+	if x >= _loft_awa[m - 1]:
+		i0 = m - 1
+		i1 = m - 1
+	elif x > _loft_awa[0]:
+		while i0 + 2 < m and x >= _loft_awa[i0 + 1]:
+			i0 += 1
+		i1 = i0 + 1
+		t = Frames.smoothstep01((x - _loft_awa[i0]) / (_loft_awa[i1] - _loft_awa[i0]))
+	var dep := minf(fill_gain * clampf(aws / KNOT, 3.0, 6.0) / 6.0, 1.0) * loft_depth
+	var sd := clampf(sin(Frames.wrap_pi(beta + awa)) / LOFT_SIDE, -1.0, 1.0)
+	# a flogging kite (the shiver: on the wind line, or flown beyond its usable angle) keeps its belly to leeward
+	# forward of the beam, its fill breathing and its luff collapsing and refilling, the flutter three times as hard
+	var w_up := 1.0 - Frames.smoothstep01((absf(Frames.wrap_pi(awa)) - LOFT_FLOG_UP0) / LOFT_FLOG_UP1)
+	var kf := shiver * w_up  # forward of the beam: abaft it a luffing kite (a gybe) only shivers
+	var side := sd * (3.0 - sd * sd) / 2.0
+	var side_f := side + (Frames.sgn(awa) - side) * minf(1.0, 2.0 * kf)
+	# the belly crosses over at most at LOFT_SIDE_RATE per second (a gybe turns it inside out over a visible time)
+	if _turn_set and _turn_step > 0.0:
+		var lim_s := LOFT_SIDE_RATE * _turn_step
+		side_f = _side_prev + clampf(side_f - _side_prev, -lim_s, lim_s)
+	_side_prev = side_f
+	var breath := 1.0 - kf * (0.3 + 0.2 * sin(phi) + 0.15 * sin(2.3 * phi + 1.0))
+	var luff_c := kf * (0.5 + 0.5 * sin(1.7 * phi + 0.5))
+	var i2 := 0.33 * flutter_amp * shiver * (1.0 + 2.0 * kf)
+	var fly := PackedVector3Array()
+	fly.resize(n)
+	for k in n:
+		var a := _loft[i0 * n + k]
+		var lf := a + (_loft[i1 * n + k] - a) * t
+		var fl := Vector3(_a[k], _l[k], 0.0)
+		fl += (lf - fl) * (dep * breath)
+		fl.z *= side_f
+		if luff_c > 0.0 and _uc[k] < LOFT_FLOG_LUFF:
+			var r := 1.0 - _uc[k] / LOFT_FLOG_LUFF
+			fl.z *= 1.0 - luff_c * r * r
+		if i2 > 0.0:  # luffing: the belly breathes, strongest where it is deep, travelling aft
+			var q := phi - 7.0 * _uc[k]
+			fl += Vector3(0.1 * i2 * sin(q) * absf(fl.z), 0.0, i2 * cos(q) * fl.z)
+		fly[k] = fl
+	# the turn about the luff: the core's sheet angle (as the hinge model's, §7.3), plus the trim
+	# the trim and the turn off the obstacles fade out where sgn(beta) flips: on the centreline and round the bow
+	var wb := absf(Frames.wrap_pi(beta))
+	var es := Frames.sgn(beta) * Frames.smoothstep01(wb / LOFT_FADE.x) * (1.0 - Frames.smoothstep01((wb - LOFT_FADE.y) / LOFT_FADE.z))
+	var th := beta - ge + es * loft_trim
+	_turn = th
+	# §8.1 which shape: the hoist and drop of §8.4, §8.5 toward the flying shape, the tack on its fitting
+	var up_shape := phase == 3 or phase == 4
+	var p := 1.0
+	if not up_shape:
+		if phase == 2 or phase == 5:
+			p = clampf(progress, 0.0, 1.0)
+		else:
+			p = 0.0
+	for k in n:
+		if up_shape:
+			_loc[k] = fly[k]
+		elif phase == 5:
+			_loc[k] = _drop(k, p, fly[k], true)
+		else:
+			_loc[k] = _hoist(k, p, fly[k])
+	if not up_shape:
+		var dt0 := _loc[0] - Vector3(_a[0], _l[0], 0.0)
+		if dt0.length_squared() > 0.0:
+			for k in n:
+				var w := 1.0 - clampf(_tack_d[k] / (TACK_PIN * sl), 0.0, 1.0)
+				if w > 0.0:
+					_loc[k] -= dt0 * (w * w)
+	for i in rows:
+		_trow[i] = 0.0
+	var hd := s_t * head
+	_tack_at = piv
+	_ease = 0.0
+	if clearance > 0.0 and (not _obs.is_empty() or has_mast_head or loft_stay):
+		if not _obs.is_empty():
+			_sections(s_t, piv, ax, th)
+		else:
+			_secs = []
+		stay_on = wb <= LOFT_FADE.y  # not while an asymmetric goes round the bow in a gybe
+		_ease = _loft_ease(es, awa, s_t, piv, ax, th, hd)
+	# the drawn turn moves at most LOFT_EASE_RATE from the last update's over the time since (a placement's first
+	# update, or a step of 0, takes it at once)
+	var turned := es * _ease  # the turn as drawn, out to the side of sgn(beta)
+	if _turn_set and _turn_step > 0.0:
+		var lim := LOFT_EASE_RATE * _turn_step
+		turned = _turn_prev + clampf(turned - _turn_prev, -lim, lim)
+	_turn_prev = turned
+	_turn_set = true
+	var xr := Frames.about(piv, ax, th + turned) * s_t
+	for k in n:
+		var lc := _loc[k]
+		_mid[k] = xr * (tack + ah * lc.x + lh * lc.y + nh * lc.z)
+	_fa = 0.0
+	if up_shape:
+		_fa = 1.0
+	elif phase == 2:
+		var kh := clampf((p - 0.9) / 0.1, 0.0, 1.0)
+		_fa = kh * kh
+	elif phase == 5:
+		_fa = 1.0 - pow(p, 0.3)
+	_clew0 = _mid[cols - 1]
+	_layers(xr.basis * nh)
+
+
+## §6.5 the clearance over its margin of each placed point `idx` (the obstacles' sections and the mast; INF when
+## none is near).
+func _loft_clear(pts: PackedVector3Array, hd: Vector3, lee: Vector3, idx: PackedInt32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(idx.size())
+	for q in idx.size():
+		var pt := pts[idx[q]]
+		var cp := LOFT_MARGIN * _margin_at(pt, hd)
+		var x := INF
+		if has_mast_head:
+			x = float(_mast_x(pt, lee)[0]) - cp
+		for o in _secs:
+			x = minf(x, float(_clear_x(o, pt, cp)[0]) - cp)
+		if loft_stay and stay_on:
+			x = minf(x, _stay_x(pt) - loft_stay_c)
+		out[q] = x
+	return out
+
+
+## §6.5 how far a point lies ahead of the forestay, a wall LOFT_NEAR clearances either side of the stay between its
+## tack fitting and the hounds (INF beside or above it).
+func _stay_x(pt: Vector3) -> float:
+	var z0 := stay0.dot(up)
+	var z1 := stay1.dot(up)
+	var pz := pt.dot(up)
+	if pz < z0 or pz > z1:
+		return INF
+	var q := stay0 + (stay1 - stay0) * ((pz - z0) / (z1 - z0))
+	if absf((pt - q).dot(port)) > LOFT_NEAR * clearance:
+		return INF
+	return (pt - q).dot(fwd)
+
+
+## §6.5 the kite turned as a whole about its luff, away from the centreline, just far enough that no vertex is
+## inside the margin of the main, the jib or the mast, or behind the forestay (at most LOFT_EASE_MAX, LOFT_STAY_MAX
+## with the forestay); with the forestay not cleared that way, turned in instead when that clears it or comes nearer
+## (a negative ease).
+func _loft_ease(beta: float, awa: float, s_t: Transform3D, piv: Vector3, ax: Vector3, th: float,
+		hd: Vector3) -> float:
+	var q := PackedVector3Array()
+	q.resize(n)
+	for k in n:
+		var lc := _loc[k]
+		q[k] = s_t * (tack + ah * lc.x + lh * lc.y + nh * lc.z)
+	return float(_loft_turn(1.0, beta, awa, q, piv, ax, th, hd)[0])
+
+
+## §6.5 the turn's solve one way (dir +1 out, -1 in): [the turn (rad, >= 0), the worst clearance over its margin
+## there (>= 0 when clear)]. After the first step only the vertices then within LOFT_NEAR clearances of the worst are
+## looked at again, but with the forestay every vertex (the whole kite may come round it).
+func _loft_turn(dir: float, es_f: float, awa: float, q: PackedVector3Array, piv: Vector3, ax: Vector3, th: float,
+		hd: Vector3) -> Array:
+	# the turn as it is drawn: es_f, the out side times the fade where sgn(beta) flips (_update_loft)
+	var es := es_f * dir
+	if absf(es_f) < 0.05:
+		return [0.0, 0.0]
+	var lee := port * Frames.sgn(awa)
+	var cap := LOFT_STAY_MAX if loft_stay else LOFT_EASE_MAX
+	var delta := 0.0
+	var idx := PackedInt32Array()
+	idx.resize(n)
+	for k in n:
+		idx[k] = k
+	var pts := PackedVector3Array()
+	pts.resize(n)
+	var left := INF
+	for it in LOFT_EASE_STEPS + 1:
+		var xr := Frames.about(piv, ax, th + es * delta)
+		for k in idx:
+			pts[k] = xr * q[k]
+		var x := _loft_clear(pts, hd, lee, idx)
+		var worst := INF
+		var at := -1
+		for m in x.size():
+			if x[m] < worst:
+				worst = x[m]
+				at = idx[m]
+		left = worst
+		if not (worst < 0.0) or it == LOFT_EASE_STEPS or delta >= cap:
+			break
+		if it == 0 and not loft_stay:
+			var keep := PackedInt32Array()
+			for m in x.size():
+				if x[m] < worst + LOFT_NEAR * clearance:
+					keep.append(idx[m])
+			idx = keep
+		var d := pts[at] - piv
+		var rr := (d - ax * d.dot(ax)).length()
+		delta = minf(delta + (-worst) / (maxf(rr, 0.5) * absf(es)), cap)
+	return [delta, left]
+
+
+## §6.5 the time since the last drawn update, for the turn's rate (0: no limit).
+func set_turn_step(dt: float) -> void:
+	_turn_step = dt
+
+
+## §6.5 the turn of the last update (rad, about the luff, before the ease).
+func get_turn() -> float:
+	return _turn
+
+
+
+## §4.1 the cloth projected forward (the corners held) and the tack raised, times the flying shape's share.
+func _shift() -> void:
+	var f := forward * sl * _fa
+	var t := tack_rise * sl * _fa
+	for k in n:
+		_mid[k] += fwd * (f * _hold[k]) + up * (t * _rise[k])
+	_tack_at += up * t
+
+
+## §7.4 a flying sail on a pole flies forward of the forestay: per row the shift forward that brings its cloth
+## within the stay's half width at least c_s ahead of the stay, the largest of its own and the rows' above (so it
+## grows down to the foot), faded out over the top `stay_head` of the height, taken in full at the middle of the
+## chord, none at the luff and 1 - `stay_leech` of it at the leech; times the flying shape's share.
+func _stay() -> void:
+	var z0 := stay0.dot(up)
+	var z1 := stay1.dot(up)
+	var sw := PackedFloat32Array()
+	sw.resize(cols)
+	for j in cols:
+		var uc := _uc[j]
+		var tt := clampf((uc - stay_luff) / (1.0 - stay_luff), 0.0, 1.0)
+		sw[j] = Frames.smoothstep01(uc / stay_luff) * (1.0 - stay_leech * tt * tt * (3.0 - 2.0 * tt))
+	var d_row := PackedFloat32Array()
+	d_row.resize(rows)
+	for i in rows:
+		d_row[i] = 0.0
+	for i in rows - 1:
+		for j in cols:
+			var pt := _mid[i * cols + j]
+			var pz := pt.dot(up)
+			if pz < z0 or pz > z1 or sw[j] < 0.25:
+				continue
+			var q := stay0 + (stay1 - stay0) * ((pz - z0) / (z1 - z0))
+			var dy := absf((pt - q).dot(port))
+			var kk := 1.0 - Frames.smoothstep01((dy - stay_w) / stay_c)
+			var d := (stay_c - (pt - q).dot(fwd)) * kk
+			if d > 0.0:
+				d_row[i] = maxf(d_row[i], d / maxf(sw[j], 0.5))
+	for i in range(rows - 2, -1, -1):  # never less than a row above needs
+		d_row[i] = maxf(d_row[i], d_row[i + 1])
+	for i in rows:
+		var s := d_row[i] * Frames.smoothstep01((1.0 - _hrow[i]) / stay_head) * _fa
+		if s <= 0.0:
+			continue
+		for j in cols:
+			_mid[i * cols + j] += fwd * (s * sw[j])
 
 
 ## §6, §8 the local shape of every vertex, with the tack pin of §7.5
@@ -579,16 +1010,22 @@ func _fly_at(k: int, wv: Vector3, kd: float, kl: float) -> Vector3:
 		s = minf(s * (1.0 - kd * _crow[i]), 1.0)
 		d = sqrt(maxf(1.0 / s - 1.0, 0.0) * 3.0 / 8.0)
 	var a0 := _a[i * cols]
-	var e := d * s * _c[i] * _prof[k]
+	var gi := _grow[i]
+	var e := d * s * gi * _c[i] * _prof[k]
 	var uc := _uc[k]
-	return Vector3(a0 + (_a[k] - a0) * s, _l[k] - kl * _c[0] * _crow[i] * uc * uc, 0.0) - wv * e
+	var r := Vector3(a0 + (_a[k] - a0) * s * gi + clew_out * _c[0] * _crow[i] * uc * uc,
+			_l[k] - (kl - clew_lift) * _c[0] * _crow[i] * uc * uc - head_drop * sl * _h[k], 0.0)
+	if foot_sag != 0.0:
+		var fs := clampf(1.0 - _hrow[i] / foot_sag_h, 0.0, 1.0)
+		r.y -= foot_sag * e * fs * fs
+	return r - wv * e
 
 
 ## §7.7 the corner's bisector and the sheet's direction with (kd, kl): [b, s]
 func _clew_corner(kd: float, kl: float, beta: float, base: float, piv: Vector3, ax: Vector3, s_t: Transform3D,
 		wv: Vector3) -> Array:
-	var x0 := _about(piv, ax, base + _trow[0]) * s_t
-	var x2 := _about(piv, ax, base + _trow[CLEW_REACH]) * s_t
+	var x0 := Frames.about(piv, ax, base + _trow[0]) * s_t
+	var x2 := Frames.about(piv, ax, base + _trow[CLEW_REACH]) * s_t
 	var lc := _fly_at(cols - 1, wv, kd, kl)
 	var cl := x0 * (tack + ah * lc.x + lh * lc.y + nh * lc.z)
 	lc = _fly_at(cols - 1 - CLEW_REACH, wv, kd, kl)
@@ -633,7 +1070,7 @@ func _clew_res(kd: float, kl: float, beta: float, base: float, piv: Vector3, ax:
 ## §7.6 the working lead block: the starboard lead mirrored to the side of beta (starboard for beta > 0)
 func working_lead(beta: float) -> Vector3:
 	var y := sheet_lead.dot(port)
-	return sheet_lead + port * (-_sgn(beta) * absf(y) - y)
+	return sheet_lead + port * (-Frames.sgn(beta) * absf(y) - y)
 
 
 ## §7.6 the flying shape's share of the last update (0 down or bagged, 1 up)
@@ -644,11 +1081,6 @@ func sheet_weight() -> float:
 ## §7.6 the clew the sheet leaves from: as placed, before the clearance push of §7.4
 func sheet_clew() -> Vector3:
 	return _clew0
-
-
-static func _smoothstep01(x: float) -> float:
-	var t := clampf(x, 0.0, 1.0)
-	return t * t * (3.0 - 2.0 * t)
 
 
 ## §7.4: the other sails this (flying) sail keeps clear of, as last placed; set before each update.
@@ -667,9 +1099,9 @@ func get_ease() -> float:
 ## the ease.
 func _sections(s_t: Transform3D, piv: Vector3, ax: Vector3, base: float) -> void:
 	var lc := _loc[cols - 1]
-	var xr := _about(piv, ax, base + _trow[0]) * s_t
+	var xr := Frames.about(piv, ax, base + _trow[0]) * s_t
 	var cl := xr * (tack + ah * lc.x + lh * lc.y + nh * lc.z)
-	var sk := _sgn((cl - mast_step).dot(port))
+	var sk := Frames.sgn((cl - mast_step).dot(port))
 	var bow := fwd + port * (0.3 * sk)
 	_secs = []
 	for o in _obs:
@@ -786,7 +1218,7 @@ func _margin_at(p: Vector3, hd: Vector3) -> float:
 ## §7.4 the ease: the extra turn about the luff that brings the leech samples clear of the obstacles.
 func _ease_for(beta: float, s_t: Transform3D, piv: Vector3, ax: Vector3, base: float, hd: Vector3) -> float:
 	var delta := 0.0
-	var es := _sgn(beta)
+	var es := Frames.sgn(beta)
 	for it in 4:
 		var worst := INF
 		var rr := 1.0
@@ -794,7 +1226,7 @@ func _ease_for(beta: float, s_t: Transform3D, piv: Vector3, ax: Vector3, base: f
 		while true:  # rows 0, 3, 6, ... and the one below the head
 			var lc := _loc[i * cols + cols - 1]
 			var th := base + _trow[i] + es * delta
-			var pt := (_about(piv, ax, th) * s_t) * (tack + ah * lc.x + lh * lc.y + nh * lc.z)
+			var pt := (Frames.about(piv, ax, th) * s_t) * (tack + ah * lc.x + lh * lc.y + nh * lc.z)
 			var cp := _margin_at(pt, hd)
 			for o in _secs:
 				var x: float = _clear_x(o, pt, cp)[0] - cp
@@ -849,7 +1281,7 @@ func _spread(d: PackedFloat32Array) -> PackedFloat32Array:
 ## margin push, then every vertex off the mast.
 func _push(awa: float, hd: Vector3) -> void:
 	var b := clearance
-	var lee := port * _sgn(awa)
+	var lee := port * Frames.sgn(awa)
 	var cp := PackedFloat32Array()
 	cp.resize(n)
 	for k in n:
@@ -948,15 +1380,22 @@ func _fly(k: int, i: int, wv: Vector3, shiver: float) -> Vector3:
 	var uc := _uc[k]
 	var s := _srow[i]
 	var a0 := _a[i * cols]
-	var e := _drow[i] * s * _c[i] * _prof[k]
+	var gi := _grow[i]
+	var e := _drow[i] * s * gi * _c[i] * _prof[k]
 	var i2 := 0.33 * flutter_amp * shiver
 	var q := phi - 7.0 * uc
 	var m := Vector3(wv.x + 0.1 * i2 * sin(q), wv.y, wv.z + i2 * cos(q))
-	var r := Vector3(a0 + (_a[k] - a0) * s, _l[k] - _kl * _c[0] * _crow[i] * uc * uc, 0.0) - m * e
+	# §7.7 the draw-down; §4.1 the clew raised and let out, the head dropped, the girth
+	var r := Vector3(a0 + (_a[k] - a0) * s * gi + clew_out * _c[0] * _crow[i] * uc * uc,
+			_l[k] - (_kl - clew_lift) * _c[0] * _crow[i] * uc * uc - head_drop * sl * _h[k], 0.0) - m * e
+	if foot_sag != 0.0:
+		# §6.4, §4.1 the lower panels' belly sags, so the foot curves round and down
+		var fs := clampf(1.0 - _hrow[i] / foot_sag_h, 0.0, 1.0)
+		r.y -= foot_sag * e * fs * fs
 	if kind == Kind.SYM:
 		var h := _h[k]
 		var g := maxf(0.0, shiver - uc) * (1.0 - (2.0 * h - 1.0) * (2.0 * h - 1.0))
-		r.x += (a0 + (_amid[i] - a0) * s - r.x) * 0.5 * g
+		r.x += (a0 + (_amid[i] - a0) * s * gi - r.x) * 0.5 * g
 		r.z += g * flutter_amp * 0.1 * sa * sin(phi - _a[k])
 	return r
 
@@ -976,8 +1415,9 @@ func _hoist(k: int, c: float, fly: Vector3) -> Vector3:
 	return bundle + (fly - bundle) * kk * kk
 
 
-## §8.5
-func _drop(k: int, c: float, fly: Vector3) -> Vector3:
+## §8.5; slide (a lofted kite, §6.5): the cloth still up slides down the luff keeping its flying shape instead of
+## relaxing to the flat sail (which, near the centreline, would cross the forestay)
+func _drop(k: int, c: float, fly: Vector3, slide: bool = false) -> Vector3:
 	var thr := l_min + sl * c
 	var kk := pow(c, 0.3)
 	var r := 1.0 - _h[k]
@@ -988,7 +1428,10 @@ func _drop(k: int, c: float, fly: Vector3) -> Vector3:
 	else:
 		var t2 := (l - thr) / sl
 		var w := flutter_amp * 0.1 * sa * 0.63 * atan(8.0 * r) * (1.0 - t2) * 2.0 * sin(l + phi)
-		tg = Vector3(_a[k] + (fly.x - _a[k]) * t2 + w, l - (thr - l_min), t2 * fly.z + w)
+		if slide:
+			tg = Vector3(fly.x + w, fly.y - (thr - l_min), fly.z + w)
+		else:
+			tg = Vector3(_a[k] + (fly.x - _a[k]) * t2 + w, l - (thr - l_min), t2 * fly.z + w)
 	return fly + (tg - fly) * kk
 
 
@@ -1009,12 +1452,6 @@ func _layers(np: Vector3) -> void:
 			_nrm[n + k] = -nn
 			_pos[k] = _mid[k] + nn * 0.001
 			_pos[n + k] = _mid[k] - nn * 0.001
-
-
-## Rotation by `angle` about the line through `p` along `axis` (right-handed).
-static func _about(p: Vector3, axis: Vector3, angle: float) -> Transform3D:
-	var b := Basis(axis, angle)
-	return Transform3D(b, p - b * p)
 
 
 ## The grid-order mesh (sail_visuals.md §3.1) built uncompressed; its vertex buffer is rewritten by write_mesh.
@@ -1052,3 +1489,8 @@ func vertex_bytes() -> PackedByteArray:
 func write_mesh() -> void:
 	if _rid.is_valid():
 		RenderingServer.mesh_surface_update_vertex_region(_rid, 0, 0, vertex_bytes())
+
+
+## §6.5 whether the sail is drawn as a lofted kite.
+func is_loft() -> bool:
+	return loft

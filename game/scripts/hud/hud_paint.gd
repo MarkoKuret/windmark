@@ -4,15 +4,15 @@ extends RefCounted
 ## coordinates in its own px) and the Hud, and adds the primitives. Positions and sizes are the 1920 x 1080
 ## design's, times the block's `k`. What shows follows Hud.has_item (density and assist) and the Hud's texts.
 
-const LAB := 14  # cell labels
+const LAB := 13  # every label and caption (hud.md §16.3: one label size)
 const LAB_S := 13
 const TINY := 11
 const TRACK := 0.14  # label tracking, em
 
 # ---- instrument page geometry (design px): the page sizes and the cell grid per level ----
 
-const PAGE := {Hud.Density.GLANCE: Vector2(486, 150), Hud.Density.RACE: Vector2(486, 246),
-	Hud.Density.DATA: Vector2(720, 298)}
+const PAGE := {Hud.Density.GLANCE: Vector2(654, 150), Hud.Density.RACE: Vector2(630, 246),
+	Hud.Density.DATA: Vector2(760, 298)}
 
 
 ## The instrument page size of the level (design px).
@@ -39,7 +39,7 @@ static func divider(b: HudCanvas, a: Vector2, c: Vector2) -> void:
 ## caption top left at (x, y), unit top right at x_right (design px)
 static func caption(b: HudCanvas, x: float, y: float, text: String, x_right := -1.0, unit := "", size := LAB) -> void:
 	var k := b.k
-	b._s(Vector2(x, y) * k, text, int(roundf(size * k)), HudStyle.MIST, 600, TRACK)
+	b._s(Vector2(x, y) * k, text, int(roundf(size * k)), HudStyle.LABEL, 600, TRACK)
 	if unit != "" and x_right >= 0.0:
 		b._s(Vector2(x_right, y) * k, unit, int(roundf(size * k)), HudStyle.MIST, 600, TRACK, HORIZONTAL_ALIGNMENT_RIGHT)
 
@@ -121,55 +121,88 @@ static func _twa_value(b: HudCanvas, h: Hud, x_right: float, y: float, size: flo
 	number(b, x_right, y, t[0], size, HudStyle.PAPER, t[1])
 
 
-static func _page_glance(b: HudCanvas, h: Hud, sz: Vector2) -> void:
+## Glance (hud.md §16.3): boat speed, the true wind speed (52, on the boat speed's baseline) and the TWA dial; the
+## wind speed is on the leanest level too (the owner, 2026-11-07: one of the most important parts).
+static func _page_glance(b: HudCanvas, h: Hud, _sz: Vector2) -> void:
 	_bsp(b, h)
 	divider(b, Vector2(250, 10), Vector2(250, 140))
-	caption(b, 264, 24, "TWA")
-	dial(b, h, Vector2(328, 88), 52.0, false)
-	_twa_value(b, h, 472, 134, 44)
+	# the cell is 168 wide: at the 11 px floor (UI scale 130 % on 1280 x 800) the label and the unit need that room
+	caption(b, 264, 24, "TRUE WIND", 404, "KN")
+	number(b, 404, 134, h.value_of("tws"), 52)
+	divider(b, Vector2(418, 10), Vector2(418, 140))
+	caption(b, 432, 24, "TWA")
+	dial(b, h, Vector2(496, 88), 52.0, false)
+	_twa_value(b, h, 640, 134, 40)
 
 
-## Race: boat speed over heading, the TWA dial beside them; Data adds VMG (VMC on a reach) over SOG between them and
-## a row of COG, AWS and the heel bar. No target speed (hud.md §4, §16.3).
+## Race (hud.md §16.3): boat speed over heading (the shift chip beside the heading), the true wind speed over the
+## heel bar, the TWA dial; Data adds VMG (VMC on a reach) over SOG before the dial, the AWA value under the dial and
+## a small row of COG, TWD and AWS. Every cell of the Race page keeps its place at Data. No target speed (hud.md §4).
 static func _page_race(b: HudCanvas, h: Hud, data: bool) -> void:
 	var w: float = PAGE[h.density].x
 	_bsp(b, h)
-	divider(b, Vector2(250, 10), Vector2(250, 236))
-	var tx := 264.0
-	if data:
-		var reach := h.race.active and h.race.leg_type == "reach"
-		caption(b, 264, 24, "VMC" if reach else "VMG", 446, "KN")
-		number(b, 446, 112, h.value_of("vmg_kn"), 64)
-		caption(b, 264, 174, "SOG", 446, "KN")
-		number(b, 446, 230, h.value_of("sog"), 44)
-		divider(b, Vector2(460, 10), Vector2(460, 236))
-		divider(b, Vector2(264, 150), Vector2(450, 150))
-		tx = 474.0
-	caption(b, tx, 24, "TWA")
-	var dc := Vector2(tx + (w - tx) * 0.5 - 6.0, 104)
-	dial(b, h, dc, 62.0, data)
-	_twa_value(b, h, w - 14, 232, 44)
 	divider(b, Vector2(10, 150), Vector2(240, 150))
 	caption(b, 14, 174, "HEADING")
 	number(b, 236, 230, h.value_of("hdg"), 52)
+	_shift_chip(b, h, 14, 196)
+	divider(b, Vector2(250, 10), Vector2(250, 236))
+	# the wind with the boat instruments: the true wind speed over the heel bar
+	caption(b, 264, 24, "TRUE WIND", 416, "KN")
+	number(b, 416, 112, h.value_of("tws"), 52)
+	divider(b, Vector2(264, 150), Vector2(420, 150))
+	caption(b, 264, 174, "HEEL")
+	_heel_bar(b, h, Rect2(264, 216, 76, 0))
+	var hs := side_split(h.value_of("heel"))
+	number(b, 416, 230, hs[0], 26, HudStyle.PAPER, hs[1])
+	divider(b, Vector2(430, 10), Vector2(430, 236))
+	var tx := 444.0
+	if data:
+		var reach := h.race.on_course() and h.race.leg_type == "reach"
+		caption(b, 444, 24, "VMC" if reach else "VMG", 556, "KN")
+		number(b, 556, 112, h.value_of("vmg_kn"), 52)
+		divider(b, Vector2(444, 150), Vector2(560, 150))
+		caption(b, 444, 174, "SOG", 556, "KN")
+		number(b, 556, 230, h.value_of("sog"), 52)
+		divider(b, Vector2(570, 10), Vector2(570, 236))
+		tx = 584.0
+	caption(b, tx, 24, "TWA")
+	var dc := Vector2(tx + (w - tx) * 0.5 - 6.0, 104)
+	dial(b, h, dc, 62.0, data)
+	_twa_value(b, h, w - 14, 232, 40)
 	if not data:
 		return
-	caption(b, 474, 214, "AWA", -1, "", LAB_S)
+	caption(b, tx, 214, "AWA", -1, "", LAB_S)
 	var aw := side_split(h.value_of("awa"))
-	b._s(Vector2(474, 234) * b.k, aw[0] + aw[1], int(roundf(18 * b.k)), HudStyle.MIST, 600)
+	b._s(Vector2(tx, 234) * b.k, aw[0] + aw[1], int(roundf(18 * b.k)), HudStyle.MIST, 600)
 	divider(b, Vector2(10, 246), Vector2(w - 10, 246))
-	# row 3: small cells, the label over the value (room for the 11 px floor of small screens)
-	var cells := [["COG", "cog", 120.0], ["AWS", "aws", 270.0]]
-	var x := 14.0
-	for c in cells:
-		caption(b, x, 268, c[0], -1, "", LAB_S)
-		number(b, c[2], 292, h.value_of(c[1]), 26)
-		divider(b, Vector2(c[2] + 14.0, 256), Vector2(c[2] + 14.0, 290))
-		x = c[2] + 28.0
-	caption(b, 446, 268, "HEEL", -1, "", LAB_S)
-	_heel_bar(b, h, Rect2(446, 284, 170, 0))
-	var hs := side_split(h.value_of("heel"))
-	number(b, w - 14, 292, hs[0], 26)
+	# the small row: the label over the value, in thirds (room for the 11 px floor of small screens)
+	# units (hud.md §1): COG and TWD carry the degree sign in the value, AWS its KN in the unit corner
+	var cells := [["COG", "cog", ""], ["TWD", "twd", ""], ["AWS", "aws", "KN"]]
+	var cw := (w - 28.0) / 3.0
+	for i in 3:
+		var x := 14.0 + cw * i
+		caption(b, x, 268, cells[i][0], x + cw - 14.0, cells[i][2], LAB_S)
+		number(b, x + cw - 14.0, 292, h.value_of(cells[i][1]), 26)
+		if i < 2:
+			divider(b, Vector2(x + cw - 2.0, 256), Vector2(x + cw - 2.0, 290))
+
+
+## hud.md §3.2, §16.3: the shift chip (LIFT or HEADER and the degrees, ink on the tack colour) with its top left at
+## (x, y) design px, in the heading cell; nothing without a shift of 2 degrees or more
+static func _shift_chip(b: HudCanvas, h: Hud, x: float, y: float) -> void:
+	if not h.shift_chip_shown():
+		return
+	var k := b.k
+	var col := HudStyle.STBD if h.race.shift_kind == "lift" else HudStyle.PORT
+	var t := h.text_of("shift")
+	var tw := HudCanvas.text_width(t, int(roundf(LAB * k)), 700, 0.1) / k + 28.0
+	var r := Rect2(Vector2(x, y) * k, Vector2(tw, 30) * k)
+	b._rect(r, col)
+	var sv := b.text_shadow
+	b.text_shadow = false
+	b._s(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 20.0 * k), t, int(roundf(LAB * k)), HudStyle.INK, 700,
+		0.1, HORIZONTAL_ALIGNMENT_CENTER)
+	b.text_shadow = sv
 
 
 ## centre zero, +-30 degrees, the bar in the tack colour to the side that is down
@@ -199,10 +232,10 @@ static func dial(b: HudCanvas, h: Hud, c_design: Vector2, r_design: float, appar
 	var hw := _hw(b)
 	b._c(c, r, Color(HudStyle.INK, 0.30))
 	b._a(c, r, 0.0, TAU, 72, HudStyle.HAIR, hw)
-	var dir := func(a: float) -> Vector2: return Vector2(sin(a), -cos(a))
 	for i in 12:
 		var a := TAU * i / 12.0
-		b._l(c + dir.call(a) * r, c + dir.call(a) * (r - 8.0 * k), HudStyle.HAIR, hw)
+		var d := Vector2(sin(a), -cos(a))
+		b._l(c + d * r, c + d * (r - 8.0 * k), HudStyle.HAIR, hw)
 	# close-hauled sectors 20..60 degrees, port on the left
 	var s0 := deg_to_rad(20.0)
 	var s1 := deg_to_rad(60.0)
@@ -216,7 +249,7 @@ static func dial(b: HudCanvas, h: Hud, c_design: Vector2, r_design: float, appar
 		var col := Color(HudStyle.MARK, 1.0 if strong else 0.45)
 		for sgn in [1.0, -1.0]:
 			var a: float = sgn * opt
-			var u: Vector2 = dir.call(a)
+			var u := Vector2(sin(a), -cos(a))
 			var sd := Vector2(-u.y, u.x)
 			var tip := c + u * (r - 11.0 * k)
 			b._p(PackedVector2Array([tip, c + u * r + sd * 6.0 * k, c + u * r - sd * 6.0 * k]), col)
@@ -258,7 +291,7 @@ static func toast(b: HudCanvas, h: Hud) -> void:
 	var w := 124.0 + HudCanvas.text_width(lvl, int(roundf(13 * k)), 700, 0.1) / k + 16.0
 	b._rect(Rect2(Vector2.ZERO, Vector2(w, 32) * k), Color(HudStyle.INK, 0.86))
 	b._rect(Rect2(Vector2.ZERO, Vector2(4, 32) * k), HudStyle.MARK)
-	b._s(Vector2(16, 21) * k, "INSTRUMENTS", int(roundf(13 * k)), HudStyle.MIST, 600, TRACK)
+	b._s(Vector2(16, 21) * k, "INSTRUMENTS", int(roundf(13 * k)), HudStyle.LABEL, 600, TRACK)
 	b._s(Vector2(124, 21) * k, lvl, int(roundf(13 * k)), HudStyle.PAPER, 700, 0.1)
 
 
@@ -283,7 +316,7 @@ static func bug(b: HudCanvas, h: Hud) -> void:
 	elif clock == "Abandoned":
 		cap = "RACE"
 		val = "ABANDONED"
-	b._s(Vector2(24, 22) * k, cap, int(roundf(15 * k)), HudStyle.MIST, 600, TRACK)
+	caption(b, 24, 22, cap)
 	var vs := 40.0 if val.length() <= 5 else 30.0
 	if cap == "FLEET":
 		number_unit(b, 24, 62, val, "BOATS", vs)
@@ -291,9 +324,9 @@ static func bug(b: HudCanvas, h: Hud) -> void:
 		b._s(Vector2(24, 62) * k, val, int(roundf(vs * k)), HudStyle.PAPER)
 	if r.started and r.rank > 0:
 		b._l(Vector2(190, 14) * k, Vector2(190, 58) * k, HudStyle.HAIR, _hw(b))
-		b._s(Vector2(210, 22) * k, "RANK", int(roundf(15 * k)), HudStyle.MIST, 600, TRACK)
+		caption(b, 210, 22, "RANK")
 		number_unit(b, 210, 62, str(r.rank), "/ %d" % r.fleet, 40)
-	var y := 102.0
+	var y := 100.0
 	if h.has_item("bug_lap"):
 		var line := ""
 		if r.started and r.next_step > 0:
@@ -301,64 +334,30 @@ static func bug(b: HudCanvas, h: Hud) -> void:
 		elif not r.started and r.laps > 0:
 			line = "%d %s · %d LEGS" % [r.laps, "LAP" if r.laps == 1 else "LAPS", maxi(r.legs, 1)]
 		if line != "":
-			b._s(Vector2(0, y) * k, line, int(roundf(15 * k)), HudStyle.PAPER, 600, TRACK)
-			y += 32.0
+			b._s(Vector2(0, y) * k, line, int(roundf(LAB * k)), HudStyle.PAPER, 600, TRACK)
+			y += 30.0
+	# hud.md §16.1: the leader and the boat ahead at Race, the boat behind at Data
+	var keys: Array[String] = []
+	if h.has_item("bug_gap") or h.has_item("bug_gaps"):
+		keys.append("gap")
+	if h.has_item("bug_ahead") or h.has_item("bug_gaps"):
+		keys.append("ahead")
 	if h.has_item("bug_gaps"):
-		for key in ["gap", "ahead", "behind"]:
-			var t := h.text_of(key)
-			if t != "":
-				b._s(Vector2(0, y) * k, t, int(roundf(20 * k)), HudStyle.PAPER, 500)
-				y += 28.0
+		keys.append("behind")
+	for key in keys:
+		var t := h.text_of(key)
+		if t != "":
+			b._s(Vector2(0, y) * k, t, int(roundf(20 * k)), HudStyle.PAPER, 500)
+			y += 28.0
 
 
-# ---- wind page (top right) ----
-
-const WIND := Vector2(312, 112)
-
-
-static func wind(b: HudCanvas, h: Hud) -> void:
-	var k := b.k
-	glass(b, Rect2(Vector2.ZERO, WIND))
-	caption(b, 14, 24, "TRUE WIND", 182, "KN")
-	number(b, 182, 96, h.value_of("tws"), 56)
-	divider(b, Vector2(196, 10), Vector2(196, 102))
-	caption(b, 208, 24, "TWD", 300, h.value_of("twd"))
-	var c := Vector2(254, 70) * k
-	var rr := 30.0 * k
-	var hw := _hw(b)
-	for i in 12:
-		var a := TAU * i / 12.0
-		var d := Vector2(sin(a), -cos(a))
-		b._l(c + d * rr, c + d * (rr - 6.0 * k), HudStyle.HAIR, hw)
-	b._s(c + Vector2(0, -rr + 16.0 * k), "N", int(roundf(TINY * k)), HudStyle.MIST, 600, 0.0,
-		HORIZONTAL_ALIGNMENT_CENTER)
-	# the true wind blowing across the dial from where it comes (north up)
-	var d := Vector2(sin(h.values.twd), -cos(h.values.twd))
-	var from := c + d * rr
-	var to := c - d * rr
-	b._l(from, to - d * -6.0 * k, HudStyle.PAPER, 2.0 * k)
-	var s := Vector2(-d.y, d.x)
-	b._p(PackedVector2Array([to, to + d * 10.0 * k + s * 5.0 * k, to + d * 10.0 * k - s * 5.0 * k]), HudStyle.PAPER)
-	if h.has_item("shift") and h.text_of("shift") != "" and h.race.shift_kind != "":
-		var col := HudStyle.STBD if h.race.shift_kind == "lift" else HudStyle.PORT
-		var t := h.text_of("shift")
-		var tw := HudCanvas.text_width(t, int(roundf(15 * k)), 700, 0.1) / k + 28.0
-		var r := Rect2(Vector2(WIND.x - tw, 124) * k, Vector2(tw, 30) * k)
-		b._rect(r, col)
-		var sv := b.text_shadow
-		b.text_shadow = false
-		b._s(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 21.0 * k), t, int(roundf(15 * k)), HudStyle.INK, 700,
-			0.1, HORIZONTAL_ALIGNMENT_CENTER)
-		b.text_shadow = sv
-
-
-# ---- feed (under the wind page, right-aligned) ----
+# ---- feed (top right, right-aligned) ----
 
 static func feed(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
 	var y := 20.0
 	for l in h.feed_lines():
-		b._s(Vector2(b.size.x, y * k), l.text, int(roundf(18 * k)), Color(HudStyle.PAPER, clampf(l.ticks / 20.0, 0.0, 1.0)
+		b._s(Vector2(b.size.x, y * k), l.text, int(roundf(16 * k)), Color(HudStyle.PAPER, clampf(l.ticks / 20.0, 0.0, 1.0)
 			* 0.9), 500, 0.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 26.0
 
@@ -391,7 +390,7 @@ static func start(b: HudCanvas, h: Hud) -> void:
 	var y := 0.0
 	if h.countdown_shown():
 		var cap := "START IN" if clock.begins_with("Start") else "WARNING IN"
-		b._s(Vector2(cx, 22) * k, cap, int(roundf(15 * k)), HudStyle.MIST, 600, TRACK, HORIZONTAL_ALIGNMENT_CENTER)
+		b._s(Vector2(cx, 22) * k, cap, int(roundf(LAB * k)), HudStyle.LABEL, 600, TRACK, HORIZONTAL_ALIGNMENT_CENTER)
 		var t := clock.substr(clock.rfind(" ") + 1)
 		var last10 := cap == "START IN" and r.race_time > -10.0
 		b._s(Vector2(cx, 134) * k, t, int(roundf(128 * k)), HudStyle.MARK if last10 else HudStyle.PAPER, 600, 0.0,
@@ -409,7 +408,7 @@ static func start(b: HudCanvas, h: Hud) -> void:
 					shown.append(c)
 			var x := cx - 100.0 * (shown.size() - 1)
 			for c in shown:
-				b._s(Vector2(x, y + 20.0) * k, c[0], int(roundf(15 * k)), HudStyle.MIST, 600, TRACK,
+				b._s(Vector2(x, y + 20.0) * k, c[0], int(roundf(LAB * k)), HudStyle.LABEL, 600, TRACK,
 					HORIZONTAL_ALIGNMENT_CENTER)
 				number_unit(b, x, y + 62.0, h.value_of(c[1]), h.unit_of(c[1]), 40, h.colour_of(c[1]),
 					HORIZONTAL_ALIGNMENT_CENTER)
@@ -422,9 +421,9 @@ static func start(b: HudCanvas, h: Hud) -> void:
 			y += 96.0
 		else:
 			if h.text_of("burn") != "":
-				b._s(Vector2(cx, y + 20.0) * k, "BURN", int(roundf(15 * k)), HudStyle.MIST, 600, TRACK,
+				b._s(Vector2(cx, y + 20.0) * k, "BURN", int(roundf(LAB * k)), HudStyle.LABEL, 600, TRACK,
 					HORIZONTAL_ALIGNMENT_CENTER)
-				number_unit(b, cx, y + 56.0, h.value_of("burn"), h.unit_of("burn"), 36, h.colour_of("burn"),
+				number_unit(b, cx, y + 56.0, h.value_of("burn"), h.unit_of("burn"), 40, h.colour_of("burn"),
 					HORIZONTAL_ALIGNMENT_CENTER)
 				_burn_bar(b, h, Vector2(cx, y + 68.0))
 			y += 76.0
@@ -454,7 +453,7 @@ static func finish_card(b: HudCanvas, h: Hud, y: float) -> void:
 	var c: Dictionary = h.race.card
 	var a := h.finish_card_alpha()
 	var cx := LANE_W * 0.5
-	b._s(Vector2(cx, y + 22) * k, c.get("caption", ""), int(roundf(15 * k)), Color(HudStyle.MIST, HudStyle.MIST.a * a),
+	b._s(Vector2(cx, y + 22) * k, c.get("caption", ""), int(roundf(LAB * k)), Color(HudStyle.LABEL, HudStyle.LABEL.a * a),
 		600, TRACK, HORIZONTAL_ALIGNMENT_CENTER)
 	var big: String = c.get("big", "")
 	var gap: String = c.get("gap", "")
@@ -483,9 +482,9 @@ static func _burn_bar(b: HudCanvas, h: Hud, c_design: Vector2) -> void:
 	var hw := _hw(b)
 	b._l(c - Vector2(half, 0), c + Vector2(half, 0), HudStyle.HAIR, hw)
 	b._l(c - Vector2(0, 5.0 * k), c + Vector2(0, 5.0 * k), HudStyle.PAPER, hw)
-	b._s(c + Vector2(-half - 6.0 * k, 4.0 * k), "LATE", int(roundf(TINY * k)), HudStyle.MIST, 600, TRACK,
+	b._s(c + Vector2(-half - 6.0 * k, 4.0 * k), "LATE", int(roundf(TINY * k)), HudStyle.LABEL, 600, TRACK,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	b._s(c + Vector2(half + 6.0 * k, 4.0 * k), "EARLY", int(roundf(TINY * k)), HudStyle.MIST, 600, TRACK)
+	b._s(c + Vector2(half + 6.0 * k, 4.0 * k), "EARLY", int(roundf(TINY * k)), HudStyle.LABEL, 600, TRACK)
 	var burn := h.race.burn
 	if is_nan(burn):
 		return
@@ -495,31 +494,50 @@ static func _burn_bar(b: HudCanvas, h: Hud, c_design: Vector2) -> void:
 
 # ---- penalty panel (top centre, while racing) ----
 
-const PEN := Vector2(620, 118)
+## hud.md §12.1: a compact chip; the ring on the left, three lines from PEN_X, the deadline on the right
+const PEN := Vector2(540, 76)
+const PEN_X := 124.0
+## the deadline's column (design px): caption, number and bar, right-aligned at the panel's edge
+const PEN_DEADLINE_W := 116.0
+
+
+## the panel's height (design px): a line more for the disqualification warning
+static func pen_height(h: Hud) -> float:
+	return PEN.y + (20.0 if h.text_of("pen_dsq") != "" else 0.0)
 
 
 static func penalty(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
 	var r := h.race
-	b._rect(Rect2(Vector2.ZERO, PEN * k), Color(HudStyle.INK, 0.86))
-	b._rect(Rect2(Vector2.ZERO, Vector2(PEN.x, 4) * k), HudStyle.PORT)
-	var x := 176.0
-	var head := "PENALTY"
+	var hgt := pen_height(h)
+	b._rect(Rect2(Vector2.ZERO, Vector2(PEN.x, hgt) * k), Color(HudStyle.INK, 0.86))
+	b._rect(Rect2(Vector2.ZERO, Vector2(PEN.x, 3) * k), HudStyle.PORT)
+	var x := PEN_X
+	var dl := h.text_of("pen_deadline") != ""
+	var w := PEN.x - 16.0 - x - (PEN_DEADLINE_W if dl else 0.0)
+	var cap := "PENALTY"
+	if r.pending > 1:
+		cap += " 1 OF %d" % r.pending
 	if r.pending > 0:
-		head += " · %d PENDING · RULE %s" % [r.pending, RaceText.code(r.penalty_rule)]
-	b._s(Vector2(x, 30) * k, head, int(roundf(14 * k)), HudStyle.PORT, 700, 0.1)
+		cap += " · RULE %s" % RaceText.code(r.penalty_rule)
+	b._s(Vector2(x, 22) * k, cap, int(roundf(LAB * k)), HudStyle.PORT, 700, 0.1)
 	var main := RaceText.rule_text(r.penalty_rule) if r.pending > 0 else h.text_of("pen_head")
-	b._s(Vector2(x, 62) * k, main, int(roundf(24 * k)), HudStyle.PAPER, 600)
-	var sub := h.text_of("pen_turn")
+	var mf := _fit_cut(b, main, 20, w, 600)
+	b._s(Vector2(x, 46) * k, mf[0], mf[1], HudStyle.PAPER, 600)
+	var state: Array[String] = []
 	if r.pending > 0 and r.penalty_other >= 0:
-		sub = "With %s · %s" % [r.name_of(r.penalty_other).to_upper(), sub]
-	b._s(Vector2(x, 88) * k, sub, int(roundf(16 * k)), HudStyle.MIST, 500)
+		state.append("WITH " + r.name_of(r.penalty_other).to_upper())
+	if h.text_of("pen_turn") != "":
+		state.append(h.text_of("pen_turn").to_upper())
+	if not state.is_empty():
+		var sf := _fit_cut(b, " · ".join(state), LAB, w, 600, 0.06)
+		b._s(Vector2(x, 66) * k, sf[0], sf[1], HudStyle.MIST, 600, 0.06)
 	if h.text_of("pen_dsq") != "":
-		b._s(Vector2(x, 110) * k, h.text_of("pen_dsq"), int(roundf(14 * k)), HudStyle.PORT, 700, 0.06)
-	if h.text_of("pen_deadline") != "":
-		b._s(Vector2(PEN.x - 16, 30) * k, "DEADLINE", int(roundf(14 * k)), HudStyle.MIST, 600, TRACK,
+		b._s(Vector2(x, 88) * k, h.text_of("pen_dsq").to_upper(), int(roundf(LAB * k)), HudStyle.PORT, 700, 0.06)
+	if dl:
+		b._s(Vector2(PEN.x - 16, 20) * k, "DEADLINE", int(roundf(TINY * k)), HudStyle.LABEL, 600, TRACK,
 			HORIZONTAL_ALIGNMENT_RIGHT)
-		b._s(Vector2(PEN.x - 16, 88) * k, h.value_of("pen_deadline"), int(roundf(52 * k)), h.colour_of("pen_deadline"),
+		b._s(Vector2(PEN.x - 16, 58) * k, h.value_of("pen_deadline"), int(roundf(40 * k)), h.colour_of("pen_deadline"),
 			600, 0.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		# hud.md §12.1: a thin bar under the number shrinking towards 0:00
 		var bar := deadline_bar(h)
@@ -528,13 +546,13 @@ static func penalty(b: HudCanvas, h: Hud) -> void:
 			b._rect(Rect2(bar[1].position * k, bar[1].size * k), h.colour_of("pen_deadline"))
 
 
-const DEADLINE_BAR := Vector2(150, 4)
+const DEADLINE_BAR := Vector2(100, 3)
 const DEADLINE_FULL := 120.0
 
 
 ## the deadline bar's track and fill (design px, in the panel): the fill over time left / 120 s from the left
 static func deadline_bar(h: Hud) -> Array[Rect2]:
-	var track := Rect2(Vector2(PEN.x - 16 - DEADLINE_BAR.x, 100), DEADLINE_BAR)
+	var track := Rect2(Vector2(PEN.x - 16 - DEADLINE_BAR.x, 65), DEADLINE_BAR)
 	var f := clampf(h.race.deadline / DEADLINE_FULL, 0.0, 1.0)
 	return [track, Rect2(track.position, Vector2(track.size.x * f, track.size.y))]
 
@@ -552,7 +570,7 @@ static func alert_lines(h: Hud) -> Array:
 static func alerts_height(h: Hud) -> float:
 	var y := 0.0
 	for key in alert_lines(h):
-		y += 64.0 if key == "banner" and h.race.banner != null and h.race.banner.full else 52.0
+		y += 56.0 if key == "banner" and h.race.banner != null and h.race.banner.full else 44.0
 	return y
 
 
@@ -562,44 +580,104 @@ static func alerts(b: HudCanvas, h: Hud) -> void:
 	var y := 0.0
 	for key in alert_lines(h):
 		var full: bool = key == "banner" and h.race.banner != null and h.race.banner.full
-		var size := 34.0 if full else (24.0 if key != "prompt" else 20.0)
+		var size := 28.0 if full else 20.0
 		var t := h.text_of(key)
 		if key == "rules":
 			t = t.to_upper()
 		var col := h.colour_of(key)
 		var tw := HudCanvas.text_width(t, int(roundf(size * k)), 700, 0.04) / k + 40.0
-		var hgt := size + 18.0
+		var hgt := size + 16.0
 		var rr := Rect2(Vector2(cx - tw * 0.5, y), Vector2(tw, hgt))
 		b._rect(Rect2(rr.position * k, rr.size * k), Color(HudStyle.INK, 0.86))
 		b._rect(Rect2(rr.position * k, Vector2(6, hgt) * k), col)
 		b._s(Vector2(cx + 3.0, y + hgt * 0.5 + size * 0.36) * k, t, int(roundf(size * k)), col, 700, 0.04,
 			HORIZONTAL_ALIGNMENT_CENTER)
-		y += 64.0 if full else 52.0
+		y += 56.0 if full else 44.0
 
 
 # ---- helm strip (bottom centre) ----
 
-const HELM := Vector2(360, 128)
+const HELM := Vector2(360, 150)
+## the helm strip's rows (design px): the trim gauges' row (0 to 56), the text row's baseline, the sail strip's
+const HELM_TEXT_Y := 108.0
+const HELM_STRIP_Y := 144.0
+const STATE_SIZE := 16
 
 
 static func helm(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
+	var fs := int(roundf(LAB_S * k))
+	var y := HELM_TEXT_Y
+	# hud.md §5.2 the sail state: where the gauges are when auto trim hides them, else in the sheet value's place
+	var state := h.text_of("sail_state")
+	if state != "" and h.values.auto_trim:
+		b._s(Vector2(b.size.x * 0.5, 36.0 * k), state, int(roundf(STATE_SIZE * k)), h.colour_of("sail_state"), 600,
+			0.1, HORIZONTAL_ALIGNMENT_CENTER)
+	var in_row := state != "" and not h.values.auto_trim
+	if in_row:
+		b._s(Vector2(b.size.x * 0.5, y * k), state, int(roundf(STATE_SIZE * k)), h.colour_of("sail_state"), 600, 0.1,
+			HORIZONTAL_ALIGNMENT_CENTER)
+	if h.sail_strip_shown():
+		sail_strip(b, h, HELM_STRIP_Y)
 	if h.density == Hud.Density.GLANCE:
 		return
-	var fs := int(roundf(LAB_S * k))
-	var y := 108.0
 	var left := "HELM"
 	if h.density == Hud.Density.DATA:
 		left += "  " + h.value_of("rudder")
-	b._s(Vector2(0, y) * k, left, fs, HudStyle.MIST, 600, TRACK)
-	var sail := h.value_of("sail")
-	b._s(Vector2(HELM.x, y) * k, sail, fs, HudStyle.PAPER, 600, TRACK, HORIZONTAL_ALIGNMENT_RIGHT)
+	b._s(Vector2(0, y) * k, left, fs, HudStyle.LABEL, 600, TRACK)
+	if h.values.slot_names.is_empty():  # the sail strip names the sail up (hud.md §5.3)
+		b._s(Vector2(b.size.x, y * k), h.value_of("sail"), fs, HudStyle.PAPER, 600, TRACK, HORIZONTAL_ALIGNMENT_RIGHT)
+	if in_row:
+		return
 	var sh := "SHEETS AUTO" if h.values.auto_trim else "SHEET " + h.value_of("sheet")
-	b._s(Vector2(HELM.x * 0.5, y) * k, sh, fs, HudStyle.PORT if h.values.let_fly else HudStyle.PAPER, 600, TRACK,
+	b._s(Vector2(b.size.x * 0.5, y * k), sh, fs, HudStyle.PORT if h.values.let_fly else HudStyle.PAPER, 600, TRACK,
 		HORIZONTAL_ALIGNMENT_CENTER)
 
 
-## the hoist cue (hud.md §5.1), the sail hint and the controls' messages, one line each over the helm strip
+## hud.md §5.3 the sail strip at baseline `y` (design px): each front sail's key and name, the one up underlined,
+## the pad's highlighted slot with the set button, the running change blinking on a busy press.
+static func sail_strip(b: HudCanvas, h: Hud, y: float) -> void:
+	var k := b.k
+	var v := h.values
+	var pad := Bindings.pad_last
+	var items: Array[String] = []
+	for i in v.slot_names.size():
+		var key := "" if pad else Bindings.prompt(StringName("sail_%d" % (i + 1)), "", false)
+		if pad and i == h.sail_highlight:
+			key = Bindings.prompt(&"sail_set", "", true)
+		items.append(((key + " ") if key != "" else "") + v.slot_names[i].to_upper())
+	var fs := int(roundf(LAB_S * k))
+	var gap := 22.0 * k
+	var ws: Array[float] = []
+	var total := 0.0
+	for it in items:
+		ws.append(HudCanvas.text_width(it, fs, 600, TRACK))
+		total += ws.back()
+	total += gap * (items.size() - 1)
+	while total > b.size.x and fs > int(roundf(TINY * k)):  # 11 px is the floor (hud.md §16.2.2)
+		fs -= 1
+		gap = 14.0 * k
+		total = gap * (items.size() - 1)
+		for i in items.size():
+			ws[i] = HudCanvas.text_width(items[i], fs, 600, TRACK)
+			total += ws[i]
+	var x := (b.size.x - total) * 0.5
+	var flash := h.busy_flash_on()
+	for i in items.size():
+		var col := HudStyle.PAPER if i == v.slot_up or v.slot_change.has(i) else HudStyle.LABEL
+		if flash and v.slot_change.has(i):
+			col = HudStyle.MARK
+		b._s(Vector2(x, y * k), items[i], fs, col, 600, TRACK)
+		var under := HudStyle.PAPER if i == v.slot_up else Color(0, 0, 0, 0)
+		if pad and i == h.sail_highlight:
+			under = HudStyle.MARK
+		if under.a > 0.0:
+			b._rect(Rect2(Vector2(x, (y + 4.0) * k), Vector2(ws[i], 2.0 * k)), under)
+		x += ws[i] + gap
+
+
+## the hoist cue (hud.md §5.1), the controls' messages, the bad air line (§3.1) and the sail hint, one line each over the
+## helm strip
 static func helm_notes(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
 	var y := 16.0
@@ -613,7 +691,7 @@ static func helm_notes(b: HudCanvas, h: Hud) -> void:
 		b._rect(bar, HudStyle.HAIR)
 		b._rect(Rect2(bar.position, Vector2(tw * clampf(h.values.hoist_progress, 0.0, 1.0), bar.size.y)), HudStyle.MARK)
 		y += 30.0
-	for key in ["message", "hint"]:
+	for key in ["message", "bad_air", "hint"]:
 		var t := h.text_of(key)
 		if t != "" and (key != "hint" or (h.has_item("hint") and hoist == "")) and y < 56.0:
 			b._s(Vector2(b.size.x * 0.5, y * k), t, int(roundf(16 * k)), HudStyle.HAVE if key == "hint" else HudStyle.PAPER,
@@ -623,19 +701,35 @@ static func helm_notes(b: HudCanvas, h: Hud) -> void:
 
 # ---- mark tag ----
 
+## the tag's height (design px) as drawn now: the name and distance, the ETA and bearing line (hud.md §16.4, by the
+## density), the layline line
+static func mark_tag_height(h: Hud) -> float:
+	var y := 68.0
+	if h.has_item("mark_eta") or h.has_item("mark_brg"):
+		y += 24.0
+	if h.world_tack_point() == null and h.text_of("layline") != "":
+		y += 24.0
+	return y
+
+
 static func mark_tag(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
 	var r := h.race
 	var x := 30.0
-	b._s(Vector2(x, 16) * k, h.text_of("next").to_upper(), int(roundf(15 * k)), HudStyle.MARK, 600, TRACK)
-	number_unit(b, x, 60, h.value_of("mark_dist"), h.unit_of("mark_dist"), 44)
-	var eta := "--:--" if is_nan(r.eta) else HudFormat.clock(r.eta)
-	var sub := "ETA %s · BRG %s · %s" % [eta, HudFormat.compass_deg(r.next_bearing),
-		HudFormat.relative_bearing(r.next_rel)]
-	b._s(Vector2(x, 86) * k, sub, int(roundf(13 * k)), HudStyle.PAPER, 600, 0.1)
+	b._s(Vector2(x, 16) * k, h.text_of("next").to_upper(), int(roundf(LAB * k)), HudStyle.MARK, 600, TRACK)
+	number_unit(b, x, 58, h.value_of("mark_dist"), h.unit_of("mark_dist"), 40)
+	var y := 82.0
+	var sub: Array[String] = []
+	if h.has_item("mark_eta"):
+		sub.append("ETA %s" % ("--:--" if is_nan(r.eta) else HudFormat.clock(r.eta)))
+	if h.has_item("mark_brg"):
+		sub.append("BRG %s · %s" % [HudFormat.compass_deg(r.next_bearing), HudFormat.relative_bearing(r.next_rel)])
+	if not sub.is_empty():
+		b._s(Vector2(x, y) * k, " · ".join(sub), int(roundf(LAB * k)), HudStyle.PAPER, 600, 0.1)
+		y += 24.0
 	if h.world_tack_point() == null and h.text_of("layline") != "":
 		var t := h.text_of("layline")
-		b._s(Vector2(x, 112) * k, t.to_upper().replace("LAYLINE", turn_in_label(r.leg_type)), int(roundf(13 * k)),
+		b._s(Vector2(x, y) * k, t.to_upper().replace("LAYLINE", turn_in_label(r.leg_type)), int(roundf(LAB * k)),
 			HudStyle.PORT if t.begins_with("OVER") else HudStyle.PAPER, 600, 0.1)
 
 
@@ -646,7 +740,10 @@ static func turn_in_label(leg_type: String) -> String:
 
 # ---- ranking list and results ----
 
-static func table(b: HudCanvas, title: String, header: Array, rows: Array, widths: Array, own_row := -1) -> void:
+## a centred table (the ranking list, the results): the boat names in column `name_col` in caps, column `mist_col`
+## (the skipper) in mist
+static func table(b: HudCanvas, title: String, header: Array, rows: Array, widths: Array, own_row := -1,
+		name_col := 2, mist_col := 3) -> void:
 	var k := b.k
 	var w := 0.0
 	for x in widths:
@@ -659,7 +756,7 @@ static func table(b: HudCanvas, title: String, header: Array, rows: Array, width
 	b._s(Vector2(24, 40) * k, title.to_upper(), int(roundf(22 * k)), HudStyle.PAPER, 700, 0.08)
 	var x := 24.0
 	for i in header.size():
-		b._s(Vector2(x, 78) * k, str(header[i]).to_upper(), int(roundf(LAB * k)), HudStyle.MIST, 600, TRACK)
+		b._s(Vector2(x, 78) * k, str(header[i]).to_upper(), int(roundf(LAB * k)), HudStyle.LABEL, 600, TRACK)
 		x += widths[i]
 	var y := 116.0
 	for ri in rows.size():
@@ -668,8 +765,8 @@ static func table(b: HudCanvas, title: String, header: Array, rows: Array, width
 		var col := HudStyle.MARK if ri == own_row else HudStyle.PAPER
 		for i in row.size():
 			var t := str(row[i])
-			b._s(Vector2(x, y) * k, t.to_upper() if i == 1 else t, int(roundf(20 * k)),
-				HudStyle.MIST if i == 3 else col, 600, 0.04 if i == 1 else 0.0)
+			b._s(Vector2(x, y) * k, t.to_upper() if i == name_col else t, int(roundf(20 * k)),
+				HudStyle.MIST if i == mist_col else col, 600, 0.04 if i == name_col else 0.0)
 			x += widths[i]
 		y += 38.0
 
@@ -733,7 +830,7 @@ static func world(b: HudCanvas, h: Hud) -> void:
 	if mp != null and (h.next_panel.visible or h.world_camera() != null):
 		var p: Vector2 = mp
 		if h.next_panel.visible:
-			var tag_foot := h.next_panel.position + Vector2(30.0, 96.0) * k
+			var tag_foot := h.next_panel.position + Vector2(30.0, mark_tag_height(h)) * k
 			if tag_foot.y < p.y:
 				b._l(tag_foot, p, Color(HudStyle.MARK, 0.9), hw)
 			else:  # the tag under the mark: the leader from its top
@@ -741,7 +838,7 @@ static func world(b: HudCanvas, h: Hud) -> void:
 		var d := 6.0 * k
 		b._pl(PackedVector2Array([p + Vector2(0, -d), p + Vector2(d, 0), p + Vector2(0, d), p + Vector2(-d, 0),
 			p + Vector2(0, -d)]), HudStyle.MARK, hw)
-	elif r.active and r.next_step > 0 and h.world_camera() != null and h.text_of("next") != "" \
+	elif r.on_course() and r.next_step >= 0 and h.world_camera() != null and h.text_of("next") != "" \
 			and h.current_camera_kind() == "chase":  # elsewhere the next-mark arrow points at it (hud.md §7.1)
 		var eta := "--:--" if is_nan(r.eta) else HudFormat.clock(r.eta)
 		edge_pointer(b, h, h.mark_world(), h.text_of("next").to_upper(), "%s · ETA %s" % [
@@ -776,7 +873,7 @@ static func world(b: HudCanvas, h: Hud) -> void:
 				var du := HudStyle.split_unit(HudFormat.distance(r.layline_dist))
 				var unit: String = du[1] + "  " + HudFormat.clock(r.layline_time)
 				var w := maxf(HudCanvas.text_width(turn_in_label(r.leg_type), int(roundf(LAB * k)), 600, TRACK),
-					HudCanvas.text_width(du[0], int(roundf(36 * k))) + HudCanvas.text_width(unit, int(roundf(16.2 * k)), 600,
+					HudCanvas.text_width(du[0], int(roundf(40 * k))) + HudCanvas.text_width(unit, int(roundf(18 * k)), 600,
 					0.06) + 4.0 * k)
 				for below in [false, true]:
 					var top := c.y + (14.0 * k if below else -58.0 * k)
@@ -784,7 +881,7 @@ static func world(b: HudCanvas, h: Hud) -> void:
 						continue
 					b._s(Vector2(c.x, top + 14.0 * k), turn_in_label(r.leg_type), int(roundf(LAB * k)), HudStyle.PAPER, 600,
 						TRACK, HORIZONTAL_ALIGNMENT_CENTER)
-					number_unit(b, c.x / k, (top / k) + 44.0, du[0], unit, 36, HudStyle.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+					number_unit(b, c.x / k, (top / k) + 44.0, du[0], unit, 40, HudStyle.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 					break
 	# the selected boat's pointer over her masthead (hud.md §16.4.1); her tag stands on it
 	var mk := h.selected_marker()
@@ -891,23 +988,22 @@ static func _fit_cut(b: HudCanvas, text: String, size: float, max_w: float, weig
 	return [t, sz]
 
 
-## the card's rows' baselines (design px) and its height, from what the card has
+## the card's rows' baselines (design px) and its height, from what the card has: the header (caption and name) over
+## a divider, then her standing, the rules line and the penalty line, each only with a value
 static func card_rows(h: Hud) -> Dictionary:
 	var c := h.card
-	var y := 166.0
+	var y := 70.0
 	var out := {}
 	if c.get("course", "") != "":
-		y += 34.0
+		y += 26.0
 		out["course"] = y
 	if c.get("rules", "") != "":
-		y += 30.0
-		out["rules"] = y
-		y += 22.0
-		out["rule_text"] = y
-	if c.get("penalty", "") != "":
 		y += 28.0
+		out["rules"] = y
+	if c.get("penalty", "") != "":
+		y += 26.0
 		out["penalty"] = y
-	out["height"] = y + 18.0
+	out["height"] = y + 14.0 if y > 70.0 else 70.0
 	return out
 
 
@@ -935,44 +1031,26 @@ static func boat_card(b: HudCanvas, h: Hud) -> void:
 	var right_w := 0.0
 	var cap_w := 0.0
 	if place != "":
-		var csz := int(roundf(LAB_S * k))
-		b._s(Vector2(xr, 22) * k, "PLACE", csz, HudStyle.MIST, 600, TRACK, HORIZONTAL_ALIGNMENT_RIGHT)
+		var csz := int(roundf(LAB * k))
+		b._s(Vector2(xr, 22) * k, "PLACE", csz, HudStyle.LABEL, 600, TRACK, HORIZONTAL_ALIGNMENT_RIGHT)
 		cap_w = HudCanvas.text_width("PLACE", csz, 600, TRACK) / k + 12.0
 		right_w = number_unit(b, xr, 54, place, "/ %d" % int(c.get("fleet", 0)), 26, HudStyle.PAPER,
 			HORIZONTAL_ALIGNMENT_RIGHT)
 	if head != "":
-		var hf := _fit_cut(b, head, LAB_S, xr - x - cap_w, 600, TRACK)
-		b._s(Vector2(x, 22) * k, hf[0], hf[1], HudStyle.MIST, 600, TRACK)
+		var hf := _fit_cut(b, head, LAB, xr - x - cap_w, 600, TRACK)
+		b._s(Vector2(x, 22) * k, hf[0], hf[1], HudStyle.LABEL, 600, TRACK)
 	var name: String = c.get("name", "")
 	var nf := _fit_cut(b, name, 26, xr - x - right_w - 16.0, 700, 0.04)
 	b._s(Vector2(x, 54) * k, nf[0], nf[1], HudStyle.PAPER, 700, 0.04)
-	divider(b, Vector2(x, 70), Vector2(xr, 70))
-	# cells: distance and bearing, speed and heading
-	var cells := [["DIST", "dist", x, 94.0], ["BRG", "brg", 172.0, 94.0], ["SPEED", "speed", x, 150.0],
-		["HDG", "hdg", 172.0, 150.0]]
-	for cl in cells:
-		caption(b, cl[2], cl[3] - 2.0 - 14.0, cl[0])
-		var v: Array = c.get(cl[1], ["", ""])
-		if cl[1] == "hdg":
-			var w := number_unit(b, cl[2], cl[3] + 14.0, v[0], "", 26)
-			var tk: String = v[1]
-			if tk != "":
-				b._s(Vector2(cl[2] + w + 6.0, cl[3] + 14.0) * k, tk, int(roundf(16 * k)),
-					HudStyle.STBD if tk == "S" else HudStyle.PORT, 700)
-		else:
-			number_unit(b, cl[2], cl[3] + 14.0, v[0], v[1], 26)
+	if hgt > 70.0:
+		divider(b, Vector2(x, 70), Vector2(xr, 70))
 	if rows.has("course"):
-		divider(b, Vector2(x, 178), Vector2(xr, 178))
-		var t: String = c["course"]
-		var cf := _fit_cut(b, t, 16, xr - x, 600)
+		var cf := _fit_cut(b, c["course"], 16, xr - x, 600)
 		b._s(Vector2(x, rows["course"]) * k, cf[0], cf[1], HudStyle.PAPER, 600)
 	if rows.has("rules"):
-		var rc: Color = c.get("rules_col", HudStyle.PAPER)
 		var t: String = c["rules"]
-		b._s(Vector2(x, rows["rules"]) * k, t, _fit(b, t, 15, xr - x, 700, 0.06), rc, 700, 0.06)
-		var rt: String = c.get("rule_text", "")
-		var rf := _fit_cut(b, rt, 14, xr - x, 500)
-		b._s(Vector2(x, rows["rule_text"]) * k, rf[0], rf[1], HudStyle.PAPER, 500)
+		b._s(Vector2(x, rows["rules"]) * k, t, _fit(b, t, 15, xr - x, 700, 0.06), c.get("rules_col", HudStyle.PAPER),
+			700, 0.06)
 	if rows.has("penalty"):
 		var t: String = c["penalty"]
 		b._s(Vector2(x, rows["penalty"]) * k, t, _fit(b, t, 15, xr - x, 700, 0.06), HudStyle.PORT, 700, 0.06)
@@ -1010,4 +1088,4 @@ static func edge_pointer(b: HudCanvas, h: Hud, w: Vector3, name: String, sub: St
 	var tx := q.x + (-14.0 * k if right else (14.0 * k if left else 0.0))
 	var ty := q.y + (-6.0 * k if absf(u.y) < 0.7 else (-40.0 * k if u.y > 0.0 else 30.0 * k))
 	b._s(Vector2(tx, ty), name, int(roundf(LAB_S * k)), col, 700, 0.1, al)
-	b._s(Vector2(tx, ty + 20.0 * k), sub, int(roundf(18 * k)), HudStyle.PAPER, 500, 0.0, al)
+	b._s(Vector2(tx, ty + 20.0 * k), sub, int(roundf(16 * k)), HudStyle.PAPER, 500, 0.0, al)

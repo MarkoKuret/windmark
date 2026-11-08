@@ -203,6 +203,7 @@ Dictionary settings_dict(const wm_world_settings& s) {
   d["sea"] = s.sea != 0;
   d["sea_scale"] = s.sea_scale;
   d["shadows"] = s.shadows != 0;
+  d["weather_helm"] = s.weather_helm != 0;
   d["race_type"] = s.race_type;
   d["sequence"] = s.sequence;
   d["prep_flag"] = s.prep_flag;
@@ -265,6 +266,7 @@ void settings_from(const Dictionary& d, wm_world_settings& s) {
   s.sea = i32(get_i(d, "sea", s.sea));
   s.sea_scale = f32(get_f(d, "sea_scale", s.sea_scale));
   s.shadows = i32(get_i(d, "shadows", s.shadows));
+  s.weather_helm = i32(get_i(d, "weather_helm", s.weather_helm));
   s.race_type = i32(get_i(d, "race_type", s.race_type));
   s.sequence = i32(get_i(d, "sequence", s.sequence));
   s.prep_flag = i32(get_i(d, "prep_flag", s.prep_flag));
@@ -408,6 +410,19 @@ bool CoreSim::create_race(const String& course_path) {
   wm_course* c = nullptr;
   if (!ok(wm_course_load(os_path(course_path).c_str(), &c))) return false;
   const bool r = ok(wm_world_create_race(world_, c));
+  wm_course_free(c);
+  return r;
+}
+
+bool CoreSim::lay_course(const String& course_path) {
+  settle();
+  if (world_ == nullptr) {
+    error_ = "no world";
+    return false;
+  }
+  wm_course* c = nullptr;
+  if (!ok(wm_course_load(os_path(course_path).c_str(), &c))) return false;
+  const bool r = ok(wm_world_lay_course(world_, c));
   wm_course_free(c);
   return r;
 }
@@ -622,6 +637,7 @@ int64_t CoreSim::checksum() const { settle(); return static_cast<int64_t>(wm_wor
 int64_t CoreSim::tick() const { settle(); return wm_world_tick(world_); }
 int64_t CoreSim::boat_count() const { settle(); return wm_world_boat_count(world_); }
 bool CoreSim::has_race() const { settle(); return wm_world_has_race(world_) != 0; }
+bool CoreSim::has_course() const { settle(); return wm_world_has_course(world_) != 0; }
 int64_t CoreSim::time_ms() const { settle(); return wm_world_time_ms(world_); }
 double CoreSim::render_time_ms(double alpha) const { settle(); return wm_world_render_time_ms(world_, f32(alpha)); }
 
@@ -1023,6 +1039,7 @@ Dictionary CoreSim::race() const {
   d["twd_mean"] = r.twd_mean;
   d["L_max"] = r.L_max;
   d["boat_count"] = r.boat_count;
+  d["start_limit_s"] = r.start_limit_s;
   return d;
 }
 
@@ -1258,6 +1275,7 @@ void CoreSim::_bind_methods() {
   ClassDB::bind_method(D_METHOD("scenario_place", "boat", "x", "y", "psi", "v", "front_sail"),
                        &CoreSim::scenario_place);
   ClassDB::bind_method(D_METHOD("create_race", "course_path"), &CoreSim::create_race);
+  ClassDB::bind_method(D_METHOD("lay_course", "course_path"), &CoreSim::lay_course);
   ClassDB::bind_method(D_METHOD("last_error"), &CoreSim::last_error);
   ClassDB::bind_method(D_METHOD("api_version"), &CoreSim::api_version);
 
@@ -1299,6 +1317,7 @@ void CoreSim::_bind_methods() {
   ClassDB::bind_method(D_METHOD("tick"), &CoreSim::tick);
   ClassDB::bind_method(D_METHOD("boat_count"), &CoreSim::boat_count);
   ClassDB::bind_method(D_METHOD("has_race"), &CoreSim::has_race);
+  ClassDB::bind_method(D_METHOD("has_course"), &CoreSim::has_course);
   ClassDB::bind_method(D_METHOD("time_ms"), &CoreSim::time_ms);
   ClassDB::bind_method(D_METHOD("render_time_ms", "alpha"), &CoreSim::render_time_ms);
 

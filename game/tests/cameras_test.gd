@@ -26,7 +26,35 @@ func _init() -> void:
 	test_clip_choosing()
 	test_breathing()
 	test_lens()
+	test_trackpad_zoom()
 	t.finish(self, "cameras_test")
+
+
+## cameras.md §10 test 17: fractional notches (a trackpad pan or pinch) zoom the chase, aerial and onboard
+## cameras by exactly 1.12^notches, no rounding
+func test_trackpad_zoom() -> void:
+	t.begin("17 trackpad zoom")
+	var o := CamTypes.Options.new()
+	var dt := 1.0 / 60.0
+	var c := CameraInput.new()
+	c.zoom_notches = -2.5
+	var k := pow(ChaseCamera.NOTCH, 2.5)
+	var chase := ChaseCamera.new()
+	var r0 := chase.R
+	chase.handle_input(c, o, dt)
+	t.near(chase.R, r0 * k, 1e-6, "chase R by 1.12^2.5 out")
+	c.zoom_notches = 2.5
+	chase.handle_input(c, o, dt)
+	t.near(chase.R, r0, 1e-6, "and back in")
+	var aerial := AerialCamera.new()
+	var h0 := aerial.H
+	c.zoom_notches = -2.5
+	aerial.handle_input(c, o, dt)
+	t.near(aerial.H, h0 * k, 1e-6, "aerial H by the same factor")
+	var onboard := OnboardCamera.new()
+	onboard.fov = 60.0
+	onboard.handle_input(c, o, dt)
+	t.near(onboard.fov, 60.0 * k, 1e-6, "onboard fov by the same factor")
 
 
 func _target(psi := 0.0) -> CamTypes.Target:
@@ -218,7 +246,7 @@ func test_onboard_classes() -> void:
 	t.near(saved.fov, 75.0, 1e-9, "a profile with the old default 65 loads the new default")
 	saved.set_params({"fov": 58.0})
 	t.near(saved.fov, 58.0, 1e-9, "a zoomed profile keeps its fov")
-	for cls in ["wm7", "wm12"]:
+	for cls in ["wm7", "wm12", "wm16", "wm10"]:
 		var sim := CoreSimSource.new()
 		sim.settings = {"wind_speed": 6.0, "wind_from": 0.0, "shift_preset": 0, "puffs": false, "seed": 11}
 		if not t.ok(sim.create(), "%s: core created" % cls):
@@ -251,21 +279,46 @@ func test_onboard_classes() -> void:
 				var sx := (c.x / -c.z) / (half * 16.0 / 9.0)
 				t.ok(c.z < 0.0 and sy < 0.0 and sy > -1.0 and absf(sx) < 1.0,
 						"wm12: the wheel's %s in the lower half of the frame (x %.2f, y %.2f)" % [e[0], sx, sy])
+		elif cls == "wm16":
+			# twin wheels: behind the windward one, standing on the cockpit floor
+			var r := BoatGeometry._rim_radius(bv.model)
+			var hy := absf(float(rig["wheel_hub"][1]))
+			t.ok(r > 0.5 and r < 0.75 and hy > r, "wm16: rim radius %.3f m, hub %.2f m off the centreline" % [r, hy])
+			t.ok(rig.has("wheel_hubs") and rig["wheel_hubs"].size() == 2, "wm16: both wheel hubs in the sidecar")
+			t.ok(bv.model.find_child("wheel_2", true, false) != null, "wm16: the second wheel's node")
+			t.near(g.xh, float(rig["wheel_hub"][0]) - 0.7 * r, 1e-4, "wm16: 0.7 R behind the wheel hub")
+			t.near(g.yh_abs, hy + 0.55 * r, 1e-4, "wm16: behind the windward half of the windward wheel")
+			t.near(g.zh - BoatGeometry._deck_height(deck, g.xh, g.yh_abs), 1.60, 1e-4, "wm16: standing eye height")
+			t.ok(BoatGeometry._deck_height(deck, g.xh, g.yh_abs) < 0.9, "wm16: standing on the cockpit floor")
 		else:
 			var tip := BoatGeometry._part_box(bv.model, "rudder").end.x
-			t.ok(tip > float(rig["rudder_stock"][0]) + 0.5, "wm7: the tiller's tip from the rudder part (%.2f)" % tip)
-			t.near(g.xh, tip + 0.15, 1e-4, "wm7: just forward of the tiller's end")
-			t.near(g.yh_abs, 0.9 * g.deck_half_beam, 1e-4, "wm7: on the windward side deck")
-			t.near(g.zh - BoatGeometry._deck_height(deck, g.xh, g.yh_abs), 0.80, 1e-4, "wm7: seated eye height")
+			t.ok(tip > float(rig["rudder_stock"][0]) + 0.5, "%s: the tiller's tip from the rudder part (%.2f)" % [cls, tip])
+			t.near(g.xh, tip + 0.15, 1e-4, "%s: just forward of the tiller's end" % cls)
+			t.near(g.yh_abs, 0.9 * g.deck_half_beam, 1e-4, "%s: on the windward side deck" % cls)
+			t.near(g.zh - BoatGeometry._deck_height(deck, g.xh, g.yh_abs), 0.80, 1e-4, "%s: seated eye height" % cls)
+		if rig.has("rudders"):
+			# twin rudders: each blade turns with the helm about its own canted stock, the trailing edge to
+			# starboard when the bow turns to starboard (h > 0), on every level of detail
+			for lv in bv.levels:
+				t.ok((lv["blades"] as Array).size() == 2, "%s: two rudder blades on every level" % cls)
+			bv._turn_rudders(0.5)
+			for b: Dictionary in bv._blades:
+				var n := b["node"] as Node3D
+				var want := (b["rest"] as Transform3D).basis * Basis(b["axis"], 0.5 * info.rudder_max)
+				t.ok(n.transform.basis.is_equal_approx(want), "%s: %s turned by the helm" % [cls, n.name])
+				t.ok(n.transform.origin.is_equal_approx((b["rest"] as Transform3D).origin), "%s: %s on its stock" % [cls, n.name])
+				t.ok((n.transform.basis * Vector3.FORWARD).x < 0.0, "%s: %s trailing edge to starboard" % [cls, n.name])
+			bv._turn_rudders(0.0)
 		# the steering is drawn: its meshes visible at the onboard camera's distance (no LOD swap, no hidden part)
 		bv.update_lod(Vector3(g.xh, g.yh_abs, g.zh).length())
-		var part := bv.model.find_child("wheel" if cls == "wm12" else "rudder", true, false) as Node3D
+		var tiller := info.steering != "wheel"
+		var part := bv.model.find_child("rudder" if tiller else "wheel", true, false) as Node3D
 		var shown := part != null and bv.lod == 0
 		var up: Node = part
 		while shown and up != null and up != bv:
 			shown = not (up is Node3D) or (up as Node3D).visible
 			up = up.get_parent()
-		t.ok(shown, "%s: the %s drawn for the onboard camera" % [cls, "wheel" if cls == "wm12" else "tiller"])
+		t.ok(shown, "%s: the %s drawn for the onboard camera" % [cls, "tiller" if tiller else "wheel"])
 		t.ok(g.xh > BoatGeometry._aft_end(deck) + 0.2, "%s: over the deck, forward of the transom (x %.2f)" % [cls, g.xh])
 		var tris := _model_triangles(bv.model, g)
 		var side := INF
@@ -542,6 +595,7 @@ func _course(side := 1) -> ClipCourse:
 	c.has_line = true
 	c.pin = Frames.enu_to_scene(0.0, 0.0, 0.0)
 	c.committee = Frames.enu_to_scene(100.0, 0.0, 0.0)
+	c.pre_start = Frames.enu_to_scene(0.0, -1.0, 0.0)  # the course to the north, the pre-start side south
 	c.has_mark = true
 	c.mark = Frames.enu_to_scene(0.0, 500.0, 0.0)
 	c.approach = Frames.enu_to_scene(0.0, 0.0, 0.0)
@@ -568,7 +622,8 @@ func test_clip_start_line() -> void:
 	var tg := _target()
 	var v := _select_clip(rig, tg, CameraRig.Mode.START_LINE)
 	t.ok(rig.mode == CameraRig.Mode.START_LINE, "camera_clip selects the start line first")
-	t.near_v(v.xform.origin, Frames.enu_to_scene(120.0, 0.0, 6.0), 0.001, "eye 20 m outside the committee end, 6 m up")
+	t.near_v(v.xform.origin, Frames.enu_to_scene(120.0, -12.0, 8.0), 0.001,
+		"eye 20 m outside the committee end, 12 m behind the line, 8 m up")
 	var want := (rig.course.pin - v.xform.origin).normalized()
 	var ang := rad_to_deg((-v.xform.basis.z).angle_to(want))
 	t.ok(ang < 0.1, "looks at the pin end (%.4f deg off)" % ang)

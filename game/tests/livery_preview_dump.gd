@@ -27,6 +27,40 @@ var SHOTS := [
 		"cam": {"mode": "mid", "eye": [10.0, -62.0, 4.0], "at": [-4.0, 0.0, 4.5], "fov": 44.0}},
 	{"name": "kites_wm12", "cls": "wm12", "n": 8, "twa": 120.0, "gap": 2.2, "t": 40.0, "kite": true,
 		"cam": {"mode": "mid", "eye": [14.0, -95.0, 6.0], "at": [-6.0, 0.0, 7.0], "fov": 44.0}},
+	{"name": "start_wm9", "cls": "wm9", "n": 10, "twa": 40.0, "gap": 1.9, "t": 25.0,
+		"cam": {"mode": "mid", "eye": [95.0, 50.0, 4.0], "at": [36.0, 0.0, 3.8], "fov": 38.0}},
+	{"name": "kites_wm9", "cls": "wm9", "n": 8, "twa": 160.0, "gap": 2.2, "t": 40.0, "kite": true,
+		"cam": {"mode": "mid", "eye": [12.0, -72.0, 4.5], "at": [-5.0, 0.0, 5.0], "fov": 44.0}},
+	{"name": "hull_wm9_stbd", "cls": "wm9", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["windflower"],
+		"cam": {"mode": "boat", "eye": [-8.0, 1.3, 1.0], "at": [0.0, 0.45, 0.0], "fov": 50.0}},
+	{"name": "start_wm16", "cls": "wm16", "n": 8, "twa": 40.0, "gap": 1.8, "t": 25.0,
+		"cam": {"mode": "mid", "eye": [160.0, 82.0, 6.5], "at": [60.0, 0.0, 6.5], "fov": 38.0}},
+	{"name": "kites_wm16", "cls": "wm16", "n": 6, "twa": 125.0, "gap": 2.2, "t": 40.0, "kite": true,
+		"cam": {"mode": "mid", "eye": [18.0, -125.0, 8.0], "at": [-8.0, 0.0, 9.0], "fov": 44.0}},
+	{"name": "chase_wm16", "cls": "wm16", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["valkyrie"],
+		"cam": {"mode": "boat", "eye": [-14.0, 6.0, -34.0], "at": [0.0, 8.0, 0.0], "fov": 50.0}},
+	{"name": "chase_kite_wm16", "cls": "wm16", "n": 1, "twa": 135.0, "t": 40.0, "kite": true, "liveries": ["tempesta"],
+		"cam": {"mode": "boat", "eye": [-16.0, 6.0, -36.0], "at": [0.0, 9.0, 2.0], "fov": 50.0}},
+	{"name": "hull_wm16_stbd", "cls": "wm16", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["valkyrie"],
+		"cam": {"mode": "boat", "eye": [-13.0, 2.0, 1.5], "at": [0.0, 0.8, 0.0], "fov": 50.0}},
+	{"name": "deck_wm16_above", "cls": "wm16", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["valkyrie"],
+		"cam": {"mode": "boat", "eye": [2.4, 9.5, -6.8], "at": [0.0, 1.1, -2.0], "fov": 50.0}},
+	{"name": "helm_wm16", "cls": "wm16", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["valkyrie"],
+		"cam": {"mode": "boat", "eye": [0.0, 3.0, -7.6], "at": [0.0, 1.2, -2.0], "fov": 60.0}},
+	{"name": "fleet_behind_wm16", "cls": "wm16", "n": 8, "twa": 40.0, "gap": 1.8, "t": 25.0,
+		"cam": {"mode": "mid", "eye": [-66.0, -74.0, 6.0], "at": [12.0, 12.0, 3.3], "fov": 40.0}},
+	{"name": "deck_wm9_above", "cls": "wm9", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["windflower"],
+		"cam": {"mode": "boat", "eye": [1.4, 6.0, -4.2], "at": [0.0, 0.5, -0.6], "fov": 50.0}},
+	{"name": "stern_wm9_high", "cls": "wm9", "n": 1, "twa": 40.0, "t": 20.0, "liveries": ["windflower"],
+		"cam": {"mode": "boat", "eye": [-2.5, 7.5, -10.0], "at": [0.0, 0.4, -2.8], "fov": 45.0}},
+	{"name": "kite_wm9_abeam", "cls": "wm9", "n": 1, "twa": 150.0, "t": 40.0, "kite": true, "liveries": ["aurelia"],
+		"cam": {"mode": "boat", "eye": [30.0, 4.5, 2.0], "at": [0.0, 4.6, 2.0], "fov": 34.0}},
+	{"name": "kite_wm9_abeam_lee", "cls": "wm9", "n": 1, "twa": 150.0, "t": 40.0, "kite": true, "liveries": ["aurelia"],
+		"cam": {"mode": "boat", "eye": [-30.0, 4.5, 2.0], "at": [0.0, 4.6, 2.0], "fov": 34.0}},
+	{"name": "kite_wm9_ahead", "cls": "wm9", "n": 1, "twa": 175.0, "t": 40.0, "kite": true, "liveries": ["aurelia"],
+		"cam": {"mode": "boat", "eye": [2.0, 3.5, 32.0], "at": [0.0, 4.6, 1.0], "fov": 34.0}},
+	{"name": "kite_wm9_above", "cls": "wm9", "n": 1, "twa": 165.0, "t": 40.0, "kite": true, "liveries": ["aurelia"],
+		"cam": {"mode": "boat", "eye": [2.0, 26.0, 6.0], "at": [0.0, 2.0, 2.0], "fov": 40.0}},
 	{"name": "hull_wm7_stbd", "cls": "wm7", "n": 1, "twa": 42.0, "t": 20.0, "liveries": ["northern_star"],
 		"cam": {"mode": "boat", "eye": [-6.0, 1.1, 0.8], "at": [0.0, 0.35, 0.3], "fov": 50.0}},
 	{"name": "hull_wm7_port", "cls": "wm7", "n": 1, "twa": -42.0, "t": 20.0, "liveries": ["sirocco"],
@@ -165,6 +199,12 @@ func _main() -> void:
 		want.erase("procedural")
 		BakedLivery.enabled = false
 		OUT = "res://generated/livery_preview_procedural"
+	if want.has("classes"):
+		# the class character set: every class from the same views, cameras scaled by LOA (to generated/class_preview)
+		want.erase("classes")
+		OUT = "res://generated/class_preview"
+		SHOTS = _class_shots(want)
+		want = []
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var names := []
 	for spec in SHOTS:
@@ -174,6 +214,35 @@ func _main() -> void:
 			names.append(spec["name"])
 	FileAccess.open(OUT.path_join("index.json"), FileAccess.WRITE).store_string(JSON.stringify(names))
 	quit(0)
+
+
+## The class character shots (`-- classes [wm7 ...]`): one boat of each class, the same views for all, the camera
+## scaled by the class LOA (boat frame: port, up, forward): the side profile, the chase camera three-quarter from
+## astern, dead astern, the bow quarter, the deck from above and the helm up close.
+static func _class_shots(only: Array) -> Array:
+	var loa := {"wm7": 7.2, "wm9": 9.2, "wm10": 10.0, "wm12": 12.0, "wm16": 15.85, "wm21": 20.8}
+	var views := {
+		"profile": {"eye": [-2.1, 0.55, 0.0], "at": [0.0, 0.52, 0.0], "fov": 50.0},
+		"hull": {"eye": [-1.35, 0.12, 0.0], "at": [0.0, 0.07, 0.0], "fov": 40.0},
+		"chase": {"eye": [-0.75, 0.55, -1.85], "at": [0.0, 0.33, 0.04], "fov": 55.0},
+		"astern": {"eye": [-0.16, 0.16, -1.1], "at": [0.0, 0.06, -0.47], "fov": 42.0},
+		"bowq": {"eye": [-0.95, 0.28, 1.25], "at": [0.0, 0.08, 0.15], "fov": 45.0},
+		"deck": {"eye": [0.15, 0.63, -0.42], "at": [0.0, 0.075, -0.13], "fov": 50.0},
+		"helm": {"eye": [0.0, 0.2, -0.47], "at": [0.0, 0.083, -0.13], "fov": 60.0},
+	}
+	var out := []
+	for cls in ["wm7", "wm9", "wm10", "wm12", "wm16", "wm21"]:
+		if not only.is_empty() and not only.has(cls):
+			continue
+		var L: float = loa[cls]
+		for v in views:
+			var cam: Dictionary = views[v]
+			var e: Array = cam["eye"]
+			var a: Array = cam["at"]
+			out.append({"name": "cls_%s_%s" % [v, cls], "cls": cls, "n": 1, "twa": 42.0, "t": 20.0,
+				"cam": {"mode": "boat", "eye": [e[0] * L, e[1] * L, e[2] * L], "at": [a[0] * L, a[1] * L, a[2] * L],
+					"fov": cam["fov"]}})
+	return out
 
 
 func _shot(spec: Dictionary) -> void:

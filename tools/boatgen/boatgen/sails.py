@@ -68,7 +68,7 @@ LOOK_DEFAULTS = {
     "code_zero": {"fill_gain": 0.7, "fill_curve": 1.3, "flutter_amp": 0.08, "twist_top": 0.140, "camber": 0.12},
     "spinnaker_asym": {"fill_gain": 1.0, "fill_curve": 1.0, "flutter_amp": 1.0, "twist_top": 0.45, "camber": 0.27,
                        "tack_line_max": 0.0},
-    "spinnaker_sym": {"fill_gain": 1.5, "fill_curve": 1.5, "flutter_amp": 1.0, "twist_top": 0.0, "camber": 0.26},
+    "spinnaker_sym": {"fill_gain": 1.5, "fill_curve": 1.5, "flutter_amp": 1.0, "twist_top": 0.0, "camber": 0.30},
 }
 
 
@@ -76,6 +76,7 @@ class Sail:
     def __init__(self, name, P, corners):
         self.name, self.P, self.corners = name, P, corners  # P: (nv, nu, 3) in the centreline plane
         self.look_override = {}
+        self.set_override = {}     # spinnakers: the class file's visual.sails.<id>.set (sail_visuals.md 4.1)
         self.measure = None        # flying sails: rule measurements (flying_measure)
         self.shape = None          # flying sails: edge rounds as drawn (_flying)
 
@@ -112,6 +113,35 @@ class Sail:
         d = {k: round(float(v), 6) for k, v in d.items()}
         d.update({k: v for k, v in self.look_override.items() if k != "depth"})
         return {k: d[k] for k in LOOK_KEYS if k in d}
+
+    def set_block(self):
+        """The sidecar `set` block of a spinnaker (sail_visuals.md 4.1): the class file's visual.sails.<id>.set
+        with every missing key filled from the defaults of its type; None for any other sail."""
+        from .sail_set import set_params
+        d = set_params(self.type, self.set_override)
+        return {k: (v if isinstance(v, str) else round(float(v), 6)) for k, v in d.items()} if d else None
+
+    def loft_block(self, boat=None):
+        """The sidecar `loft` block of a kite whose set block names a kite shape file (sail_visuals.md 6.5): the
+        flying shapes lofted from its measured sections on this planform, the clew hook solved on `boat` (its
+        sheet lead and nominal trims; none without a boat); None for any other sail. Built once and kept."""
+        name = (self.set_override or {}).get("shape") if self.type.startswith("spinnaker") else None
+        if not name:
+            return None
+        key = (name, id(self.P), boat is not None)
+        if getattr(self, "_loft", None) is None or self._loft[0] != key:
+            from .kite_loft import load, sidecar_block
+            sh = load(name)
+            if sh.get("kind") == "surface":     # a measured surface mapped onto the corners (sail_visuals.md 6.5)
+                from .kite_surface import sidecar_block as surface_block
+                from .sail_set import loft_place
+                self._loft = (key, surface_block(self.P, name, sh, place=loft_place(boat, self) if boat is not None
+                                                 else None))
+            else:
+                from .sail_set import loft_place
+                self._loft = (key, sidecar_block(self.P, name, sh,
+                                                 place=loft_place(boat, self) if boat is not None else None))
+        return self._loft[1]
 
     def part(self, P=None, gap=0.001):
         P = self.P if P is None else P
@@ -180,6 +210,7 @@ def build_sails(cls, rig, deck):
             sail = _flying(spec, cls, rig, deck)
         sail.type = t
         sail.look_override = dict(spec["visual"].get("look") or {})
+        sail.set_override = dict(spec["visual"].get("set") or {})
         out[spec["id"]] = sail
     return out
 

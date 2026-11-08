@@ -27,6 +27,61 @@ LOOK_KEYS = ("fill_gain", "fill_curve", "flutter_amp", "flutter_rate", "flutter_
              "depth", "tack_line_max", "furl_radius")
 
 
+# a kite's set parameters, visual.sails.<id>.set (docs/specs/sail_visuals.md 4.1; spinnakers only): key -> range
+_DEG = math.pi / 180.0
+SET_KEYS = {"depth_peak_h": (0.1, 0.9), "depth_foot": (0.0, 1.5), "depth_head": (0.0, 1.5),
+            "draft_low": (0.25, 0.75), "draft_head": (0.25, 0.75), "draft_from_h": (0.0, 0.95),
+            "belly_aft": (0.0, 2.0), "belly_up": (0.0, 2.0), "twist_exp": (0.5, 5.0),
+            "twist_awa_lo": (20 * _DEG, 150 * _DEG), "twist_awa_hi": (40 * _DEG, 180 * _DEG),
+            "twist_run": (3 * _DEG, 60 * _DEG), "foot_sag": (0.0, 1.0), "foot_sag_h": (0.05, 0.9),
+            "girth_foot": (0.6, 1.4), "girth_mid": (0.6, 1.4), "girth_head": (0.6, 1.4),
+            "luff_curl": (-1.0, 1.0), "leech_curl": (-1.0, 1.0), "head_drop": (0.0, 0.15),
+            "clew_lift": (-0.3, 0.3), "clew_out": (-0.3, 0.3), "clew_h": (0.05, 0.8), "forward": (-0.1, 0.3),
+            "tack_rise": (0.0, 0.15), "stay_clear": (0.0, 1.0), "stay_width": (0.1, 1.5), "stay_head": (0.05, 0.9),
+            "stay_luff": (0.05, 0.95), "stay_leech": (0.0, 1.0), "loft_depth": (0.3, 1.5),
+            "loft_trim": (-20 * _DEG, 20 * _DEG)}
+# the set block's string keys (sail_visuals.md 6.5): the shape model, and the kite shape file a loft is built from
+SET_MODELS = ("hinge", "loft")
+
+
+def _set_block(given, st, where):
+    """visual.sails.<id>.set validated: an object of SET_KEYS within their ranges, on a spinnaker only."""
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise ClassFileError(f"{where} must be an object")
+    if given and st not in ("spinnaker_asym", "spinnaker_sym"):
+        raise ClassFileError(f"{where}: set parameters are for spinnakers only (this sail is a {st})")
+    for k, x in given.items():
+        if k == "model":
+            if x not in SET_MODELS:
+                raise ClassFileError(f"{where}.model must be one of {SET_MODELS} (got {x!r})")
+            continue
+        if k == "shape":
+            if not isinstance(x, str) or not x.strip():
+                raise ClassFileError(f"{where}.shape must name a kite shape file (data/sails/<name>.kite_shape.json)")
+            from .kite_loft import load, KiteShapeError
+            try:
+                sh = load(x)
+            except KiteShapeError as e:
+                raise ClassFileError(f"{where}.shape: {e}")
+            if st != "spinnaker_asym" and sh.get("kind") != "surface":
+                raise ClassFileError(f"{where}.shape: a symmetric spinnaker takes a surface shape file (sections are "
+                                     "for asymmetric spinnakers)")
+            continue
+        if k not in SET_KEYS:
+            raise ClassFileError(f"{where}.{k} is not a set parameter (model, shape, {', '.join(SET_KEYS)})")
+        lo, hi = SET_KEYS[k]
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or not lo <= x <= hi:
+            raise ClassFileError(f"{where}.{k} must be a number from {lo:g} to {hi:g} (got {x})")
+    lo, hi = given.get("twist_awa_lo", 60 * _DEG), given.get("twist_awa_hi", 130 * _DEG)
+    if hi <= lo:
+        raise ClassFileError(f"{where}: twist_awa_hi must be above twist_awa_lo")
+    if given.get("model") == "loft" and not given.get("shape"):
+        raise ClassFileError(f"{where}: model loft needs a shape (the kite shape file it is lofted from)")
+    return dict(given)
+
+
 # flying-sail shaping keys on sails[] (docs/specs/data_format.md 3.5): key -> allowed range (None: > 0 m)
 FLYING_TYPES = ("code_zero", "spinnaker_sym", "spinnaker_asym")
 ROUND_RANGE = (-0.1, 0.3)       # edge round depth, fraction of the straight edge
@@ -43,7 +98,10 @@ class ClassFileError(ValueError):
 
 # the coachroof keys of visual.deck.cabin (docs/specs/data_format.md 3.7.2): key -> allowed range
 CABIN_KEYS = {"height": (0.05, 0.6), "meet_aft_of_mast": (0.0, 1.5), "length": (0.5, 1e9), "slope_from": (0.0, 0.8),
-              "width": (0.2, 0.85), "side_rake": (0.0, 0.8), "edge_radius": (0.01, 0.15), "windows": None}
+              "width": (0.2, 0.85), "side_rake": (0.0, 0.8), "edge_radius": (0.01, 0.15), "windows": None,
+              # class character (tools/boatgen/README.md): the plan's rounding and a trunk cabin's upright front
+              "plan_round": (0.02, 0.95), "front": ("faired", "upright"), "front_length": (0.02, 1.5),
+              "front_height": (0.2, 1.0)}
 
 
 def _cabin(cab, given, L):
@@ -60,6 +118,10 @@ def _cabin(cab, given, L):
             if not isinstance(x, bool):
                 raise ClassFileError(f"{where}.{k} must be true or false")
             continue
+        if isinstance(rng[0], str):
+            if x not in rng:
+                raise ClassFileError(f"{where}.{k} must be one of {', '.join(rng)}")
+            continue
         if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
             raise ClassFileError(f"{where}.{k} must be a number")
         if not rng[0] <= x <= rng[1]:
@@ -71,6 +133,79 @@ def _cabin(cab, given, L):
         out.pop("length", None)
         out.setdefault("meet_aft_of_mast", 0.05 * (L / 12) ** 0.5)
     return out
+
+
+# the shorthanded-offshore deck keys (data_format.md 3.7.4): block -> {key: (default, low, high)}; None default =
+# required number, a bool default = a switch
+OFFSHORE_KEYS = {
+    "coaming": {"height": (0.15, 0.03, 0.4), "width": (0.26, 0.05, 0.6), "ramp": (0.08, 0.02, 0.4),
+                "fade_aft": (0.5, 0.05, 2.0), "fade_fwd": (0.4, 0.05, 2.0)},
+    "dodger": {"length": (1.1, 0.4, 3.0), "height": (0.42, 0.15, 1.0), "overhang": (0.1, 0.0, 0.6),
+               "width": (0.95, 0.4, 1.0), "lip": (0.05, 0.02, 0.15), "thickness": (0.018, 0.005, 0.05),
+               "solar_panel": (False, None, None)},
+    "offshore": {"foot_braces": ([], None, None), "liferaft": (False, None, None), "autopilot": (False, None, None)},
+}
+
+
+def _character(deck):
+    """Check the class-character deck keys (tools/boatgen/README.md "Class character")."""
+    where = "$.visual.deck"
+    if deck["toe_rail_material"] not in ("gelcoat", "alloy", "wood"):
+        raise ClassFileError(f"{where}.toe_rail_material must be \"gelcoat\", \"alloy\" or \"wood\"")
+    if deck["hardware_finish"] not in ("stainless", "bronze", "black"):
+        raise ClassFileError(f"{where}.hardware_finish must be \"stainless\", \"bronze\" or \"black\"")
+    if deck["hatch_style"] not in ("flush", "classic"):
+        raise ClassFileError(f"{where}.hatch_style must be \"flush\" or \"classic\"")
+    tr = deck["toe_rail"]
+    if isinstance(tr, bool) or not isinstance(tr, (int, float)) or not 0.0 <= tr <= 0.3:
+        raise ClassFileError(f"{where}.toe_rail must be a number from 0 (none) to 0.3 m")
+    cb = deck.get("coaming_board")
+    if cb is not None:
+        if not isinstance(cb, dict):
+            raise ClassFileError(f"{where}.coaming_board must be an object or null")
+        out = {"height": 0.12, "thickness": 0.03, "material": "wood"}
+        for k, x in cb.items():
+            if k not in out:
+                raise ClassFileError(f"{where}.coaming_board.{k} is not a coaming board key ({', '.join(out)})")
+            out[k] = x
+        for k, lo, hi in (("height", 0.03, 0.5), ("thickness", 0.01, 0.1)):
+            x = out[k]
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
+                raise ClassFileError(f"{where}.coaming_board.{k} must be a number from {lo} to {hi} m")
+        if out["material"] not in ("wood", "gelcoat", "carbon"):
+            raise ClassFileError(f"{where}.coaming_board.material must be \"wood\", \"gelcoat\" or \"carbon\"")
+        deck["coaming_board"] = out
+    wa = deck["cockpit"].get("width_aft")
+    if wa is not None and (isinstance(wa, bool) or not isinstance(wa, (int, float)) or not 0.2 <= wa <= 1.0):
+        raise ClassFileError(f"{where}.cockpit.width_aft must be a number from 0.2 to 1 (of the half-beam)")
+
+
+def _offshore(deck, L):
+    """Fill and check the coaming, dodger and offshore blocks of visual.deck (each null when absent)."""
+    for blk, keys in OFFSHORE_KEYS.items():
+        given = deck.get(blk)
+        if given is None:
+            continue
+        where = f"$.visual.deck.{blk}"
+        if not isinstance(given, dict):
+            raise ClassFileError(f"{where} must be an object or null")
+        out = {}
+        for k, x in given.items():
+            if k not in keys:
+                raise ClassFileError(f"{where}.{k} is not a {blk} key ({', '.join(keys)})")
+        for k, (dflt, lo, hi) in keys.items():
+            x = given.get(k, dflt)
+            if isinstance(dflt, bool):
+                if not isinstance(x, bool):
+                    raise ClassFileError(f"{where}.{k} must be true or false")
+            elif isinstance(dflt, list):
+                if not isinstance(x, list) or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                      and 0 < v for v in x):
+                    raise ClassFileError(f"{where}.{k} must be a list of distances > 0 m")
+            elif isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
+                raise ClassFileError(f"{where}.{k} must be a number from {lo:g} to {hi:g} (got {x})")
+            out[k] = x
+        deck[blk] = out
 
 
 def _shape(s, st, where):
@@ -201,6 +336,8 @@ def resolve(raw, path="<class>"):
         "boot_top": [0.04, 0.10],      # antifouling up to [0], boot-top stripe up to [1] above the DWL
         "stem_radius": 0.10 * (L / 12) ** 0.5,  # forefoot rounding (m, blend height of keel line and stem)
         "bilge_fillet": 0.12,          # bilge-turn fairing radius, fraction of the station depth (hull.py)
+        "counter_height": None,        # counter stern: profile height at the transom above the DWL (hull.zk)
+        "stem_curve": 0.0,             # spoon bow: the stem's forward bow above the DWL (m, class character)
     }
     hull.update(_deep_merge(hull_vis_defaults, {k: v for k, v in vh.items() if k in hull_vis_defaults}))
     c["hull"] = hull
@@ -217,8 +354,18 @@ def resolve(raw, path="<class>"):
         "toe_rail": 0.035 * (L / 12) ** 0.4,
         "lifelines": L >= 9.0,
         "steering": None,
-        "wheel": {"diameter": None, "well": False, "hub_height": None},   # data_format.md 3.7.3
+        "wheel": {"diameter": None, "well": False, "hub_height": None, "twin": False, "spacing": None},   # data_format.md 3.7.3
         "hatches": 1 if L < 9.0 else 2,
+        "grinders": 0,                  # coffee-grinder pedestals on the cockpit's centreline
+        "halyard_leads": "painted",     # the halyards on deck: painted into the deck maps, or "modelled"
+        "coaming": None,          # data_format.md 3.7.4: raised cockpit coamings
+        "dodger": None,           # hard dodger over the companionway
+        "offshore": None,         # foot braces, liferaft, autopilot ram
+        # class character (tools/boatgen/README.md "Class character")
+        "toe_rail_material": "gelcoat",     # gelcoat (moulded), alloy or wood
+        "coaming_board": None,              # {height, thickness, material}: low boards round the cockpit
+        "hardware_finish": "stainless",     # stainless, bronze or black: winches, cleats, blocks, tracks
+        "hatch_style": "flush",             # flush (alloy frame, painted) or classic (a raised wooden hatch)
     }
     if multi:
         # a multihull's hull tops: no cockpit well, no coachroof, no lifelines (cat.py builds its own deck)
@@ -231,6 +378,8 @@ def resolve(raw, path="<class>"):
     else:
         deck["cabin"] = _cabin(deck["cabin"], vcab, L)
     c["deck"] = deck
+    _offshore(deck, L)
+    _character(deck)
 
     # ---------------------------------------------------------------- keel
     if multi:
@@ -265,6 +414,22 @@ def resolve(raw, path="<class>"):
                    "chord_tip": float(R["chord_tip"]), "thickness": float(R.get("thickness", 0.11)),
                    "x_stock": to_int(R["x"]), "max_angle": float(R.get("max_angle", 0.61)),
                    "sweep": float(vr.get("sweep", 0.10))}
+    # twin rudders (data_format.md 3.3): `count` 2 hangs a spade either side at `y`, canted outward by `cant`
+    count = R.get("count", 1)
+    if isinstance(count, bool) or count not in (1, 2):
+        raise ClassFileError(f"$.rudder.count must be 1 or 2 (got {count})")
+    if count == 2 and c["rudder"]["type"] != "spade" and not multi:
+        raise ClassFileError("$.rudder.count 2 (twin rudders) needs type spade")
+    for k in ("y", "cant"):
+        if k in R and count == 1:
+            raise ClassFileError(f"$.rudder.{k} is for twin rudders (count 2) only")
+    y = R.get("y", 0.22 * float(H["beam_max"]))
+    cant = R.get("cant", 0.0)
+    for k, v, lo, hi in (("y", y, 0.05, 0.5 * float(H["beam_max"])), ("cant", cant, 0.0, 0.5)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            raise ClassFileError(f"$.rudder.{k} must be a number from {lo:g} to {hi:g} (got {v})")
+    c["rudder"].update({"count": count, "y": float(y) if count == 2 else 0.0,
+                        "cant": float(cant) if count == 2 else 0.0})
 
     # ---------------------------------------------------------------- rig
     G = _req(raw, "rig", "$")
@@ -282,8 +447,20 @@ def resolve(raw, path="<class>"):
         "spreaders": 2 if mh > 13 else 1,
         "spreader_sweep": 0.35,             # rad
         "backstay": rig["fractional"] > 0.93 and not multi,
+        # class character (tools/boatgen/README.md "Class character")
+        "spars": "carbon",                  # the spars' finish: carbon, alloy (anodised) or white (painted)
+        "boom_section": "rect",             # rect (a deep rounded rectangle) or round (a classic boom)
+        "runners": False,                   # running backstays to the quarters
+        "jumpers": False,                   # jumper struts and stays on the topmast (a classic masthead rig)
     }
     rig.update(_deep_merge(rig_vis_defaults, {k: v for k, v in vg.items() if k in rig_vis_defaults}))
+    if rig["spars"] not in ("carbon", "alloy", "white"):
+        raise ClassFileError("$.visual.rig.spars must be \"carbon\", \"alloy\" or \"white\"")
+    if rig["boom_section"] not in ("rect", "round"):
+        raise ClassFileError("$.visual.rig.boom_section must be \"rect\" or \"round\"")
+    for k in ("runners", "jumpers"):
+        if not isinstance(rig[k], bool):
+            raise ClassFileError(f"$.visual.rig.{k} must be true or false")
     c["rig"] = rig
 
     # ---------------------------------------------------------------- sails
@@ -306,6 +483,7 @@ def resolve(raw, path="<class>"):
                 raise ClassFileError(f"$.visual.sails.{sid}.look.{k} is not a look parameter ({', '.join(LOOK_KEYS)})")
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x < 0:
                 raise ClassFileError(f"$.visual.sails.{sid}.look.{k} must be a finite number >= 0")
+        _set_block(v.get("set"), st, f"$.visual.sails.{sid}.set")
         sails.append({"id": sid, "type": st, "area": float(_req(s, "area", f"$.sails[{i}]")),
                       "luff": s.get("luff"), "leech": s.get("leech"), "foot": s.get("foot"),
                       "tack_x": None if s.get("tack_x") is None else to_int(s["tack_x"]),
@@ -318,10 +496,17 @@ def resolve(raw, path="<class>"):
     if c["deck"]["steering"] is None:
         c["deck"]["steering"] = "wheel" if L >= 11.0 else "tiller"
     wh = c["deck"]["wheel"]
-    for k in ("diameter", "hub_height"):
+    for k in ("diameter", "hub_height", "spacing"):
         v = wh.get(k)
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not v > 0):
             raise ClassFileError(f"$.visual.deck.wheel.{k} must be a number > 0 m (got {v})")
     if not isinstance(wh.get("well", False), bool):
         raise ClassFileError("$.visual.deck.wheel.well must be true or false")
+    g = c["deck"]["grinders"]
+    if isinstance(g, bool) or not isinstance(g, int) or not 0 <= g <= 4:
+        raise ClassFileError(f"$.visual.deck.grinders must be an integer 0 to 4 (got {g})")
+    if c["deck"]["halyard_leads"] not in ("painted", "modelled"):
+        raise ClassFileError("$.visual.deck.halyard_leads must be \"painted\" or \"modelled\"")
+    if not isinstance(wh.get("twin", False), bool):
+        raise ClassFileError("$.visual.deck.wheel.twin must be true or false")
     return c

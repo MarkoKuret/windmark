@@ -34,12 +34,16 @@ func _main() -> void:
 	if native:
 		_native_vs_ref()
 		_vertex_bytes()
+	_set_params()
 	_boats()
 	_clearance()
 	_reach_clew()
 	_sheet_clear()
 	_tack_on_sprit()
 	_clew_on_sheet()
+	_loft_sections()
+	_forestay()
+	_gybes()
 	_parity()
 	await _rate_by_distance()
 	_perf()
@@ -438,7 +442,9 @@ func _camber_tests(impl: String) -> void:
 			var head := row_camber(la, 10, 11)
 			var msg := "%s awa %.0f deg: camber %.3f at mid height, %.3f foot, %.3f head" % [
 				"asym" if kind == K.ASYM else "sym", c[0], mid, foot, head]
-			t.ok(mid >= 0.20 and mid <= 0.30 and foot < mid and head < mid, msg)
+			# the asymmetric shallower at the foot; the symmetric as deep at the foot as at mid height (§6.4)
+			var foot_ok := foot < mid if kind == K.ASYM else foot >= 0.9 * mid
+			t.ok(mid >= 0.20 and mid <= 0.30 and foot_ok and head < mid, msg)
 			if impl == "ref":
 				print("  " + msg)
 	var cz: Variant = mk(impl, K.HEADSAIL, M.LUFF, {"fill_gain": 0.7, "fill_curve": 1.3, "flutter_amp": 0.08,
@@ -523,6 +529,188 @@ func _native_vs_ref() -> void:
 		bv.free()
 
 
+## §12 test 26: the kite set parameters (§4.1). The defaults given as keys draw exactly what no keys draw; every key
+## changes the drawn kite; native against reference with every key away from its default over random drivers.
+const SET_ASYM := {"depth_peak_h": 0.35, "depth_foot": 0.9, "depth_head": 0.5, "draft_low": 0.45, "draft_head": 0.58,
+	"draft_from_h": 0.5, "belly_aft": 0.6, "belly_up": 0.4, "twist_exp": 2.0, "twist_awa_lo": 1.13,
+	"twist_awa_hi": 2.2, "twist_run": 0.5, "foot_sag": 0.1, "foot_sag_h": 0.3, "girth_foot": 0.95, "girth_mid": 1.04,
+	"girth_head": 0.97, "luff_curl": 0.15, "leech_curl": -0.1, "head_drop": 0.02, "clew_lift": 0.03,
+	"clew_out": -0.02, "clew_h": 0.35, "forward": 0.05, "tack_rise": 0.03, "stay_clear": 0.3, "stay_width": 0.5,
+	"stay_head": 0.25, "stay_luff": 0.45, "stay_leech": 0.25}
+
+
+## the rectangle of §12 with its luff leaning aft (2 m over its 9 m), as a kite's does
+static func rect_lean() -> PackedVector3Array:
+	var g := PackedVector3Array()
+	for i in 11:
+		for j in 11:
+			g.append(Vector3(-2.0 * i / 10.0 - 3.0 * j / 10.0, 0.0, 9.0 * i / 10.0))
+	return g
+
+
+## the synthetic kite of test 26 (the leaning rectangle): on a sprit with a sheet lead (asymmetric), or on a pole
+## with a forestay (symmetric)
+func _set_kite(impl: String, kind: int, kset: Dictionary) -> Variant:
+	var ex := {"mast_step": Vector3(1.2, 0, 0.5)}
+	if kind == K.ASYM:
+		ex["sheet_lead"] = Vector3(-6.0, -1.0, 0.5)
+	else:
+		ex.merge({"clearance": 0.3, "forestay_tack": Vector3(-1.0, 0, 0.5), "hounds": Vector3(-1.2, 0, 8.0)})
+	ex.merge(kset, true)
+	return mk(impl, kind, M.SPRIT if kind == K.ASYM else M.POLE, ex, rect_lean())
+
+
+## the kite of test 26 placed at the apparent wind angle awa (rad, > 0), the sail 0.45 awa to leeward and the pole
+## 0.3 rad to windward (the core's signs)
+static func _set_place(sh: Variant, awa: float) -> PackedVector3Array:
+	sh.advance(0.0, 6.0, awa, false)
+	sh.set_twist_side(-1.0)
+	sh.update(UP, 1.0, -0.45 * awa, -0.3, 0.0, awa, 6.0)
+	return sh.mid()
+
+
+func _set_params() -> void:
+	t.begin("26 kite set parameters")
+	for impl in (["ref", "native"] if native else ["ref"]):
+		for kind in [K.ASYM, K.SYM]:
+			var type := "spinnaker_asym" if kind == K.ASYM else "spinnaker_sym"
+			var worst := 0.0
+			for awa_deg in [80.0, 120.0, 165.0]:
+				var a := _set_place(_set_kite(impl, kind, {}), deg_to_rad(awa_deg))
+				var b := _set_place(_set_kite(impl, kind, KiteSet.defaults(type)), deg_to_rad(awa_deg))
+				worst = maxf(worst, max_move(a, b))
+			t.ok(worst == 0.0, "%s %s: the defaults given as keys draw the same kite as no keys (%.9f m)" % [impl, type, worst])
+			var dead := []
+			# a base where every key acts: some foot sag, the draft moving up the sail, some twist and clew lift
+			var base := {"foot_sag": 0.2, "draft_head": 0.6, "twist_top": 0.1, "clew_lift": 0.05}
+			for row in KiteSet.PARAMS:
+				var key: String = row[0]
+				if (row[7] == "asym" and kind != K.ASYM) or (row[7] == "pole" and kind != K.SYM) or row[7] == "loft":
+					continue
+				var d: Dictionary = KiteSet.defaults(type)
+				d.merge(base, true)
+				var v: float = d[key]
+				var span: float = row[5] - row[4]
+				var nv := v + 0.15 * span if v + 0.15 * span <= row[5] else v - 0.15 * span
+				var moved := 0.0
+				for awa_deg in [80.0, 120.0, 165.0]:
+					var a := _set_place(_set_kite(impl, kind, base), deg_to_rad(awa_deg))
+					var bk := base.duplicate()
+					bk[key] = nv
+					var b := _set_place(_set_kite(impl, kind, bk), deg_to_rad(awa_deg))
+					moved = maxf(moved, max_move(a, b))
+				if moved < 1e-3:
+					dead.append(key)
+			t.ok(dead.is_empty(), "%s %s: every set parameter moves the kite (none: %s)" % [impl, type, ", ".join(dead)])
+	if not native:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 26
+	var worst := 0.0
+	var cases := 0
+	for kind in [K.ASYM, K.SYM]:
+		var a: Variant = _set_kite("ref", kind, SET_ASYM)
+		var b: Variant = _set_kite("native", kind, SET_ASYM)
+		for r in 60:
+			var dt := rng.randf_range(0.0, 0.05)
+			var aws := rng.randf_range(0.5, 9.0)
+			var awa := rng.randf_range(-PI, PI)
+			a.advance(dt, aws, awa, false)
+			b.advance(dt, aws, awa, false)
+			var ph: int = [1, 2, 3, 4, 5][r % 5]
+			var args := [ph, rng.randf(), -0.6 * awa, rng.randf_range(-0.6, 0.6), rng.randf(), awa, aws]
+			a.update(args[0], args[1], args[2], args[3], args[4], args[5], args[6])
+			b.update(args[0], args[1], args[2], args[3], args[4], args[5], args[6])
+			worst = maxf(worst, max_move(a.positions(), b.positions()))
+			cases += 1
+	t.ok(worst < 1e-3, "%d random frames, every key away from its default: native within %.7f m of the reference" % [
+		cases, worst])
+	_loft_params()
+
+
+## §6.5 a synthetic lofted kite on the leaning rectangle of test 26: two "measured" shapes (AWA 64 and 124 deg),
+## each row a circular-ish belly of its own camber with the chord drawn in to keep the cloth, the run's twisted
+static func synth_loft() -> Dictionary:
+	var g := rect_lean()
+	var tk := g[0]
+	var lh := (g[110] - tk).normalized()
+	var nh := Vector3(0, 1, 0)
+	var ah := lh.cross(nh).normalized()
+	var awa := PackedFloat32Array([deg_to_rad(64.0), deg_to_rad(124.0)])
+	var pts := PackedVector3Array()
+	for m in 2:
+		var cam := 0.22 if m == 0 else 0.3
+		for i in 11:
+			var h := i / 10.0
+			var tw := (0.05 if m == 0 else 0.4) * h
+			for j in 11:
+				var uc := j / 10.0
+				var d := g[i * 11 + j] - tk
+				var d0 := g[i * 11] - tk
+				var a := d.dot(ah)
+				var a0 := d0.dot(ah)
+				var sh := 1.0 / (1.0 + 8.0 / 3.0 * cam * cam)
+				var ar := a0 + (a - a0) * sh
+				var nn := cam * sh * 3.0 * sin(PI * uc) * (1.0 - 0.6 * h)
+				# the twist: the row turned about the luff toward the belly's side
+				var ra := ar - a0
+				pts.append(Vector3(a0 + ra * cos(tw) - nn * sin(tw), d.dot(lh), ra * sin(tw) + nn * cos(tw)))
+	return {"model": "loft", "loft_awa": awa, "loft_shapes": pts}
+
+
+func _loft_kite(impl: String, extra: Dictionary = {}) -> Variant:
+	var ex := synth_loft()
+	ex.merge(extra, true)
+	return _set_kite(impl, K.ASYM, ex)
+
+
+## §6.5, §12 test 26: the lofted model's keys (`loft_depth`, `loft_trim`) move the kite; native against reference
+## over random drivers in every phase, with the main as an obstacle.
+func _loft_params() -> void:
+	t.begin("26 kite set parameters: the lofted model")
+	for impl in (["ref", "native"] if native else ["ref"]):
+		var k0: Variant = _loft_kite(impl)
+		t.ok(k0.is_loft(), "%s: the synthetic kite is lofted" % impl)
+		for key in ["loft_depth", "loft_trim"]:
+			var moved := 0.0
+			for awa_deg in [70.0, 100.0, 140.0]:
+				var a := _set_place(_loft_kite(impl), deg_to_rad(awa_deg))
+				var b := _set_place(_loft_kite(impl, {key: 0.8 if key == "loft_depth" else 0.1}), deg_to_rad(awa_deg))
+				moved = maxf(moved, max_move(a, b))
+			t.ok(moved > 1e-2, "%s: %s moves the kite (%.3f m)" % [impl, key, moved])
+		# the tack and the head stay on their fittings
+		var kk: Variant = _loft_kite(impl)
+		kk.update(UP, 1.0, -0.8, 0.0, 0.0, deg_to_rad(100.0), 6.0)
+		var m: PackedVector3Array = kk.mid()
+		var g := rect_lean()
+		t.ok(m[0].distance_to(g[0]) < 1e-4 and m[110].distance_to(g[110]) < 1e-3,
+			"%s: the tack and the head stay where they are hoisted" % impl)
+	if not native:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 65
+	var worst := 0.0
+	var cases := 0
+	var a: Variant = _loft_kite("ref", {"loft_depth": 1.1, "loft_trim": 0.05, "clearance": 0.3,
+		"mast_head": Vector3(1.2, 0, 9.5)})
+	var b: Variant = _loft_kite("native", {"loft_depth": 1.1, "loft_trim": 0.05, "clearance": 0.3,
+		"mast_head": Vector3(1.2, 0, 9.5)})
+	for r in 80:
+		var dt := rng.randf_range(0.0, 0.05)
+		var aws := rng.randf_range(0.5, 9.0)
+		var awa := rng.randf_range(-PI, PI)
+		a.advance(dt, aws, awa, false)
+		b.advance(dt, aws, awa, false)
+		var ph: int = [1, 2, 3, 4, 5][r % 5]
+		var args := [ph, rng.randf(), -0.6 * awa, rng.randf_range(-0.6, 0.6), rng.randf(), awa, aws]
+		a.update(args[0], args[1], args[2], args[3], args[4], args[5], args[6])
+		b.update(args[0], args[1], args[2], args[3], args[4], args[5], args[6])
+		worst = maxf(worst, max_move(a.positions(), b.positions()))
+		cases += 1
+	t.ok(worst < 1e-3, "lofted: %d random frames in every phase, native within %.7f m of the reference" % [
+		cases, worst])
+
+
 ## The native buffer against Godot's own encoding of the same positions and normals.
 func _vertex_bytes() -> void:
 	t.begin("vertex buffer")
@@ -580,6 +768,7 @@ func _boats() -> void:
 			continue
 		var data := BoatClassData.load_class(id)
 		var bv := BoatView.create(data.info, 0.5)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 		var shaped := 0
 		for sp in bv.sail_parts:
 			var ok: bool = sp.shape != null and sp.arrays.is_empty() and sp.mesh != null \
@@ -687,6 +876,24 @@ func _asym_leeward(sp: BoatView.SailPart) -> void:
 		var downwind := -(fwd * cos(awa) - port * sin(awa))
 		var s := signf(downwind.dot(pn))
 		var bad := 0
+		if sp.shape.is_loft():
+			# §6.5 a lofted kite's sections are convex: every inner vertex lies on the downwind side of the vertical
+			# plane through its row's chord (the luff curl and the clew hook stay on the belly's side); in its
+			# working range, the sheet at most sheet_max (64 deg; test 9 takes it round the bow)
+			beta = -Frames.sgn(awa) * minf(deg_to_rad(absf(deg) - 25.0), deg_to_rad(64.0))
+			sp.shape.update(UP, 1.0, beta, gamma, 0.0, awa, 5.0)
+			m = sp.shape.mid()
+			for i in range(1, sp.rows - 1):
+				var c0 := m[i * sp.cols]
+				var ch := m[i * sp.cols + sp.cols - 1] - c0
+				var nc := ch.cross(up).normalized()
+				var sc := signf(downwind.dot(nc))
+				for j in range(1, sp.cols - 1):
+					if (m[i * sp.cols + j] - c0).dot(nc) * sc <= 0.0:
+						bad += 1
+			t.ok(bad == 0, "%s awa %+.0f deg, beta %+.0f deg: lofted belly to leeward of each row's chord (%d vertices not)" % [
+				sp.id, deg, rad_to_deg(beta), bad])
+			continue
 		for i in range(1, sp.rows - 1):
 			for j in range(1, sp.cols - 1):
 				# the plane through the row's own luff point (the luff is cut with a curve)
@@ -833,6 +1040,7 @@ func _clearance() -> void:
 			continue
 		var data := BoatClassData.load_class(id)
 		var bv := BoatView.create(data.info, 0.5)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 		var c: float = 0.042 * data.info.loa
 		var main_i: int = data.info.main_sail
 		var jib_i := int(data.sail_index.get("jib", -1))
@@ -883,6 +1091,9 @@ func _clearance() -> void:
 ## reaching kite's does: at most REACH_FWD * LOA forward of the mast (abreast of it or aft) and at most REACH_OUT * LOA
 ## outboard of the widest beam.
 const REACH_OUT := 0.3
+## §6.5 a lofted kite is cleared of the main by turning it out whole (the hinge model bends its leech off the main
+## instead), so on the closest reaches (the core sheeting it inside the main) its clew flies a little further out
+const REACH_OUT_LOFT := 0.32
 const REACH_FWD := 0.05
 
 
@@ -892,6 +1103,7 @@ func _reach_clew() -> void:
 			continue
 		var data := BoatClassData.load_class(id)
 		var bv := BoatView.create(data.info, 0.5)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 		var jib_i := int(data.sail_index.get("jib", -1))
 		var parts := {}
 		for sp in bv.sail_parts:
@@ -925,9 +1137,10 @@ func _reach_clew() -> void:
 								fwd = cl.z - mast_x
 								at = "awa %.0f tws %.0f" % [rad_to_deg(absf(ap.x)), kn]
 							out = maxf(out, absf(cl.x) - half)
+			var rout := REACH_OUT_LOFT if fp.shape.is_loft() else REACH_OUT
 			var msg := "%s %s: %d reaching cases, clew at most %.2f m forward of the mast (<= %.2f, aft < 0, at %s), at most %.2f m outboard of the widest beam (<= %.2f), largest ease %.1f deg" % [
-				id, fp.id, n, fwd, REACH_FWD * data.info.loa, at, out, REACH_OUT * data.info.loa, rad_to_deg(ease)]
-			t.ok(n > 0 and fwd <= REACH_FWD * data.info.loa and out <= REACH_OUT * data.info.loa, msg)
+				id, fp.id, n, fwd, REACH_FWD * data.info.loa, at, out, rout * data.info.loa, rad_to_deg(ease)]
+			t.ok(n > 0 and fwd <= REACH_FWD * data.info.loa and out <= rout * data.info.loa, msg)
 			print("  " + msg)
 		bv.free()
 
@@ -943,6 +1156,7 @@ func _sheet_clear() -> void:
 		var main_i: int = data.info.main_sail
 		for reference in ([false, true] if native else [true]):
 			var bv := BoatView.create(data.info, 0.5, reference)
+			bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 			var c: float = 0.042 * data.info.loa
 			var parts := {}
 			for sp in bv.sail_parts:
@@ -1026,6 +1240,7 @@ func _tack_on_sprit() -> void:
 		var end := Frames.body_to_model(BoatView._vec(rig["bowsprit_end"]))
 		for reference in ([false, true] if native else [true]):
 			var bv := BoatView.create(data.info, 0.5, reference)
+			bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 			var parts := {}
 			for sp in bv.sail_parts:
 				parts[sp.index] = sp
@@ -1085,6 +1300,11 @@ func _tack_on_sprit() -> void:
 const CLEW_ANGLE_MAX := 12.0     # deg, sheet off the clew corner's bisector
 const FAIR_STEP_MAX := 3.0       # deg, change of the signed turn from one edge vertex to the next
 const FAIR_DEAD := 0.5           # deg, turns smaller than this have no sign
+## §6.5 a lofted kite: its clew is shaped once, by the generator, for the nominal trim of each measured AWA (the
+## hook and lift of §6.5), not every frame, so over the whole sweep of trims the sheet strays further off the
+## bisector; its foot carries the clew hook, a little sharper than the hinge model's draw-in
+const CLEW_ANGLE_MAX_LOFT := 50.0
+const FAIR_STEP_MAX_LOFT := 4.0
 
 
 func _clew_on_sheet() -> void:
@@ -1094,6 +1314,7 @@ func _clew_on_sheet() -> void:
 		var data := BoatClassData.load_class(id)
 		for reference in ([false, true] if native else [true]):
 			var bv := BoatView.create(data.info, 0.5, reference)
+			bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 			var parts := {}
 			for sp in bv.sail_parts:
 				parts[sp.index] = sp
@@ -1138,13 +1359,15 @@ func _clew_on_sheet() -> void:
 									bulges += 1
 									if at_bulge == "":
 										at_bulge = what
+				var amax := CLEW_ANGLE_MAX_LOFT if fp.shape.is_loft() else CLEW_ANGLE_MAX
+				var smax := FAIR_STEP_MAX_LOFT if fp.shape.is_loft() else FAIR_STEP_MAX
 				var msg := "%s %s (%s): %d cases, the sheet at most %.1f deg off the clew's bisector (<= %.0f) at %s" % [
-					id, fp.id, impl, n, worst, CLEW_ANGLE_MAX, at]
-				t.ok(n > 0 and worst <= CLEW_ANGLE_MAX, msg)
+					id, fp.id, impl, n, worst, amax, at]
+				t.ok(n > 0 and worst <= amax, msg)
 				print("  " + msg)
 				msg = "%s %s (%s): foot and lower leech turn step at most %.2f deg (<= %.0f) at %s, %d bulged%s" % [
-					id, fp.id, impl, step, FAIR_STEP_MAX, at_step, bulges, (" (first " + at_bulge + ")") if bulges > 0 else ""]
-				t.ok(step <= FAIR_STEP_MAX and bulges == 0, msg)
+					id, fp.id, impl, step, smax, at_step, bulges, (" (first " + at_bulge + ")") if bulges > 0 else ""]
+				t.ok(step <= smax and bulges == 0, msg)
 				print("  " + msg)
 			bv.free()
 
@@ -1322,10 +1545,421 @@ func _clear_check(fp: BoatView.SailPart, obs: Array, ms: Vector3, mh: Vector3, c
 			r["at"] = what
 
 
+## §12 test 27: the lofted wm7 kite as drawn (BoatView, native and reference, alone, full) against the measured
+## sections it is lofted from: camber, draft and twist by height at the measured AWAs and half way between them
+## (the AWA blend of §6.5: the measured numbers blended by the same smoothstep).
+const LOFT_CAMBER_TOL := 0.025
+const LOFT_DRAFT_TOL := 0.05
+const LOFT_TWIST_TOL := 2.5  # deg
+
+
+func _loft_sections() -> void:
+	t.begin("27 lofted kite against its measured sections: wm7")
+	if not FileAccess.file_exists("res://generated/boats/wm7.glb"):
+		return
+	var cls: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BoatClassData.repo_path(
+			"data/classes/wm7.boat.json")))
+	var shape_name := String(KiteSet.class_entry(cls, "kite").get("set", {}).get("shape", ""))
+	var tab: Variant = JSON.parse_string(FileAccess.get_file_as_string(BoatClassData.repo_path(
+			"data/sails/%s.kite_shape.json" % shape_name)))
+	if tab is Dictionary and String(tab.get("kind", "")) == "surface":
+		_loft_surface(tab, shape_name)
+		return
+	t.ok(tab is Dictionary and tab.get("shapes") is Array and tab["shapes"].size() >= 2,
+		"wm7 kite: kite shape file %s read" % shape_name)
+	if not tab is Dictionary:
+		return
+	var shapes: Array = tab["shapes"]
+	var a0 := float(shapes[0]["awa_deg"])
+	var a1 := float(shapes[shapes.size() - 1]["awa_deg"])
+	var data := BoatClassData.load_class("wm7")
+	for reference in ([false, true] if native else [true]):
+		var bv := BoatView.create(data.info, 0.5, reference)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
+		var sp: BoatView.SailPart = null
+		for q in bv.sail_parts:
+			if q.type == "spinnaker_asym":
+				sp = q
+		t.ok(sp != null and sp.shape.is_loft(), "wm7 kite drawn with the lofted model (%s)" % (
+			"reference" if reference else "native"))
+		if sp == null or not sp.shape.is_loft():
+			bv.free()
+			continue
+		var worst := [0.0, 0.0, 0.0]
+		for awa_deg in [a0, 0.5 * (a0 + a1), a1]:
+			for side in [1.0, -1.0]:
+				var awa: float = side * deg_to_rad(awa_deg)
+				var beta: float = -side * deg_to_rad(clampf(awa_deg - 48.0, 15.0, 64.0))
+				sp.shape.set_obstacles([])
+				sp.shape.update(UP, 1.0, beta, 0.0, 0.0, awa, 8.0)
+				var w := clampf((awa_deg - a0) / (a1 - a0), 0.0, 1.0)
+				w = w * w * (3.0 - 2.0 * w)
+				var lines := []
+				for k in (shapes[0]["sections"] as Array).size():
+					var s0: Dictionary = shapes[0]["sections"][k]
+					var s1: Dictionary = shapes[shapes.size() - 1]["sections"][k]
+					var h := float(s0["h"])
+					var want := [lerpf(s0["camber"], s1["camber"], w), lerpf(s0["draft"], s1["draft"], w),
+						lerpf(float(s0.get("twist_deg", 0.0)), float(s1.get("twist_deg", 0.0)), w)]
+					var got := loft_row_measure(sp, h, awa)
+					for q in 3:
+						worst[q] = maxf(worst[q], absf(got[q] - want[q]))
+					lines.append("h %.2f camber %.1f/%.1f %% draft %.2f/%.2f twist %.1f/%.1f deg" % [h,
+						100.0 * want[0], 100.0 * got[0], want[1], got[1], want[2], got[2]])
+				if side > 0.0 and not reference:
+					print("  wm7 kite at AWA %.0f (measured/drawn): %s" % [awa_deg, "; ".join(lines)])
+		var msg := "wm7 kite (%s): camber within %.3f (<= %.3f), draft within %.3f (<= %.2f), twist within %.1f deg (<= %.1f) of the measured sections" % [
+			"reference" if reference else "native", worst[0], LOFT_CAMBER_TOL, worst[1], LOFT_DRAFT_TOL, worst[2],
+			LOFT_TWIST_TOL]
+		t.ok(worst[0] <= LOFT_CAMBER_TOL and worst[1] <= LOFT_DRAFT_TOL and worst[2] <= LOFT_TWIST_TOL, msg)
+		print("  " + msg)
+		bv.free()
+
+
+## §12 test 27 from a surface file (§6.5 "The surface source"): the drawn wm7 kite (alone, full, at the file's first
+## AWA, both tacks) against the measured surface's own rows at the same stripes: camber and draft.
+func _loft_surface(tab: Dictionary, shape_name: String) -> void:
+	var first: Dictionary = tab["shapes"][0]
+	var srf: Dictionary = tab["surfaces"][first["surface"]]
+	t.ok(String(srf.get("form", "")) == "grid", "wm7 kite: surface file %s, its first shape a measured grid" % shape_name)
+	if String(srf.get("form", "")) != "grid":
+		return
+	var pts: Array = srf["points"]
+	var awa_deg := float(first["awa_deg"])
+	var data := BoatClassData.load_class("wm7")
+	for reference in ([false, true] if native else [true]):
+		var bv := BoatView.create(data.info, 0.5, reference)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
+		var sp: BoatView.SailPart = null
+		for q in bv.sail_parts:
+			if q.type == "spinnaker_asym":
+				sp = q
+		t.ok(sp != null and sp.shape.is_loft(), "wm7 kite drawn with the lofted model (%s)" % (
+			"reference" if reference else "native"))
+		if sp == null or not sp.shape.is_loft():
+			bv.free()
+			continue
+		var worst := [0.0, 0.0]
+		for side in [1.0, -1.0]:
+			var awa: float = side * deg_to_rad(awa_deg)
+			var beta: float = -side * deg_to_rad(clampf(awa_deg - 48.0, 15.0, 64.0))
+			sp.shape.set_obstacles([])
+			sp.shape.update(UP, 1.0, beta, 0.0, 0.0, awa, 8.0)
+			var lines := []
+			for k in range(1, 6):
+				var h := k / 6.0
+				var want := surface_row_measure(pts, h)
+				var got := loft_row_measure(sp, h, awa)
+				for q in 2:
+					worst[q] = maxf(worst[q], absf(got[q] - want[q]))
+				lines.append("h %.2f camber %.1f/%.1f %% draft %.2f/%.2f" % [h, 100.0 * want[0], 100.0 * got[0],
+					want[1], got[1]])
+			if side > 0.0 and not reference:
+				print("  wm7 kite at AWA %.0f (measured surface/drawn): %s" % [awa_deg, "; ".join(lines)])
+		var msg := "wm7 kite (%s): camber within %.3f (<= %.3f), draft within %.3f (<= %.2f) of the measured surface" % [
+			"reference" if reference else "native", worst[0], LOFT_CAMBER_TOL, worst[1], LOFT_DRAFT_TOL]
+		t.ok(worst[0] <= LOFT_CAMBER_TOL and worst[1] <= LOFT_DRAFT_TOL, msg)
+		print("  " + msg)
+		bv.free()
+
+
+## §12 test 27: camber and draft of a measured surface grid's row at the stripe h (rows from the foot of [a, l, n]
+## points; the rows either side blended).
+static func surface_row_measure(pts: Array, h: float) -> Array:
+	var x := h * (pts.size() - 1)
+	var i0 := mini(int(floor(x)), pts.size() - 2)
+	var f := x - i0
+	var row := PackedVector3Array()
+	for j in (pts[i0] as Array).size():
+		var a: Array = pts[i0][j]
+		var b: Array = pts[i0 + 1][j]
+		row.append(Vector3(lerpf(a[0], b[0], f), lerpf(a[1], b[1], f), lerpf(a[2], b[2], f)))
+	return chord_measure(row)
+
+
+## camber (largest distance from the chord over the chord, a parabola through the deepest point and its
+## neighbours) and draft (its place along the chord from the first point) of a polyline row.
+static func chord_measure(row: PackedVector3Array) -> Array:
+	var c := row.size()
+	var p0 := row[0]
+	var ch := row[c - 1] - p0
+	var cl := ch.length()
+	var cu := ch / cl
+	var xs := PackedFloat32Array()
+	var ds := PackedFloat32Array()
+	for j in c:
+		var v := row[j] - p0
+		var xx := v.dot(cu)
+		xs.append(xx)
+		ds.append((v - cu * xx).length())
+	var k := 0
+	for j in c:
+		if ds[j] > ds[k]:
+			k = j
+	var dmax := ds[k]
+	var xmax := xs[k]
+	if k > 0 and k < c - 1:
+		var den := (xs[k - 1] - xs[k]) * (xs[k - 1] - xs[k + 1]) * (xs[k] - xs[k + 1])
+		if absf(den) > 1e-9:
+			var aa := (xs[k + 1] * (ds[k] - ds[k - 1]) + xs[k] * (ds[k - 1] - ds[k + 1]) + xs[k - 1] * (ds[k + 1] - ds[k])) / den
+			var bb := (xs[k + 1] * xs[k + 1] * (ds[k - 1] - ds[k]) + xs[k] * xs[k] * (ds[k + 1] - ds[k - 1]) + xs[k - 1] * xs[k - 1] * (ds[k] - ds[k + 1])) / den
+			if aa < 0.0:
+				var xv := -bb / (2.0 * aa)
+				if xv > xs[k - 1] and xv < xs[k + 1]:
+					xmax = xv
+					dmax = ds[k] + aa * (xv - xs[k]) * (xv - xs[k]) + (2.0 * aa * xs[k] + bb) * (xv - xs[k])
+	return [dmax / cl, xmax / cl]
+
+
+## §12 test 28 (the hard rule of §6.5, §7.4): no spinnaker cloth is ever aft of or through the forestay, on every
+## class with a spinnaker, at AWA 60 to 180 deg on both gybes, the kite up and sheeted from 60 to 130 % of its optimum
+## (hoisting and dropping are outside the rule): the forestay (its tack fitting to the hounds) passes through no triangle of the
+## kite, and no vertex within STAY_BAND of it athwartships, between its ends in height, lies less than STAY_CLOTH ahead
+## of it. Native (the reference is held to it by test 19 and the random-frame parity of test 26).
+const STAY_CLASSES := ["wm7", "wm9", "wm10", "wm12", "wm16", "wm21"]
+const STAY_CLOTH := 0.05   # m, the cloth's own margin ahead of the stay
+const STAY_BAND := 0.5     # m, either side of the stay
+
+
+func _forestay() -> void:
+	if not native:
+		return
+	for id in STAY_CLASSES:
+		if not FileAccess.file_exists("res://generated/boats/%s.glb" % id):
+			continue
+		var data := BoatClassData.load_class(id)
+		var bv := BoatView.create(data.info, 0.5)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
+		var s0: Vector3 = bv._stay0
+		var s1: Vector3 = bv._stay1
+		var parts := {}
+		for sp in bv.sail_parts:
+			parts[sp.index] = sp
+		for fi in data.info.front_sails:
+			var fp: BoatView.SailPart = parts[fi]
+			if not fp.type.begins_with("spinnaker"):
+				continue
+			t.begin("28 forestay: %s %s" % [id, fp.id])
+			var tws := 12.0 * KNOT
+			var worst := INF
+			var at := ""
+			var through := 0
+			var first := ""
+			var n := 0
+			var cases := []
+			for awa_deg in range(60, 181, 10):  # in flight: hoisting and dropping are outside the rule (§6.5)
+				for side in [1.0, -1.0]:
+					for kt in [0.6, 0.85, 1.0, 1.3]:
+						cases.append([awa_deg, side, kt, UP, 1.0, 0.0])
+					if awa_deg <= 100:  # flogging (§6.5): the luff shivering in full, the fill breathing
+						for ph in 4:
+							cases.append([awa_deg, side, 1.0, UP, 1.0, 1.0])
+			for cs in cases:
+				var awa: float = cs[1] * deg_to_rad(float(mini(cs[0], 179)))
+				var sv := _sails_view(data, awa, tws, tws, fi, -1, [cs[2], 1.0])
+				sv.sails[fi].phase = cs[3]
+				sv.sails[fi].progress = cs[4]
+				sv.out[fi].luff_shiver = cs[5]
+				for k in 3:
+					bv.apply_sails(sv, sv, 1.0, 0.1)
+				var m: PackedVector3Array = fp.shape.mid()
+				var what := "awa %d %s kite %.2f %s%s" % [cs[0], "stbd" if cs[1] > 0 else "port", cs[2],
+					"up" if cs[3] == UP else ("hoist %.1f" % cs[4] if cs[3] == SimSource.Phase.HOISTING else "drop %.1f" % cs[4]),
+					" flogging" if cs[5] > 0.0 else ""]
+				var r := stay_check(m, fp.rows, fp.cols, s0, s1)
+				n += 1
+				if r[0] < worst:
+					worst = r[0]
+					at = what
+				if r[1]:
+					through += 1
+					if first == "":
+						first = what
+			var msg := "%s %s: %d cases, the cloth at least %.2f m ahead of the forestay near it (>= %.2f) at %s; forestay through the cloth in %d%s" % [
+				id, fp.id, n, worst, STAY_CLOTH, at, through, "" if first == "" else " (first: %s)" % first]
+			t.ok(worst >= STAY_CLOTH and through == 0, msg)
+			print("  " + msg)
+		bv.free()
+
+
+## §12 test 29 (sail_visuals.md §6.5, sails.md §5.5): the kite moves continuously through gybes. Every class with a
+## spinnaker, on the core: settled on a broad reach (TWA 150) with the kite up, it gybes to the other broad reach in
+## 8 and 20 kn, both ways, with the auto helm and with the helm set and held until the new course is near; every
+## tick the drawn kite's vertices, its clew and the pole end move at most GYBE_SPEED * sqrt(g LOA) * dt (a few
+## metres a second, scaled by the size of the boat). Native, as BoatView draws it in the game (the turn's rate on).
+const GYBE_SPEED := 2.0
+
+
+func _gybes() -> void:
+	if not native:
+		return
+	for id in STAY_CLASSES:
+		if not FileAccess.file_exists("res://generated/boats/%s.glb" % id):
+			continue
+		t.begin("29 gybes: %s" % id)
+		var worst := [0.0, 0.0, 0.0]
+		var at := ["", "", ""]
+		var lim := 0.0
+		for kn in [8.0, 20.0]:
+			for dirn in [1.0, -1.0]:
+				for hold in [false, true]:
+					var r := gybe_run(id, kn, dirn, hold)
+					lim = r["lim"]
+					var what := "%.0f kn %s %s" % [kn, "stbd to port" if dirn > 0 else "port to stbd",
+						"helm held" if hold else "auto helm"]
+					for q in 3:
+						if r["d"][q] > worst[q]:
+							worst[q] = r["d"][q]
+							at[q] = what
+		var msg := "%s: largest move per tick: kite vertex %.2f m (%s), clew %.2f m (%s), pole end %.2f m (%s); limit %.2f m" % [
+			id, worst[0], at[0], worst[1], at[1], worst[2], at[2], lim]
+		t.ok(worst[0] <= lim and worst[1] <= lim and worst[2] <= lim, msg)
+		print("  " + msg)
+
+
+## §12 test 29: one gybe on the core (TWA 150 to -150 times dirn): the largest move per tick of any kite vertex, the
+## clew and the pole end, and the limit.
+static func gybe_run(id: String, kn: float, dirn: float, hold: bool) -> Dictionary:
+	var sim := CoreSimSource.new()
+	sim.settings = {"wind_speed": kn * KNOT, "wind_from": 0.0, "shift_preset": 0, "puffs": false, "seed": 11}
+	sim.create()
+	var twa0 := deg_to_rad(150.0) * dirn
+	var b := sim.add_boat(id, 0.0, 0.0, Frames.wrap_2pi(-twa0))
+	var info := sim.class_info(b)
+	var ki := -1
+	for i in info.sails.size():
+		if info.sails[i].type.begins_with("spinnaker"):
+			ki = i
+	var bv := BoatView.create(info, info.rudder_max)
+	var sp: BoatView.SailPart = null
+	for q in bv.sail_parts:
+		if q.index == ki:
+			sp = q
+	var end_local: Vector3 = bv._pole_rest.affine_inverse() * sp.tack if bv._pole != null else Vector3.ZERO
+	var prev := sim.sails(b)
+	var cur := prev
+	var d := [0.0, 0.0, 0.0]
+	var pm := PackedVector3Array()
+	var pc := Vector3.ZERO
+	var pp := Vector3.ZERO
+	for k in int(75.0 / SimSource.DT):
+		var s := sim.state(b)
+		var f := InputFrame.new()
+		f.tick = sim.tick()
+		var time := k * SimSource.DT
+		var tgt := twa0 if time < 40.0 else -twa0
+		if hold and time >= 40.0 and absf(Frames.angle_diff(s.twa, tgt)) > deg_to_rad(25.0):
+			f.h_cmd = -dirn * 0.6  # set and hold: bear away through the gybe
+		else:
+			f.h_cmd = clampf(1.5 * Frames.angle_diff(s.twa, tgt), -1.0, 1.0)
+		f.flags = InputFrame.FLAG_AUTO_TRIM
+		f.sheet_cmd = 0.5
+		f.sail_req = InputFrame.hoist_req(ki) if k == 0 else InputFrame.SAIL_NONE
+		sim.apply_input(b, f)
+		sim.step()
+		prev = cur
+		cur = sim.sails(b)
+		bv.apply(sim.render_pose(b, 1.0))
+		bv.apply_sails(prev, cur, 1.0, SimSource.DT)
+		if time < 30.0:
+			continue
+		var m: PackedVector3Array = sp.shape.mid()
+		var c := m[sp.cols - 1]
+		var pe: Vector3 = bv._pole.transform * end_local if bv._pole != null else Vector3.ZERO
+		if not pm.is_empty():
+			for j in m.size():
+				d[0] = maxf(d[0], m[j].distance_to(pm[j]))
+			d[1] = maxf(d[1], c.distance_to(pc))
+			d[2] = maxf(d[2], pe.distance_to(pp))
+		pm = m.duplicate()
+		pc = c
+		pp = pe
+	var lim := GYBE_SPEED * sqrt(9.81 * info.loa) * SimSource.DT
+	bv.free()
+	return {"d": d, "lim": lim}
+
+
+## §12 test 28: [the smallest forward distance from the stay of any kite vertex within STAY_BAND of it athwartships
+## and between its ends in height (INF when none), whether the stay passes through a triangle of the kite].
+static func stay_check(m: PackedVector3Array, rows: int, cols: int, s0: Vector3, s1: Vector3) -> Array:
+	var up := Frames.body_to_model(Vector3(0, 0, 1))
+	var fwd := Frames.body_to_model(Vector3(1, 0, 0))
+	var port := Frames.body_to_model(Vector3(0, 1, 0))
+	var z0 := s0.dot(up)
+	var z1 := s1.dot(up)
+	var worst := INF
+	for p in m:
+		var pz := p.dot(up)
+		if pz < z0 or pz > z1:
+			continue
+		var q := s0 + (s1 - s0) * ((pz - z0) / (z1 - z0))
+		if absf((p - q).dot(port)) > STAY_BAND:
+			continue
+		worst = minf(worst, (p - q).dot(fwd))
+	var tris := grid_tris(m, rows, cols)
+	var through := false
+	for k in range(0, tris.size(), 3):
+		if Geometry3D.segment_intersects_triangle(s0, s1, tris[k], tris[k + 1], tris[k + 2]) != null:
+			through = true
+			break
+	return [worst, through]
+
+
+## §12 test 27: camber (over the chord), draft (share of the chord from the luff) and twist (deg, the chord's
+## horizontal angle from the foot's, to leeward) of the placed kite at height h (a share of the luff and the leech,
+## between the rows either side).
+static func loft_row_measure(sp: BoatView.SailPart, h: float, awa: float) -> Array:
+	var x := h * (sp.rows - 1)
+	var i0 := mini(int(floor(x)), sp.rows - 2)
+	var f := x - i0
+	var m0 := row_measure(sp, i0, awa)
+	var m1 := row_measure(sp, i0 + 1, awa)
+	return [lerpf(m0[0], m1[0], f), lerpf(m0[1], m1[1], f), lerpf(m0[2], m1[2], f)]
+
+
+static func row_measure(sp: BoatView.SailPart, i: int, awa: float) -> Array:
+	var m: PackedVector3Array = sp.shape.mid()
+	var c := sp.cols
+	var p0 := m[i * c]
+	var ch := m[i * c + c - 1] - p0
+	var cl := ch.length()
+	var cu := ch / cl
+	var xs := PackedFloat32Array()
+	var ds := PackedFloat32Array()
+	for j in c:
+		var v := m[i * c + j] - p0
+		var xx := v.dot(cu)
+		xs.append(xx)
+		ds.append((v - cu * xx).length())
+	var k := 0
+	for j in c:
+		if ds[j] > ds[k]:
+			k = j
+	var dmax := ds[k]
+	var xmax := xs[k]
+	if k > 0 and k < c - 1:  # a parabola through the deepest vertex and its neighbours
+		var den := (xs[k - 1] - xs[k]) * (xs[k - 1] - xs[k + 1]) * (xs[k] - xs[k + 1])
+		if absf(den) > 1e-9:
+			var aa := (xs[k + 1] * (ds[k] - ds[k - 1]) + xs[k] * (ds[k - 1] - ds[k + 1]) + xs[k - 1] * (ds[k + 1] - ds[k])) / den
+			var bb := (xs[k + 1] * xs[k + 1] * (ds[k - 1] - ds[k]) + xs[k] * xs[k] * (ds[k + 1] - ds[k - 1]) + xs[k - 1] * xs[k - 1] * (ds[k] - ds[k + 1])) / den
+			if aa < 0.0:
+				var xv := -bb / (2.0 * aa)
+				if xv > xs[k - 1] and xv < xs[k + 1]:
+					xmax = xv
+					dmax = ds[k] + aa * (xv - xs[k]) * (xv - xs[k]) + (2.0 * aa * xs[k] + bb) * (xv - xs[k])
+	var up := Frames.body_to_model(Vector3(0, 0, 1))
+	var aft := -Frames.body_to_model(Vector3(1, 0, 0))
+	var lee := Frames.body_to_model(Vector3(0, 1, 0)) * signf(awa)
+	var f0 := m[c - 1] - m[0]
+	var a_f := atan2(f0.dot(lee), f0.dot(aft))
+	var a_i := atan2(ch.dot(lee), ch.dot(aft))
+	return [dmax / cl, xmax / cl, rad_to_deg(Frames.wrap_pi(a_i - a_f))]
+
+
 ## §12 test 19: the generator's preview poses (tools/boatgen/boatgen/sail_set.py, written to
 ## generated/boats/<id>.sets.json) draw the sails as BoatView does, native and reference, within PARITY_TOL.
 const PARITY_TOL := 0.01
-const PARITY_CLASSES := ["wm7", "wm12", "test_sym", "wmc"]
+const PARITY_CLASSES := ["wm7", "wm12", "wm9", "wm21", "wm10", "wm16", "wmc", "test_sym", "test_set_asym", "test_set_sym"]
 
 
 func _parity() -> void:
@@ -1342,6 +1976,7 @@ func _parity() -> void:
 		var info := _parity_info(id)
 		for reference in ([false, true] if native else [true]):
 			var bv := BoatView.create(info, 0.5, reference)
+			bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 			var parts := {}
 			for sp in bv.sail_parts:
 				parts[sp.id] = sp
@@ -1364,7 +1999,9 @@ func _parity() -> void:
 						ss.pole = float(w["gamma"])
 					sv.sails.append(ss)
 					sv.out.append(SimSource.SailOutput.new())
-				for k in 3:  # the main's stop (§7.6) reads the flying sail's clew as last placed
+				# the main's stop (§7.6) reads the flying sail's clew as last placed: as many updates as the generator
+				# settles it with (its first placement and three more), so a kite turned off the main lands the same
+				for k in 4:
 					bv.apply_sails(sv, sv, 1.0, 0.1)
 				for sid in want:
 					var sp: BoatView.SailPart = parts.get(sid)
@@ -1432,6 +2069,7 @@ func _rate_by_distance() -> void:
 	# every frame large on screen, 30 Hz smaller within 200 m, 15 Hz to 800 m, 4 Hz beyond, none behind the camera
 	for c in [[12.0, 60], [100.0, 30], [500.0, 15], [1500.0, 4], [-300.0, 0]]:
 		var bv := BoatView.create(data.info, 0.5)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 		root.add_child(bv)
 		# the camera looks north (-Z); the boat ahead at the distance, or behind it
 		bv.global_position = Vector3(0, 0, -float(c[0]))
@@ -1459,6 +2097,7 @@ func _perf() -> void:
 	var impls := [false, true] if native else [true]
 	for reference in impls:
 		var bv := BoatView.create(data.info, 0.5, reference)
+		bv.turn_rate_limit = false  # §6.5 steady states: the kite's turn not rate-limited
 		var line := ""
 		var total := 0.0
 		for sp in bv.sail_parts:

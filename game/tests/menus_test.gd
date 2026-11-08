@@ -1,5 +1,5 @@
 extends SceneTree
-## Menus tests (menus.md): the lists come from the data on disk, a quick race and a free sail write GameSetup and
+## Menus tests (menus.md): the lists come from the data on disk, the stepped race setup and the free sail write GameSetup and
 ## ask for the sail scene, keyboard navigation reaches and changes the rows, the settings file round-trips, the
 ## apply calls reach their targets, and the pause menu follows the sail scene's pause. Headless.
 ##   godot --headless --path game -s res://tests/menus_test.gd
@@ -27,7 +27,10 @@ func _init() -> void:
 	await test_weather_card()
 	await test_light_rows()
 	await test_touches()
+	await test_words_keys_ambience()
 	await test_pause_menu()
+	await test_warmup()
+	await test_scene_fade()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
 	t.finish(self, "menus")
 
@@ -49,9 +52,23 @@ func test_data() -> void:
 	sorted.sort()
 	t.ok(sorted == disk and disk.size() >= 2, "classes %s = files %s" % [cls, disk])
 	t.ok(MenuData.names(MenuData.classes()).has("Windmark 7 Sportsboat"), "class names from the class files")
+	var by_size := MenuData.classes().map(func(e: Dictionary) -> float: return MenuData.class_facts(e["id"])["loa"])
+	var ascending := true
+	for i in range(1, by_size.size()):
+		ascending = ascending and by_size[i] >= by_size[i - 1]
+	t.ok(ascending and cls[0] == "wm7", "the picker walks the fleet smallest first: %s" % [cls])
+	t.ok(MenuData.tallest_mast() > 20.0, "the tallest mast in the fleet: %.1f m" % MenuData.tallest_mast())
+	var pr := ClassLineup.profile("wm7")
+	t.ok(pr.size() >= 4 and pr[0].size() == 7, "a class's profile: hull, mast, main, headsail (%d shapes)" % pr.size())
+	t.ok(ClassLineup.profile("no_such_class").is_empty(), "no profile for an unknown class")
 	var ven := MenuData.ids(MenuData.venues())
 	t.ok(ven.has("practice_waters") and ven.size() == _disk_ids(BoatClassData.repo_path("data/venues"),
 		".venue.json").size(), "venues %s" % [ven])
+	t.ok(ven[0] == "practice_waters" and ven.slice(1) == (func() -> Array:
+		var rest := ven.slice(1).duplicate()
+		rest.sort_custom(func(a: String, b: String) -> bool:
+			return MenuData.name_of(MenuData.venues(), a) < MenuData.name_of(MenuData.venues(), b))
+		return rest).call(), "the practice venue first, the rest by name")
 	var c7 := MenuData.ids(MenuData.courses("practice_waters", "wm7"))
 	t.ok(c7.has("practice_waters/example_wl"), "practice_waters courses for wm7: %s" % [c7])
 	t.ok(MenuData.courses("practice_waters", "no_such_class").is_empty(), "no course lists an unknown class")
@@ -111,21 +128,13 @@ func _odd_settings() -> Settings:
 	var s := Settings.new()
 	s.helm_mode = PlayerControls.HelmMode.HOLD_TO_STEER
 	s.stick_dead_zone = 0.2
-	s.stick_curve = 2.2
-	s.sheet_rate = 1.5
-	s.let_fly_toggle = true
-	s.helm_fine_toggle = true
-	s.rankings_toggle = true
-	s.camera_boost_toggle = true
-	s.sheet_turns_auto_trim_off = true
+	s.keys_toggle = true
+	s.weather_helm = true
 	s.vibration = 0.3
 	s.camera_speed = 1.75
-	s.invert_orbit_x = true
-	s.invert_orbit_y = true
-	s.invert_look_x = true
-	s.invert_look_y = true
+	s.invert_x = true
+	s.invert_y = true
 	s.heel_follow = 0.4
-	s.smooth_switch = true
 	s.reduced_motion = true
 	s.assist = Hud.Assist.MINIMAL
 	s.hud_density = Hud.Density.DATA
@@ -133,6 +142,7 @@ func _odd_settings() -> Settings:
 	s.palette = "tritanopia"
 	s.quality = SeaQuality.Tier.H
 	s.render_scale = 0.75
+	s.aa = "fxaa"
 	s.fullscreen = true
 	s.vsync = false
 	s.fps_limit = 90
@@ -156,49 +166,53 @@ func test_device_defaults() -> void:
 	var IG := RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU
 	var DG := RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
 	var cases := [
-		# adapter, vendor, device type, Steam Deck, class
-		["Intel(R) UHD Graphics 620", "Intel", IG, false, I],
-		["Intel(R) Iris(R) Xe Graphics", "Intel", IG, false, I],
-		["Intel(R) HD Graphics 520", "Intel", -1, false, I],
-		["Mesa Intel(R) UHD Graphics 620 (KBL GT2)", "Intel", IG, false, I],
-		["Intel(R) Arc(TM) Graphics", "Intel", IG, false, I],
-		["Intel(R) Arc(TM) A770 Graphics", "Intel", DG, false, D],
-		["Intel(R) Arc(TM) B580 Graphics", "Intel", -1, false, D],
-		["AMD Radeon(TM) Graphics", "AMD", IG, false, I],
-		["AMD Radeon(TM) Vega 8 Graphics", "AMD", -1, false, I],
-		["AMD Radeon(TM) RX Vega 10 Graphics", "AMD", IG, false, I],
-		["AMD Radeon 780M", "AMD", -1, false, I],
-		["AMD Radeon Graphics (RADV RENOIR)", "AMD", IG, false, I],
-		["AMD Radeon RX 6600", "AMD", DG, false, D],
-		["AMD Radeon RX 7600M XT", "AMD", DG, false, D],
-		["AMD Radeon Pro 5500M", "AMD", DG, false, D],
-		["NVIDIA GeForce RTX 3060", "NVIDIA", DG, false, D],
-		["NVIDIA GeForce MX450", "NVIDIA", DG, false, D],
-		["Apple M1", "Apple", IG, false, Settings.Gpu.APPLE],
-		["Apple M5", "Apple", -1, false, Settings.Gpu.APPLE],
-		["AMD Custom GPU 0405 (RADV VANGOGH)", "AMD", IG, false, Settings.Gpu.STEAM_DECK],
-		["AMD Custom GPU 0932", "AMD", IG, false, Settings.Gpu.STEAM_DECK],
-		["AMD Radeon Graphics", "AMD", IG, true, Settings.Gpu.STEAM_DECK],
-		["llvmpipe (LLVM 15.0.7, 256 bits)", "Mesa", RenderingDevice.DEVICE_TYPE_CPU, false, I],
-		["Qualcomm(R) Adreno(TM) X1-85 GPU", "Qualcomm", IG, false, I],
-		["Some New GPU", "Unknown", IG, false, I],
-		["Some New GPU", "Unknown", DG, false, D],
-		["", "", -1, false, Settings.Gpu.UNKNOWN],
+		# adapter, vendor, device type, Steam Deck, class, the anti-aliasing a first start picks
+		["Intel(R) UHD Graphics 620", "Intel", IG, false, I, "fxaa"],
+		["Intel(R) Iris(R) Xe Graphics", "Intel", IG, false, I, "fxaa"],
+		["Intel(R) HD Graphics 520", "Intel", -1, false, I, "fxaa"],
+		["Mesa Intel(R) UHD Graphics 620 (KBL GT2)", "Intel", IG, false, I, "fxaa"],
+		["Intel(R) Arc(TM) Graphics", "Intel", IG, false, I, "fxaa"],
+		["Intel(R) Arc(TM) A770 Graphics", "Intel", DG, false, D, "smaa"],
+		["Intel(R) Arc(TM) B580 Graphics", "Intel", -1, false, D, "smaa"],
+		["AMD Radeon(TM) Graphics", "AMD", IG, false, I, "fxaa"],
+		["AMD Radeon(TM) Vega 8 Graphics", "AMD", -1, false, I, "fxaa"],
+		["AMD Radeon(TM) RX Vega 10 Graphics", "AMD", IG, false, I, "fxaa"],
+		["AMD Radeon 780M", "AMD", -1, false, I, "fxaa"],
+		["AMD Radeon Graphics (RADV RENOIR)", "AMD", IG, false, I, "fxaa"],
+		["AMD Radeon RX 6600", "AMD", DG, false, D, "smaa"],
+		["AMD Radeon RX 7600M XT", "AMD", DG, false, D, "smaa"],
+		["AMD Radeon Pro 5500M", "AMD", DG, false, D, "smaa"],
+		["NVIDIA GeForce RTX 3060", "NVIDIA", DG, false, D, "smaa"],
+		["NVIDIA GeForce MX450", "NVIDIA", DG, false, D, "smaa"],
+		["Apple M1", "Apple", IG, false, Settings.Gpu.APPLE, "smaa"],
+		["Apple M5", "Apple", -1, false, Settings.Gpu.APPLE, "smaa"],
+		["AMD Custom GPU 0405 (RADV VANGOGH)", "AMD", IG, false, Settings.Gpu.STEAM_DECK, "smaa"],
+		["AMD Custom GPU 0932", "AMD", IG, false, Settings.Gpu.STEAM_DECK, "smaa"],
+		["AMD Radeon Graphics", "AMD", IG, true, Settings.Gpu.STEAM_DECK, "smaa"],
+		["llvmpipe (LLVM 15.0.7, 256 bits)", "Mesa", RenderingDevice.DEVICE_TYPE_CPU, false, I, "fxaa"],
+		["Qualcomm(R) Adreno(TM) X1-85 GPU", "Qualcomm", IG, false, I, "fxaa"],
+		["Some New GPU", "Unknown", IG, false, I, "fxaa"],
+		["Some New GPU", "Unknown", DG, false, D, "smaa"],
+		["", "", -1, false, Settings.Gpu.UNKNOWN, "smaa"],
 	]
 	var wrong := []
 	for c in cases:
 		var got := Settings.gpu_class(c[0], c[1], c[2], c[3])
 		if got != c[4]:
 			wrong.append("%s -> %s (want %s)" % [c[0], Settings.Gpu.keys()[got], Settings.Gpu.keys()[c[4]]])
-	t.ok(wrong.is_empty(), "adapter classes from %d names %s" % [cases.size(), wrong])
+		elif Settings.device_graphics(got)["aa"] != c[5]:
+			wrong.append("%s -> %s (want %s)" % [c[0], Settings.device_graphics(got)["aa"], c[5]])
+	t.ok(wrong.is_empty(), "adapter classes and anti-aliasing from %d names %s" % [cases.size(), wrong])
 	var g := Settings.device_graphics(I)
-	t.ok(g["quality"] == SeaQuality.Tier.L and is_equal_approx(g["render_scale"], 0.67), "integrated: tier L at 67 %")
+	t.ok(g["quality"] == SeaQuality.Tier.L and is_equal_approx(g["render_scale"], 0.67) and g["aa"] == "fxaa",
+		"integrated: tier L at 67 %, FXAA")
 	g = Settings.device_graphics(Settings.Gpu.STEAM_DECK)
-	t.ok(g["quality"] == SeaQuality.Tier.L and g["render_scale"] == 0.0, "Steam Deck: tier L, Auto (native)")
+	t.ok(g["quality"] == SeaQuality.Tier.L and g["render_scale"] == 0.0 and g["aa"] == "smaa",
+		"Steam Deck: tier L, Auto (native), SMAA")
 	for k in [D, Settings.Gpu.APPLE, Settings.Gpu.UNKNOWN]:
 		g = Settings.device_graphics(k)
-		t.ok(g["quality"] == SeaQuality.Tier.M and g["render_scale"] == 0.0,
-			"%s: today's defaults (M, Auto)" % Settings.Gpu.keys()[k])
+		t.ok(g["quality"] == SeaQuality.Tier.M and g["render_scale"] == 0.0 and g["aa"] == "smaa",
+			"%s: today's defaults (M, Auto, SMAA)" % Settings.Gpu.keys()[k])
 	# the first start: no file, so the detected device decides; a file keeps the player's values
 	var first := "user://menus_test_first_start.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(first))
@@ -206,25 +220,37 @@ func test_device_defaults() -> void:
 	Settings.gpu_override = I
 	Settings.reset_current()
 	var s := Settings.current()
-	t.ok(s.quality == SeaQuality.Tier.L and is_equal_approx(s.render_scale, 0.67),
-		"first start on an integrated GPU: tier L at 67 %")
+	t.ok(s.quality == SeaQuality.Tier.L and is_equal_approx(s.render_scale, 0.67) and s.aa == "fxaa",
+		"first start on an integrated GPU: tier L at 67 %, FXAA")
 	s.quality = SeaQuality.Tier.H
 	s.render_scale = 1.0
+	s.aa = "smaa"
 	s.save_file()
 	Settings.reset_current()
 	s = Settings.current()
-	t.ok(s.quality == SeaQuality.Tier.H and s.render_scale == 1.0, "a saved file keeps the player's choice")
+	t.ok(s.quality == SeaQuality.Tier.H and s.render_scale == 1.0 and s.aa == "smaa",
+		"a saved file keeps the player's choice")
 	s.reset("graphics")
-	t.ok(s.quality == SeaQuality.Tier.L and is_equal_approx(s.render_scale, 0.67), "Reset Graphics: the device defaults")
+	t.ok(s.quality == SeaQuality.Tier.L and is_equal_approx(s.render_scale, 0.67) and s.aa == "fxaa",
+		"Reset Graphics: the device defaults")
+	# an older file without the key: SMAA, whatever the device
+	var cf := ConfigFile.new()
+	cf.load(first)
+	cf.erase_section_key("graphics", "aa")
+	cf.save(first)
+	Settings.reset_current()
+	t.ok(Settings.current().aa == "smaa", "a settings file from before the key keeps SMAA on an integrated GPU")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(first))
 	Settings.gpu_override = Settings.Gpu.APPLE
 	Settings.reset_current()
 	s = Settings.current()
-	t.ok(s.quality == SeaQuality.Tier.M and s.render_scale == 0.0, "first start on Apple silicon: M, Auto")
+	t.ok(s.quality == SeaQuality.Tier.M and s.render_scale == 0.0 and s.aa == "smaa",
+		"first start on Apple silicon: M, Auto, SMAA")
 	Settings.gpu_override = Settings.Gpu.STEAM_DECK
 	Settings.reset_current()
 	s = Settings.current()
-	t.ok(s.quality == SeaQuality.Tier.L and s.render_scale == 0.0, "first start on a Steam Deck: L, Auto")
+	t.ok(s.quality == SeaQuality.Tier.L and s.render_scale == 0.0 and s.aa == "smaa",
+		"first start on a Steam Deck: L, Auto, SMAA")
 	Settings.gpu_override = -1
 	Settings.path = TEST_PATH
 	Settings.reset_current()
@@ -250,10 +276,11 @@ func test_settings_round_trip() -> void:
 	t.ok(cf.get_value("settings", "version", 0) == Settings.VERSION, "file carries its version")
 	# a damaged file: wrong types keep the defaults, out-of-range values are clamped
 	cf.set_value("controls", "stick_dead_zone", "wide")
-	cf.set_value("controls", "stick_curve", 9.0)
+	cf.set_value("controls", "vibration", 9.0)
 	cf.set_value("hud", "assist", 7)
 	cf.set_value("graphics", "vsync", 3)
 	cf.set_value("graphics", "render_scale", 7)
+	cf.set_value("graphics", "aa", "msaa")
 	t.ok(not cf.has_section_key("graphics", "capture_preset") and back.capture_preset == "off",
 		"the capture preset is session only: not saved, Off after a load (menus.md §3)")
 	cf.set_value("graphics", "capture_preset", "portrait")
@@ -261,10 +288,11 @@ func test_settings_round_trip() -> void:
 	var d := Settings.new()
 	d.load_file(TEST_PATH)
 	t.near(d.stick_dead_zone, 0.10, 1e-9, "wrong type keeps the default")
-	t.near(d.stick_curve, 3.0, 1e-9, "curve clamped to 3.0")
+	t.near(d.vibration, 1.0, 1e-9, "vibration clamped to 100 %")
 	t.ok(d.assist == Hud.Assist.MINIMAL, "assist clamped to Minimal")
 	t.ok(d.vsync == true, "vsync of the wrong type keeps the default")
 	t.near(d.render_scale, 1.0, 1e-9, "render scale clamped to 100 %")
+	t.ok(d.aa == "smaa", "an unknown anti-aliasing keeps SMAA")
 	t.ok(d.capture_preset == "off", "a capture preset in an older file is ignored: the game starts with it Off")
 	t.ok(Settings.new().capture_preset == "off", "capture preset defaults to Off")
 	t.near(Settings.new().render_scale, 0.0, 0.0, "render scale defaults to Auto")
@@ -287,15 +315,14 @@ func test_apply() -> void:
 	s.apply_controls(pc)
 	t.ok(pc.helm_mode == PlayerControls.HelmMode.HOLD_TO_STEER, "controls: helm key mode")
 	t.near(pc.stick_dead_zone, 0.2, 1e-9, "controls: stick dead zone")
-	t.near(pc.stick_gamma, 2.2, 1e-9, "controls: stick curve")
-	t.near(pc.sheet_rate_scale, 1.5, 1e-9, "controls: sheet rate")
-	t.ok(pc.let_fly_toggle and pc.helm_fine_toggle and pc.sheet_turns_auto_trim_off, "controls: toggles")
+	t.ok(pc.let_fly_toggle and pc.helm_fine_toggle, "controls: the held keys as toggles")
 	var rig := CameraRig.new()
 	s.apply_cameras(rig)
 	var o := rig.options
 	t.near(o.speed, 1.75, 1e-9, "cameras: speed")
-	t.ok(o.invert_orbit_x and o.invert_orbit_y and o.invert_look_x and o.invert_look_y, "cameras: invert")
-	t.ok(o.smooth_switch and o.reduced_motion, "cameras: smooth switch, reduced motion")
+	t.ok(o.invert_orbit_x and o.invert_orbit_y and o.invert_look_x and o.invert_look_y,
+		"cameras: one inversion per axis on the orbit and the look")
+	t.ok(o.reduced_motion and o.boost_toggle, "cameras: reduced motion, the boost as a toggle")
 	t.near(rig.onboard.heel_follow, 0.4, 1e-9, "cameras: onboard heel follow")
 	rig.call("free")
 	var hud := Hud.new()
@@ -350,8 +377,21 @@ func test_render_scale(s: Settings) -> void:
 		t.ok(Settings.screen_space_aa(m) == Viewport.SCREEN_SPACE_AA_SMAA, "SMAA with %s" % Settings.upscaler_name(m))
 	for m in [Viewport.SCALING_3D_MODE_FSR2, Viewport.SCALING_3D_MODE_METALFX_TEMPORAL]:
 		t.ok(Settings.screen_space_aa(m) == Viewport.SCREEN_SPACE_AA_DISABLED, "no SMAA under %s" % Settings.upscaler_name(m))
+	# the player's setting (menus.md §3), the temporal upscalers over it, the command line over both
+	t.ok(Settings.screen_space_aa(Viewport.SCALING_3D_MODE_FSR, "fxaa") == Viewport.SCREEN_SPACE_AA_FXAA, "setting: FXAA")
+	t.ok(Settings.screen_space_aa(Viewport.SCALING_3D_MODE_FSR2, "fxaa") == Viewport.SCREEN_SPACE_AA_DISABLED,
+		"no FXAA under FSR2 either")
+	a.aa = "fxaa"
+	a.apply_render_scale(root)
+	t.ok(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA, "the FXAA setting on the root viewport")
+	a.aa = "smaa"
+	a.apply_render_scale(root)
+	t.ok(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_SMAA, "and SMAA again")
 	Settings.aa_override = "fxaa"
 	t.ok(Settings.screen_space_aa(Viewport.SCALING_3D_MODE_FSR) == Viewport.SCREEN_SPACE_AA_FXAA, "--aa=fxaa for this run")
+	Settings.aa_override = "smaa"
+	t.ok(Settings.screen_space_aa(Viewport.SCALING_3D_MODE_FSR, "fxaa") == Viewport.SCREEN_SPACE_AA_SMAA,
+		"--aa=smaa over the FXAA setting")
 	Settings.aa_override = ""
 	for c in [[Vector2i(2560, 1600), 2.0, 0.67], [Vector2i(2560, 1600), 1.0, 0.67], [Vector2i(2880, 1800), 2.0, 0.67],
 			[Vector2i(3840, 2160), 1.0, 0.5301], [Vector2i(6880, 2880), 1.0, 0.3430],
@@ -427,21 +467,15 @@ func test_every_key_applied() -> void:
 	var got := {
 		"controls.helm_mode": pc.helm_mode == s.helm_mode,
 		"controls.stick_dead_zone": is_equal_approx(pc.stick_dead_zone, s.stick_dead_zone),
-		"controls.stick_curve": is_equal_approx(pc.stick_gamma, s.stick_curve),
-		"controls.sheet_rate": is_equal_approx(pc.sheet_rate_scale, s.sheet_rate),
-		"controls.let_fly_toggle": pc.let_fly_toggle,
-		"controls.helm_fine_toggle": pc.helm_fine_toggle,
-		"controls.rankings_toggle": hud.rankings_toggle,
-		"controls.camera_boost_toggle": rig.options.boost_toggle,
-		"controls.sheet_turns_auto_trim_off": pc.sheet_turns_auto_trim_off,
+		"controls.keys_toggle": pc.let_fly_toggle and pc.helm_fine_toggle and hud.rankings_toggle
+			and rig.options.boost_toggle,
 		"controls.vibration": is_equal_approx(pc.rumble.strength, s.vibration),
+		# applied at world creation (core_sim_source.gd create), not by apply_controls
+		"controls.weather_helm": s.weather_helm == true,
 		"cameras.camera_speed": is_equal_approx(rig.options.speed, s.camera_speed),
-		"cameras.invert_orbit_x": rig.options.invert_orbit_x,
-		"cameras.invert_orbit_y": rig.options.invert_orbit_y,
-		"cameras.invert_look_x": rig.options.invert_look_x,
-		"cameras.invert_look_y": rig.options.invert_look_y,
+		"cameras.invert_x": rig.options.invert_orbit_x and rig.options.invert_look_x,
+		"cameras.invert_y": rig.options.invert_orbit_y and rig.options.invert_look_y,
 		"cameras.heel_follow": is_equal_approx(rig.onboard.heel_follow, s.heel_follow),
-		"cameras.smooth_switch": rig.options.smooth_switch,
 		"cameras.reduced_motion": rig.options.reduced_motion,
 		"hud.assist": hud.assist == s.assist,
 		"hud.hud_density": hud.density == s.hud_density and not hud.density_auto,
@@ -450,6 +484,7 @@ func test_every_key_applied() -> void:
 			and HudStyle.TINTS[RaceHudValues.Tint.RED] == HudStyle.PALETTES["tritanopia"][1],
 		"graphics.quality": sea.quality == s.quality,
 		"graphics.render_scale": is_equal_approx(root.scaling_3d_scale, s.render_scale),
+		"graphics.aa": root.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA,
 		"graphics.fullscreen": DisplayServer.get_name() == "headless",  # the window mode: not in headless runs
 		"graphics.vsync": DisplayServer.get_name() == "headless",
 		"graphics.fps_limit": Engine.max_fps == s.fps_limit,
@@ -468,11 +503,17 @@ func test_every_key_applied() -> void:
 			var k: String = sec + "." + f
 			t.ok(got.get(k, false), "%s applied" % k)
 	t.ok("voice" in Settings.BUSES["signals_volume"], "the signals volume drives the hails' voice bus too")
+	t.ok(not (SettingsPanel.HELP["signals_volume"] as String).to_lower().contains("hail"),
+		"the signals help promises no hails (online only): %s" % SettingsPanel.HELP["signals_volume"])
 	# a file from an older build with the dropped keys: the others load, the dropped ones are not written again
 	var old := ConfigFile.new()
 	old.set_value("settings", "version", 1)
 	old.set_value("hud", "captions", true)
 	old.set_value("audio", "voice_volume", 0.2)
+	old.set_value("controls", "stick_curve", 2.0)
+	old.set_value("controls", "let_fly_toggle", true)
+	old.set_value("cameras", "invert_look_y", true)
+	old.set_value("cameras", "smooth_switch", true)
 	old.set_value("audio", "master_volume", 0.4)
 	var old_path := "user://menus_test_old.cfg"
 	old.save(old_path)
@@ -481,7 +522,9 @@ func test_every_key_applied() -> void:
 	older.save_file(old_path)
 	var back := ConfigFile.new()
 	back.load(old_path)
-	t.ok(not back.has_section_key("hud", "captions") and not back.has_section_key("audio", "voice_volume"),
+	t.ok(not back.has_section_key("hud", "captions") and not back.has_section_key("audio", "voice_volume")
+		and not back.has_section_key("controls", "stick_curve") and not back.has_section_key("controls", "let_fly_toggle")
+		and not back.has_section_key("cameras", "invert_look_y") and not back.has_section_key("cameras", "smooth_switch"),
 		"the dropped keys are not saved again")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(old_path))
 	# back to the defaults
@@ -561,6 +604,10 @@ func test_rebinding() -> void:
 	var row: BindingRow = p.binding_rows.get("let_fly")
 	t.ok(row != null and p.binding_rows.size() == Bindings.actions().size(), "a row per action (%d)"
 		% p.binding_rows.size())
+	# WM-208: hail and protest are online only, not in the list until online play exists; no wind shadow view row
+	t.ok(not p.binding_rows.has("hail") and not p.binding_rows.has("protest") and p.binding_rows.has("map")
+		and not p.binding_rows.has("wind_shadow_view"), "no Hail, Protest or Wind shadow view row")
+	t.ok(Bindings.slots("map")[2] == ["button", JOY_BUTTON_DPAD_UP], "the map's Pad slot: D-pad up")
 	t.ok(row._slots.size() == 3 and p.binding_rows["camera_zoom_in"]._slots.size() == 4,
 		"Key 1, Key 2, Pad (zoom: three keys, its defaults have three)")
 	# keyboard: focus the row, pick Key 2, Enter listens, T binds
@@ -693,6 +740,79 @@ func test_live_backdrop() -> void:
 		var d := Vector2(p1.x, p1.z).distance_to(Vector2(m.stage._focus.x, m.stage._focus.z))
 		t.ok(p0.distance_to(p1) > 0.01 and d > MenuStage.DIST.x * 0.8 and d < MenuStage.DIST.y * 1.2
 			and p1.y >= 3.0, "the camera drifts round the boat at %.0f m, %.1f m up" % [d, p1.y])
+		# the showcase boat (menus.md §4.1): the Boat step puts the chosen class on the water and the camera
+		# circles it; the class swaps it, the sail number repaints it, leaving the step frees it
+		root.size = Vector2i(1280, 800)
+		m.open_page("quick")
+		await process_frame
+		await process_frame
+		var st := m.stage
+		var q := m.quick
+		var cls0 := str(q.rows["class_id"].value)
+		t.ok(st.showcase != null and st.showcase_class == cls0 and st.showcase.get_parent() == sc
+			and st.showcase.model != null, "the Boat step: a showcase %s on the stage" % cls0)
+		var sv := st._show_sails
+		var info := st.showcase.info
+		t.ok(sv != null and sv.sails.size() == info.sails.size() and sv.sails[info.main_sail].phase == SimSource.Phase.UP
+			and sv.front >= 0 and sv.sails[sv.front].phase == SimSource.Phase.UP
+			and sv.sails[info.main_sail].beta < 0.0 and sv.sails[sv.front].beta < 0.0,
+			"the main and the headsail up, trimmed to port on starboard tack")
+		var down := 0
+		for i in sv.sails.size():
+			if i != info.main_sail and i != sv.front:
+				down += 1 if sv.sails[i].phase == SimSource.Phase.DOWN else 0
+		t.ok(down == sv.sails.size() - 2, "the other sails down")
+		var first := st.showcase
+		for i in 20:
+			await process_frame
+		var at := st.showcase.global_position
+		var want := Frames.enu_to_scene(MenuStage.SHOW_POS.x, MenuStage.SHOW_POS.y, 0.0)
+		t.ok(Vector2(at.x, at.z).distance_to(Vector2(want.x, want.z)) < 0.01 and absf(at.y) < 3.0,
+			"the boat sits at its place on the water: %s" % at)
+		t.ok(absf(st._show_sails.awa - MenuStage.SHOW_AWA) < 1e-9 and MenuStage.SHOW_HEEL < 0.0, "heeled to port")
+		var cp := cam.global_position
+		var focus := Frames.enu_to_scene(MenuStage.SHOW_POS.x, MenuStage.SHOW_POS.y, 0.0)
+		var dist := Vector2(cp.x, cp.z).distance_to(Vector2(focus.x, focus.z))
+		var mast := MenuStage.reference_mast(cls0, info.loa)
+		t.ok(absf(mast - MenuData.tallest_mast()) < 1e-6 and mast > MenuData.class_facts("wm7")["mast_height"] + 1.0,
+			"the camera's reference is the fleet's tallest mast (%.1f m), not this class's" % mast)
+		t.ok(absf(dist - (MenuStage.SHOW_DIST * mast + MenuStage.SHOW_DIST_ADD)) < 0.5
+			and absf(cp.y - MenuStage.SHOW_HEIGHT * mast) < 0.5, "the camera circles it at %.1f m, %.1f m up" % [dist, cp.y])
+		t.ok(st.frame_x > 0.0 and st.frame_x < 0.5 and st.frame_offset(cam) < 0.0,
+			"the boat framed left of centre, clear of the page (frame_x %.2f)" % st.frame_x)
+		var b0 := st._show_bearing
+		for i in 10:
+			await process_frame
+		t.ok(st._show_bearing != b0, "the camera goes round")
+		var bearing_before := st._show_bearing
+		var eye_before := cam.global_position
+		q.rows["class_id"].step_value(1)
+		await process_frame
+		var cls1 := str(q.rows["class_id"].value)
+		t.ok(st.showcase != first and st.showcase_class == cls1 and (not is_instance_valid(first) or first.is_queued_for_deletion()),
+			"a new class: a new showcase boat (%s), the old one freed" % cls1)
+		t.ok(absf(wrapf(st._show_bearing - bearing_before, -PI, PI)) < 0.05
+			and cam.global_position.distance_to(eye_before) < 1.0,
+			"a class swap keeps the camera where it was: the new boat at true scale beside the old one's place")
+		t.ok(q.lineup.is_visible_in_tree() and q.lineup.chosen == cls1 and q.lineup.classes == MenuData.ids(MenuData.classes()),
+			"the fleet line-up marks the chosen class")
+		var second := st.showcase
+		var lv0 := st.showcase_livery
+		q.rows["livery"].step_value(1)
+		await process_frame
+		t.ok(st.showcase == second and st.showcase_livery != lv0 and st.showcase_livery == str(q.rows["livery"].value),
+			"a new sail number repaints the same boat: %s" % st.showcase_livery)
+		q.next()
+		await process_frame
+		t.ok(st.showcase == null and st.showcase_class == "", "the Venue step: the showcase boat freed")
+		for i in 5:
+			await process_frame
+		var p2 := cam.global_position
+		var d2 := Vector2(p2.x, p2.z).distance_to(Vector2(st._focus.x, st._focus.z))
+		t.ok(d2 > MenuStage.DIST.x * 0.8 and d2 < MenuStage.DIST.y * 1.2, "the drift is back on the fleet at %.0f m" % d2)
+		m.close_page()
+		await process_frame
+		t.ok(st.showcase == null, "no showcase boat on the menu")
 		Settings.current().quality = SeaQuality.Tier.H
 		m._setting_changed("quality")
 		t.ok(sc.sea.quality == SeaQuality.Tier.H, "a quality change reaches the backdrop at once")
@@ -719,7 +839,7 @@ func test_live_backdrop() -> void:
 
 
 func test_main_menu() -> void:
-	t.begin("main menu: quick race and free sail")
+	t.begin("main menu: the race setup's steps and the free sail")
 	Settings.reset_current()
 	Settings.current().welcomed = true
 	var m := (load("res://scenes/menu/main_menu.tscn") as PackedScene).instantiate() as MainMenu
@@ -729,36 +849,135 @@ func test_main_menu() -> void:
 	m.scene_requested.connect(func(p: String) -> void: asked.append(p))
 	root.add_child(m)
 	await process_frame
+	root.size = Vector2i(1280, 800)
 	await process_frame
-	t.ok(root.gui_get_focus_owner() == m.buttons["quick"], "focus starts on Quick race")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == m.buttons["quick"], "focus starts on Race")
+	t.ok(InputMap.action_get_events("ui_accept").any(func(e: InputEvent) -> bool:
+		return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_A)
+		and InputMap.action_get_events("ui_cancel").any(func(e: InputEvent) -> bool:
+		return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_B), "the pad's A accepts and B goes back")
+	# menus.md §1: the items in order with their hints, the key line
+	var names := []
+	for e in MainMenu.ITEMS:
+		names.append(m.buttons[e[0]].text)
+	t.ok(names == ["CONTINUE", "RACE", "FREE SAIL", "SETTINGS", "QUIT"], "items: %s" % [names])
+	for id in ["quick", "free", "settings"]:
+		var hint := m.find_child("Hint_" + id, true, false) as Label
+		t.ok(hint != null and hint.text != "" and hint.is_visible_in_tree(), "%s has its hint: %s" % [id, hint.text if hint else ""])
+	t.ok(m.find_child("Hint_quit", true, false) == null, "Quit has no hint")
+	t.ok((m.find_child("KeyLine", true, false) as Label).text == MainMenu.KEY_LINE, "the key line")
 	var q := m.quick
-	t.ok(q.rows["class_id"].choices == MenuData.ids(MenuData.classes()), "quick race: classes from disk")
-	t.ok(q.rows["venue"].choices == MenuData.ids(MenuData.venues()), "quick race: venues from disk")
-	t.ok(q.rows["course"].choices.has("practice_waters/example_wl"), "quick race: the venue's courses")
+	t.ok(q.steps == SetupPanel.STEPS_RACE and m.free_sail.steps == SetupPanel.STEPS_FREE, "four race steps, three free sail steps")
+	t.ok(q.rows["class_id"].choices == MenuData.ids(MenuData.classes()), "race: classes from disk")
+	t.ok(q.rows["venue"].choices == MenuData.ids(MenuData.venues()), "race: venues from disk")
+	t.ok(q.rows["course"].choices.has("practice_waters/example_wl"), "race: the venue's courses")
 	t.ok(q.rows["livery"].choices == MenuData.ids(MenuData.liveries(str(q.rows["class_id"].value)))
-		and q.rows["livery"].choices.size() >= 12, "quick race: the class's boats (sail numbers) from disk")
-	# keyboard: Enter opens the page, the focus lands on the first row, down and right change the fleet size
+		and q.rows["livery"].choices.size() >= 12, "race: the class's boats (sail numbers) from disk")
+	t.ok(q.rows["class_id"].is_picker and q.rows["venue"].is_picker and not q.rows["livery"].is_picker,
+		"the class and the venue are pickers")
+	# keyboard: Enter opens Race at the Boat step, the menu card hidden, the page narrow, the focus on the picker
+	var boats: Array = []
+	q.boat_changed.connect(func(c: String, l: String) -> void: boats.append([c, l]))
 	_key("ui_accept")
 	await process_frame
 	await process_frame
-	t.ok(m.page == "quick" and m.quick.is_visible_in_tree(), "Enter opens Quick race")
-	t.ok(root.gui_get_focus_owner() == q.rows["class_id"], "focus on the first row")
-	for i in 4:
-		_key("ui_down")
-		await process_frame
-	t.ok(root.gui_get_focus_owner() == q.rows["fleet_size"], "down x4 reaches the fleet row")
+	t.ok(m.page == "quick" and q.is_visible_in_tree() and q.step_id() == "boat", "Enter opens Race at the Boat step")
+	t.ok(not m._card.visible, "the menu card is hidden while the page shows")
+	t.ok(root.gui_get_focus_owner() == q.rows["class_id"], "focus on the class picker")
+	t.ok(q.narrow_page() and absf(m.page_width() - (SetupPanel.NARROW_W + 56.0)) < 1.0,
+		"the Boat step's page is narrow: %d px" % m.page_width())
+	t.ok(q.class_line.text == MenuData.class_line("wm7") and q.class_line.is_visible_in_tree(), "the class's character line")
+	t.ok(q._fact_values["length"].text == "7.2 m" and q._fact_values["sail_area"].text == "37 m²"
+		and q._fact_values["crew"].text == "4" and q._fact_values["kite"].text == "Asymmetric 54 m²",
+		"the key numbers: %s %s %s %s" % [q._fact_values["length"].text, q._fact_values["sail_area"].text,
+		q._fact_values["crew"].text, q._fact_values["kite"].text])
+	t.ok(not q._preview.visible and not q.rows["venue"].visible and not q.rows["fleet_size"].visible,
+		"the Boat step shows no venue, course or race rows")
+	var cls0 := str(q.rows["class_id"].value)
+	_key("ui_right")
+	await process_frame
+	var cls1 := str(q.rows["class_id"].value)
+	t.ok(cls1 != cls0 and cls1 == q.rows["class_id"].choices[(q.rows["class_id"].choices.find(cls0) + 1)
+		% q.rows["class_id"].choices.size()], "right cycles the class: %s -> %s" % [cls0, cls1])
+	t.ok(boats.size() == 1 and boats[0][0] == cls1, "the showcase boat follows: %s" % [boats])
+	t.ok(q.class_line.text == MenuData.class_line(cls1) and q.rows["livery"].choices == MenuData.ids(MenuData.liveries(cls1)),
+		"the character line and the sail numbers follow the class")
+	_key("ui_left")
+	await process_frame
+	t.ok(str(q.rows["class_id"].value) == cls0, "left cycles back")
+	_key("ui_down")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == q.rows["livery"], "down: the Sail number row")
+	_key("ui_right")
+	await process_frame
+	t.ok(boats.size() == 3 and boats[2][1] == str(q.rows["livery"].value), "a new sail number repaints the showcase boat")
+	_key("ui_down")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == q.next_button, "down from the last row: Next")
+	_key("ui_left")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == q.back_button, "left from Next: Back")
+	_key("ui_right")
+	await process_frame
+	_key("ui_accept")
+	await process_frame
+	await process_frame
+	t.ok(q.step_id() == "venue" and root.gui_get_focus_owner() == q.rows["venue"], "Next: the Venue step, focus on the venue picker")
+	t.ok(not q.narrow_page() and m.page_width() > SetupPanel.NARROW_W + 100.0, "the Venue step's page is wide: %d px" % m.page_width())
+	t.ok(q._preview.visible and q.course_map.extent.has_area() and not q.course_map.land.is_empty(),
+		"the venue chart: the venue's bounds and land")
+	t.ok(q.venue_line.text == MenuData.venue_line("practice_waters") and q.rows["course"].visible, "the venue's line and the Course row")
+	var ven0 := str(q.rows["venue"].value)
+	_key("ui_right")
+	await process_frame
+	var ven1 := str(q.rows["venue"].value)
+	t.ok(ven1 != ven0 and q.venue_line.text == MenuData.venue_line(ven1)
+		and q.briefing_header.text.begins_with(MenuData.name_of(MenuData.venues(), ven1).to_upper()),
+		"right cycles the venue, the line and the briefing follow: %s" % ven1)
+	t.ok(q.course_map.extent == MenuData.venue_shapes(ven1)["bounds"], "the chart shows the new venue")
+	_key("ui_left")
+	await process_frame
+	t.ok(str(q.rows["venue"].value) == ven0, "left cycles back")
+	# Enter on a picker is Next (menus.md §1.1)
+	_key("ui_accept")
+	await process_frame
+	await process_frame
+	t.ok(q.step_id() == "race" and root.gui_get_focus_owner() == q.rows["fleet_size"], "Enter on the picker: the Race step, focus on Fleet")
+	t.ok(not q.course_map.extent.has_area(), "the Race step's map is the course's")
 	var fleet := int(q.rows["fleet_size"].value)
 	_key("ui_right")
 	_key("ui_right")
 	await process_frame
 	t.ok(int(q.rows["fleet_size"].value) == fleet + 2, "right x2: fleet %d -> %d" % [fleet, q.rows["fleet_size"].value])
+	for i in 5:
+		_key("ui_down")
+		await process_frame
+	t.ok(root.gui_get_focus_owner() == q.next_button, "down x5 (AI level, Weather, Time, Sky): Next")
+	_key("ui_accept")
+	await process_frame
+	await process_frame
+	t.ok(q.step_id() == "start" and root.gui_get_focus_owner() == q.start_button, "the Start step, focus on Start race")
+	var sl := q.summary_lines()
+	t.ok(sl.size() == 6 and sl[0][0] == "Boat" and sl[3][1] == "%d boats · Easy" % (fleet + 2)
+		and sl[4][1] == "Local", "the summary: %s" % [sl])
+	# Esc goes back one step, from the first step to the menu
+	_key("ui_cancel")
+	await process_frame
+	await process_frame
+	t.ok(q.step_id() == "race" and root.gui_get_focus_owner() == q.rows["fleet_size"], "Esc: back to the Race step")
+	q.go(3)
+	await process_frame
 	q.rows["class_id"].set_value("wm12", true)
 	t.ok(q.rows["livery"].choices == MenuData.ids(MenuData.liveries("wm12")), "the sail number list follows the class")
 	q.rows["livery"].set_value("nightjar", true)
 	q.rows["ai_level"].set_value("pro", true)
 	q.rows["wind_kn"].set_value(15.0, true)
 	q.rows["wind_from_deg"].set_value(90.0, true)
-	q.start_button.pressed.emit()
+	q.start_button.grab_focus()
+	await process_frame
+	_key("ui_accept")
+	await process_frame
 	var g := GameSetup.current()
 	t.ok(g.mode == "race" and g.class_id == "wm12" and g.venue == "practice_waters", "GameSetup: race, wm12, venue")
 	t.ok(g.course == "practice_waters/example_wl" and g.fleet_size == fleet + 2 and g.ai_level == "pro",
@@ -770,27 +989,86 @@ func test_main_menu() -> void:
 	var saved := Settings.new()
 	saved.load_file(TEST_PATH)
 	t.ok(saved.last_setup.get("fleet_size", 0) == fleet + 2, "last setup remembered in the settings file")
-	# Esc goes back to the menu, then Free sail
+	# Esc from the first step closes the page to the menu; the card is back
+	q.go(0)
+	await process_frame
 	_key("ui_cancel")
 	await process_frame
-	t.ok(m.page == "" and root.gui_get_focus_owner() == m.buttons["quick"], "Esc back to the menu")
+	t.ok(m.page == "" and m._card.visible and root.gui_get_focus_owner() == m.buttons["quick"], "Esc from the Boat step: back to the menu")
+	# the gamepad: A opens Race, the D-pad cycles the class and reaches Next, A goes on, B goes back
+	_pad(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	t.ok(m.page == "quick" and q.step_id() == "boat" and root.gui_get_focus_owner() == q.rows["class_id"],
+		"A opens Race at the Boat step")
+	_pad(JOY_BUTTON_DPAD_RIGHT)
+	await process_frame
+	t.ok(str(q.rows["class_id"].value) != "wm12", "D-pad right cycles the class: %s" % q.rows["class_id"].value)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == q.next_button, "D-pad down x2: Next")
+	_pad(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	t.ok(q.step_id() == "venue", "A: the Venue step")
+	_pad(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	t.ok(q.step_id() == "boat" and root.gui_get_focus_owner() == q.rows["class_id"], "B: back to the Boat step")
+	_pad(JOY_BUTTON_B)
+	await process_frame
+	t.ok(m.page == "" and root.gui_get_focus_owner() == m.buttons["quick"], "B: back to the menu")
+	# the step bar: a click on a step done goes back to it
+	m.open_page("quick")
+	await process_frame
+	q.go(2)
+	await process_frame
+	q.step_buttons[0].pressed.emit()
+	await process_frame
+	t.ok(q.step_id() == "boat", "the step bar: a click on 1 Boat goes back to it")
+	q.step_buttons[3].pressed.emit()
+	await process_frame
+	t.ok(q.step_id() == "boat", "a step ahead cannot be clicked")
+	m.close_page()
+	# Free sail: Boat, Venue, Set sail; the weather rows on the last step with the summary; Set sail starts
 	m.buttons["free"].pressed.emit()
 	await process_frame
-	m.free_sail.rows["wind_kn"].set_value(8.0, true)
-	m.free_sail.start_button.pressed.emit()
+	var f := m.free_sail
+	t.ok(m.page == "free" and f.step_id() == "boat" and f.narrow_page(), "Free sail opens at the Boat step")
+	f.next()
+	await process_frame
+	t.ok(f.step_id() == "venue" and not f.rows.has("course") and f.course_map.extent.has_area(), "Venue step: the chart, no Course row")
+	f.next()
+	await process_frame
+	t.ok(f.step_id() == "sail" and f.rows["weather"].visible and f.summary.get_parent().visible
+		and f.primary() == f.start_button and f.start_button.text == "SET SAIL", "Set sail step: weather rows, the summary, Set sail")
+	# menus.md §1.1: free sail lays the venue's first course for the class; the summary names it, the chart draws it
+	var fcs := MenuData.courses(str(f.rows["venue"].value), "wm12")
+	var c_lines := f.summary_lines().filter(func(l: Array) -> bool: return l[0] == "Course")
+	t.ok(not fcs.is_empty() and f.free_course() == fcs[0]["id"], "free sail lays the first course for the class (%s)"
+		% f.free_course())
+	t.ok(c_lines.size() == 1 and c_lines[0][1] == fcs[0]["name"] and f.summary_lines()[2][0] == "Course",
+		"Set sail summary: the Course line after the Venue (%s)" % str(c_lines))
+	t.ok(str(f.course_map.course.get("id", "")) == fcs[0]["id"].get_slice("/", 1) and f.course_caption() != "",
+		"Set sail chart: the course drawn on the venue (%s)" % f.course_caption())
+	f.rows["wind_kn"].set_value(8.0, true)
+	f.start_button.pressed.emit()
 	t.ok(g.mode == "free" and g.class_id == "wm12" and absf(g.wind_kn - 8.0) < 1e-9,
 		"free sail: mode free, the remembered class, its wind")
+	t.ok(g.course == fcs[0]["id"], "free sail: the setup carries the course it lays (%s)" % g.course)
 	t.ok(asked.size() == 2 and asked[1] == MainMenu.SAIL_SCENE, "sail scene requested again")
 	# settings page: a change is saved on close
 	m.close_page()
 	m.open_page("settings")
 	await process_frame
+	t.ok(not m._card.visible, "the menu card hides for the settings too")
 	m.settings_panel.show_section("graphics")
 	m.settings_panel.rows["fps_limit"].set_value(60, true)
 	t.ok(Engine.max_fps == 60, "frame rate limit applied at once")
 	m.settings_panel.close()
 	saved.load_file(TEST_PATH)
-	t.ok(saved.fps_limit == 60 and m.page == "", "settings saved on close")
+	t.ok(saved.fps_limit == 60 and m.page == "" and m._card.visible, "settings saved on close, the card back")
 	Engine.max_fps = 0
 	# render scale from the settings screen: applied to the viewport at once, saved on close
 	m.open_page("settings")
@@ -814,27 +1092,42 @@ func test_main_menu() -> void:
 	m.settings_panel.show_section("controls")
 	t.ok(SettingsPanel.binding_text("let_fly").contains("Space") and SettingsPanel.binding_text("let_fly").contains("A"),
 		"bindings shown: let fly = %s" % SettingsPanel.binding_text("let_fly"))
-	# Steam Deck and the portrait capture window: every page inside 1280 x 800 and 1080 x 1920 at 80 %, 100 %
-	# and 130 %
+	# Steam Deck and the portrait capture window: every page and every step inside 1280 x 800 and 1080 x 1920 at
+	# 80 %, 100 % and 130 %: the page, Back, the primary action, the step bar; the menu card when no page shows
 	for scr in [Vector2i(1280, 800), Vector2i(1080, 1920)]:
 		root.size = scr
 		for sc in [0.8, 1.0, 1.3]:
 			m.settings.ui_scale = sc
 			m.settings.apply_display(root)
+			await process_frame
+			await process_frame
+			var vis := root.get_visible_rect().grow(1)
+			t.ok(vis.encloses(m._card.get_global_rect()) and vis.encloses(m.buttons["quit"].get_global_rect()),
+				"the menu card within %s at %d %%: %s" % [scr, roundi(sc * 100), m._card.get_global_rect()])
+			t.ok(m.hints_shown() == (scr != Vector2i(1280, 800) or sc < 1.3),
+				"the hints show when the card fits (%s at %d %%: %s)" % [scr, roundi(sc * 100), m.hints_shown()])
 			for p in ["quick", "free", "settings"]:
 				m.open_page(p)
 				await process_frame
 				await process_frame
-				var vis := root.get_visible_rect().grow(1)
-				var need: Array = [m.buttons["quit"], m._panel]
-				need.append(m.settings_panel.get_child(-1) if p == "settings"
-					else (m.quick if p == "quick" else m.free_sail).start_button)
-				var inside := true
-				for c in need:
-					inside = inside and vis.encloses((c as Control).get_global_rect())
-				if not inside:
-					print("  vis %s: %s" % [vis, need.map(func(c: Control) -> Rect2: return c.get_global_rect())])
-				t.ok(inside, "%s page within %s at %d %%" % [p, scr, roundi(sc * 100)])
+				var sp: SetupPanel = m.quick if p == "quick" else m.free_sail if p == "free" else null
+				var n_steps := sp.steps.size() if sp != null else 1
+				for i in n_steps:
+					if sp != null:
+						sp.go(i)
+						await process_frame
+						await process_frame
+					var need: Array = [m._panel]
+					if sp != null:
+						need.append_array([sp.back_button, sp.primary(), sp.step_buttons[i], sp.first_row()])
+					else:
+						need.append(m.settings_panel.get_child(-1))
+					var inside := true
+					for c in need:
+						inside = inside and vis.encloses((c as Control).get_global_rect())
+					if not inside:
+						print("  vis %s: %s" % [vis, need.map(func(c: Control) -> Rect2: return c.get_global_rect())])
+					t.ok(inside, "%s%s within %s at %d %%" % [p, " step " + sp.step_id() if sp else "", scr, roundi(sc * 100)])
 				m.close_page()
 			# the logo inside the window, clear of the menu (menus.md §1.2)
 			await process_frame
@@ -852,9 +1145,22 @@ func test_main_menu() -> void:
 	Settings.reset_current()
 
 
-## menus.md §1.1: the course map from the course file, the fleet summary, Start always reachable, the layout.
+## A gamepad button press and release.
+func _pad(button: JoyButton) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = true
+	root.push_input(e)
+	var r := InputEventJoypadButton.new()
+	r.button_index = button
+	r.pressed = false
+	root.push_input(r)
+
+
+## menus.md §1.1, §1.1.1: the course map from the course file, the venue chart with the land, the keys on the Race
+## step, the layout of every step at the Deck's size and in portrait.
 func test_race_card() -> void:
-	t.begin("quick race: the race card")
+	t.begin("race setup: the race card, the chart and the layout")
 	Settings.reset_current()
 	Settings.current().welcomed = true
 	var c := MenuData.course_file("practice_waters/example_wl")
@@ -868,6 +1174,26 @@ func test_race_card() -> void:
 	t.ok(CourseMap.laps_legs(c) == Vector2i(2, 6), "2 laps, 6 legs")
 	t.ok(CourseMap.rounding_ids(c).has("w") and CourseMap.rounding_ids(c).has("g1")
 		and not CourseMap.rounding_ids(c).has("rc"), "rounding marks: the sequence's marks and gates")
+	# the venue chart (menus.md §1.1.1): the venue's bounds and land, a scale bar, the marks at their place
+	var shapes := MenuData.venue_shapes("practice_waters")
+	t.ok(shapes["bounds"] == Rect2(-2000, -2000, 4000, 5400) and shapes["land"].size() == 1,
+		"Practice Waters: bounds %s, %d land polygon" % [shapes["bounds"], shapes["land"].size()])
+	for v in MenuData.ids(MenuData.venues()):
+		var sh := MenuData.venue_shapes(v)
+		t.ok(sh["bounds"].has_area(), "%s has bounds for the chart" % v)
+	var cm := CourseMap.new()
+	cm.size = Vector2(400, 400)
+	cm.show_course(c, 0.0, 12.0, true, shapes["land"], shapes["bounds"])
+	var k := cm.scale_px()
+	t.near(k * 5400.0, 400.0 - 16.0, 0.5, "the chart fits the venue's taller side: %.4f px per m" % k)
+	t.ok(cm.scale_length(k) == 1000.0 and CourseMap.scale_text(1000.0) == "1 km", "scale bar 1 km on a 400 px chart")
+	t.ok(cm.land_px().size() == 1 and cm.land_px()[0].size() == 12, "the island in px")
+	var fit := cm._fit()
+	var w_px: Vector2 = fit.call(p["w"])
+	t.ok(w_px.x > 180.0 and w_px.x < 220.0 and w_px.y > 200.0, "the windward mark on the chart where the racing is: %s" % w_px)
+	cm.show_course(c, 0.0, 12.0, true, shapes["land"], Rect2())
+	t.ok(cm.scale_length(cm.scale_px()) == 0.0 and not cm.extent.has_area(), "the course map has no scale bar")
+	cm.free()
 	var m := (load("res://scenes/menu/main_menu.tscn") as PackedScene).instantiate() as MainMenu
 	m.change_scenes = false
 	m.live_backdrop = false
@@ -878,6 +1204,8 @@ func test_race_card() -> void:
 	await process_frame
 	await process_frame
 	var q := m.quick
+	q.go(2)
+	await process_frame
 	t.ok(q.course_map != null and q.course_map.points.has("w"), "the course map shows the chosen course")
 	q.rows["weather"].set_value("custom", true)
 	q.rows["wind_from_deg"].set_value(90.0, true)
@@ -886,17 +1214,35 @@ func test_race_card() -> void:
 		and q.course_map.points["w"].x > 600.0, "the map follows the wind rows")
 	q.rows["fleet_size"].set_value(12.0, true)
 	q.rows["ai_level"].set_value("pro", true)
-	t.ok(q.course_text.text == "2 laps, 6 legs", "course caption: %s" % q.course_text.text)
-	# keyboard: down from the last row is Start, up from Start the last row (Sky, after the weather rows)
+	# the course's name says "2 laps": the caption gives the legs alone (menus.md §1.1.1)
+	t.ok(q.course_map.caption == "6 legs", "course caption: %s" % q.course_map.caption)
+	var island := SetupPanel.caption_for({"name": "Round the island", "sequence": [{}, "lap", {}]})
+	t.ok(island == "2 laps, 3 legs", "caption: a name without its laps keeps them: %s" % island)
+	var no_dup := true
+	var seen := {}
+	for v in MenuData.venues():
+		for cl in MenuData.classes():
+			for cs in MenuData.courses(str(v["id"]), str(cl["id"])):
+				seen[str(cs["id"])] = true
+	t.ok(seen.size() >= 6, "captions: %d courses on disk" % seen.size())
+	for cid in seen:
+		var cdoc := MenuData.course_file(str(cid))
+		var lap_word := "%d lap" % CourseMap.laps_legs(cdoc).x
+		var cap := SetupPanel.caption_for(cdoc)
+		if str(cdoc.get("name", "")).to_lower().contains(lap_word) and cap.contains(lap_word):
+			no_dup = false
+			print("  caption repeats the name: %s / %s" % [cdoc.get("name"), cap])
+	t.ok(no_dup, "no course name and caption both say the laps")
+	# keyboard: down from the last row is Next, up from Next the last row (Sky, after the weather rows)
 	t.ok(q.last_row() == q.rows["light_conditions"], "Custom: the last row is Sky")
 	q.rows["light_conditions"].grab_focus()
 	await process_frame
 	_key("ui_down")
 	await process_frame
-	t.ok(root.gui_get_focus_owner() == q.start_button, "down from the last row: Start")
+	t.ok(root.gui_get_focus_owner() == q.next_button, "down from the last row: Next")
 	_key("ui_up")
 	await process_frame
-	t.ok(root.gui_get_focus_owner() == q.rows["light_conditions"], "up from Start: the last row")
+	t.ok(root.gui_get_focus_owner() == q.rows["light_conditions"], "up from Next: the last row")
 	q.rows["weather"].set_value("local", true)
 	t.ok(q.last_row() == q.rows["light_conditions"] and not q.rows["wind_kn"].visible, "Local: the Custom rows hidden")
 	q.rows["weather"].grab_focus()
@@ -908,37 +1254,61 @@ func test_race_card() -> void:
 	await process_frame
 	_key("ui_down")
 	await process_frame
-	t.ok(root.gui_get_focus_owner() == q.start_button, "Local: down from Sky is Start")
+	t.ok(root.gui_get_focus_owner() == q.next_button, "Local: down from Sky is Next")
 	_key("ui_up")
 	await process_frame
-	t.ok(root.gui_get_focus_owner() == q.rows["light_conditions"], "Local: up from Start is Sky")
-	# the layout: preview beside the rows when there is room, under them when not; Start always on screen
+	t.ok(root.gui_get_focus_owner() == q.rows["light_conditions"], "Local: up from Next is Sky")
+	q.rows["fleet_size"].grab_focus()
+	await process_frame
+	_key("ui_up")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == q.rows["fleet_size"], "up from the first row stays")
+	# no course for the boat: Next stops on the Venue step with the reason, Start is disabled
+	q.go(1)
+	q.rows["course"].set_choices([], [])
+	q.rows["course"].set_value("", false)
+	q.start_button.disabled = true
+	q.next_button.disabled = true
+	q._note.text = "This venue has no course for this boat yet."
+	t.ok(not q.can_start() and q.next_button.disabled and q._note.text.begins_with("This venue has no course"),
+		"no course: Next and Start blocked with the reason")
+	q._refresh_courses()
+	t.ok(q.can_start() and not q.next_button.disabled and q._note.text == "", "a course again: unblocked")
+	# the layout of every step: the right column beside the rows when there is room, under them when not; the
+	# primary action always on screen; the chart and the briefing on screen on the wide steps
 	for c2 in [[Vector2i(1280, 800), 0.8], [Vector2i(1280, 800), 1.0], [Vector2i(1280, 800), 1.3],
 			[Vector2i(1080, 1920), 0.8], [Vector2i(1080, 1920), 1.0], [Vector2i(1080, 1920), 1.3]]:
 		root.size = c2[0]
 		m.settings.ui_scale = c2[1]
 		m.settings.apply_display(root)
-		await process_frame
-		await process_frame
-		var vis := root.get_visible_rect().grow(1)
-		var wide: bool = q.size.x >= SetupPanel.TWO_COLUMNS_MIN
-		print("  race card %s at %d %%: page %d px, %s" % [c2[0], roundi(c2[1] * 100), q.size.x,
-			"two columns" if wide else "one column"])
-		t.ok(q.body.vertical != wide, "%s at %d %%: %s (page %d px)" % [c2[0], roundi(c2[1] * 100),
-			"preview beside the rows" if wide else "preview under the rows", q.size.x])
-		t.ok(vis.encloses(q.start_button.get_global_rect()), "Start on screen")
-		if c2[0] == Vector2i(1280, 800) and c2[1] <= 1.0:
-			t.ok(wide, "the logo leaves the race card two columns at %d %%" % roundi(c2[1] * 100))
-		if wide:
-			t.ok(vis.encloses(q.course_map.get_global_rect()), "the course map on screen")
-		if wide:
-			t.ok(vis.encloses(q.briefing.get_global_rect()), "the briefing on screen")
-		# the last row and Start reachable by the keyboard at this size
-		q.last_row().grab_focus()
-		await process_frame
-		_key("ui_down")
-		await process_frame
-		t.ok(root.gui_get_focus_owner() == q.start_button, "down to Start")
+		for i in q.steps.size():
+			q.go(i)
+			await process_frame
+			await process_frame
+			var vis := root.get_visible_rect().grow(1)
+			var wide: bool = q.size.x >= SetupPanel.TWO_COLUMNS_MIN
+			print("  %s %s at %d %%: page %d px, %s" % [q.step_id(), c2[0], roundi(c2[1] * 100), q.size.x,
+				"two columns" if wide else "one column"])
+			t.ok(q.body.vertical != wide, "%s %s at %d %%: %s (page %d px)" % [q.step_id(), c2[0], roundi(c2[1] * 100),
+				"preview beside the rows" if wide else "preview under the rows", q.size.x])
+			t.ok(vis.encloses(q.primary().get_global_rect()) and vis.encloses(q.back_button.get_global_rect()),
+				"%s: Back and the primary action on screen" % q.step_id())
+			if q.step_id() == "boat":
+				t.ok(q.narrow_page() and not q._preview.visible, "the Boat step: no preview column")
+				t.ok(vis.encloses(q.facts.get_global_rect()) and vis.encloses(q.rows["livery"].get_global_rect()),
+					"the key numbers and the Sail number on screen")
+			elif c2[0] == Vector2i(1280, 800) and c2[1] <= 1.0:
+				t.ok(wide, "the logo leaves the %s step two columns at %d %%" % [q.step_id(), roundi(c2[1] * 100)])
+			if wide and q.step_id() != "boat":
+				t.ok(vis.encloses(q.course_map.get_global_rect()), "the map on screen")
+				t.ok(vis.encloses(q.briefing.get_global_rect()), "the briefing on screen")
+			# the last row and the primary action reachable by the keyboard at this size
+			if q.last_row() != null:
+				q.last_row().grab_focus()
+				await process_frame
+				_key("ui_down")
+				await process_frame
+				t.ok(root.gui_get_focus_owner() == q.primary(), "down to the primary action")
 	m.settings.ui_scale = 1.0
 	m.settings.apply_display(root)
 	root.size = Vector2i(1280, 800)
@@ -1104,6 +1474,7 @@ func test_weather_card() -> void:
 	await process_frame
 	await process_frame
 	var q := m.quick
+	q.go(2)  # the Race step holds the weather rows (menus.md §1.1)
 	q.rows["venue"].set_value("practice_waters", true)
 	t.ok(q.rows["weather"].choices == ["local", "random", "custom"] and q.rows["weather"].value == "local",
 		"Weather row: Local, Random, Custom; Local by default")
@@ -1219,7 +1590,7 @@ func test_weather_card() -> void:
 			await process_frame
 			var vis := root.get_visible_rect().grow(1)
 			var wide: bool = q.size.x >= SetupPanel.TWO_COLUMNS_MIN
-			t.ok(vis.encloses(q.start_button.get_global_rect()), "%s at %d %%: Start on screen" % [mode, roundi(sc * 100)])
+			t.ok(vis.encloses(q.primary().get_global_rect()), "%s at %d %%: Next on screen" % [mode, roundi(sc * 100)])
 			if wide:
 				t.ok(vis.encloses(q.briefing.get_global_rect()), "%s at %d %%: the briefing on screen" % [mode,
 					roundi(sc * 100)])
@@ -1261,6 +1632,7 @@ func test_light_rows() -> void:
 	await process_frame
 	await process_frame
 	var q := m.quick
+	q.go(2)  # the Race step holds the Time and Sky rows (menus.md §1.1)
 	q.rows["venue"].set_value("practice_waters", true)
 	q.rows["weather"].set_value("local", true)
 	var tr: MenuRow = q.rows["light_time"]
@@ -1422,7 +1794,7 @@ func test_touches() -> void:
 	m.quick.rows["wind_kn"].set_value(9.0, true)
 	m.quick.start_button.pressed.emit()
 	m.close_page()
-	t.ok(m.buttons["continue"].visible and m.continue_line.text.contains("Quick race") and
+	t.ok(m.buttons["continue"].visible and m.continue_line.text.begins_with("Race ·") and
 		m.continue_line.text.contains("6 boats"), "Continue after a race: %s" % m.continue_line.text)
 	GameSetup.next = null
 	m.buttons["continue"].pressed.emit()
@@ -1466,7 +1838,7 @@ func test_touches() -> void:
 		sp.show_section(sec)
 		for k in sp.rows:
 			shown.append(k)
-			if (sp.rows[k] as MenuRow).help == "" and k in ["helm_mode", "stick_dead_zone", "stick_curve",
+			if (sp.rows[k] as MenuRow).help == "" and k in ["helm_mode", "stick_dead_zone", "keys_toggle",
 					"heel_follow", "assist", "hud_density", "palette", "quality", "render_scale", "capture_preset"]:
 				missing.append(k)
 	t.ok(missing.is_empty(), "the rows that need it have a help line (missing: %s)" % [missing])
@@ -1494,6 +1866,149 @@ func test_touches() -> void:
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
 	Settings.reset_current()
+
+
+func _arrow(right: bool, echo: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = KEY_RIGHT if right else KEY_LEFT
+	e.physical_keycode = e.keycode
+	e.pressed = true
+	e.echo = echo
+	root.push_input(e)
+
+
+## WM-211, WM-216 (menus.md §1, §3, §4; audio.md §6.1): one name for the helm key mode, the dead zone in %, the
+## actions in plain words, Reset section keeps the display and says what it resets, Esc on the menu card, the quiet
+## ticks of a held arrow, the menu ambience.
+func test_words_keys_ambience() -> void:
+	t.begin("settings words, menu keys and sounds, menu ambience")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+	Settings.reset_current()
+	root.size = Vector2i(1280, 800)
+	var m := _menu()
+	await process_frame
+	await process_frame
+	# the same name and help line on the welcome screen and in Settings
+	var wr: MenuRow = m.welcome.rows["helm_mode"]
+	var w_name := wr._name.text
+	var w_help := wr.help
+	m.welcome.finish(true)
+	await process_frame
+	m.open_page("settings")
+	await process_frame
+	var sp := m.settings_panel
+	sp.show_section("controls", false)
+	var sr: MenuRow = sp.rows["helm_mode"]
+	t.ok(w_name == sr._name.text and sr._name.text.to_lower() == "steering" and w_help == sr.help,
+		"one name for the helm key mode: %s / %s" % [w_name, sr._name.text])
+	t.ok((sp.rows["stick_dead_zone"] as MenuRow).value_text() == "10 %", "dead zone as %%: %s"
+		% (sp.rows["stick_dead_zone"] as MenuRow).value_text())
+	# the bindings in plain words (menus.md §3 Action names)
+	var raw := []
+	for a in Bindings.actions():
+		var nm := SettingsPanel.action_name(a)
+		if not ActionNames.NAMES.has(a) or nm.contains("_"):
+			raw.append(a)
+	t.ok(raw.is_empty(), "every action named in the table, in plain words (missing: %s)" % [raw])
+	t.ok(SettingsPanel.action_name("camera_orbit_drag") == "Turn the camera (drag)"
+		and SettingsPanel.action_name("sail_1") == "Jib or genoa"
+		and SettingsPanel.action_name("drop_front") == "Drop the front sail", "camera drag, sail 1, drop front")
+	var br: BindingRow = sp.binding_rows["camera_orbit_drag"]
+	t.ok(br._name.text.to_lower() == "turn the camera (drag)", "the row shows the name: %s" % br._name.text)
+	# Reset section: what it resets in the help line; Graphics keeps the display (menus.md §3)
+	var reset_btn: Button = sp._reset
+	for sec in SettingsPanel.SECTIONS:
+		sp.show_section(sec, false)
+		t.ok(sp.help_for(reset_btn) == SettingsPanel.RESET_HELP[sec] and sp.help_for(reset_btn) != "",
+			"Reset section's help in %s" % sec)
+	sp.show_section("graphics", false)
+	var st := Settings.current()
+	st.fullscreen = true
+	st.vsync = false
+	st.fps_limit = 60
+	reset_btn.pressed.emit()
+	t.ok(st.fullscreen and st.vsync and st.fps_limit == 0, "Reset section in Graphics: the rest back, fullscreen kept")
+	st.reset("")
+	t.ok(not st.fullscreen, "a full reset still puts the display back")
+	# a held arrow sweeps a value with quiet ticks (menus.md §4)
+	sp.show_section("audio", false)
+	var mv: MenuRow = sp.rows["master_volume"]
+	mv.set_value(0.8)
+	mv.grab_focus()
+	await process_frame
+	var snd := m.sounds
+	snd.played.clear()
+	_arrow(true, false)
+	await process_frame
+	for i in 4:
+		_arrow(true, true)
+		await process_frame
+	t.near(float(mv.value), 1.0, 1e-6, "the press and its repeats step up to the end")
+	t.ok(snd.played == ["focus", "focus:quiet", "focus:quiet", "focus:quiet"],
+		"a tick, then quiet ticks, none at the end: %s" % [snd.played])
+	snd.played.clear()
+	for i in 3:
+		_arrow(false, true)
+		await process_frame
+	t.ok(snd.played.size() == 3 and snd.played.all(func(x: String) -> bool: return x == "focus:quiet"),
+		"the repeats down tick quietly: %s" % [snd.played])
+	t.near(snd._players["focus"].volume_db, MenuSounds.ECHO_DB, 1e-6, "quiet: %.0f dB" % MenuSounds.ECHO_DB)
+	st.reset("audio")
+	st.apply_audio()
+	# Esc on the menu card: the focus to Quit with the back sound; on Quit nothing, silently (menus.md §1)
+	sp.close()
+	await process_frame
+	m.buttons["quick"].grab_focus()
+	await process_frame
+	snd.played.clear()
+	_key("ui_cancel")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == m.buttons["quit"] and m.page == "" and snd.played == ["back"],
+		"Esc on the card: the focus on Quit, the back sound: %s" % [snd.played])
+	snd.played.clear()
+	_key("ui_cancel")
+	await process_frame
+	t.ok(root.gui_get_focus_owner() == m.buttons["quit"] and snd.played.is_empty(), "Esc on Quit: nothing, no sound")
+	# the menu ambience (menus.md §4, audio.md §6.1)
+	var amb := m.ambience
+	var files := amb.beds.map(func(b: Dictionary) -> String: return String(b["file"]).get_file())
+	t.ok(amb != null and files.has("moderate.ogg") and files.has("bed_loop.ogg"),
+		"the sea bed for 12 kn and the wind bed: %s" % [files])
+	t.ok(amb.players().size() == amb.beds.size() and amb.players().all(
+		func(p: AudioStreamPlayer) -> bool: return p.bus == "ambience" and p.stream != null), "on the ambience bus")
+	t.ok(amb._shot.bus == "ambience", "the one-shots too")
+	amb.played.clear()
+	for i in 600:
+		amb.step(1.0)
+	t.ok(amb.fade == 1.0 and amb.played.size() >= 600 / 70 and amb.played.size() <= 600 / 25 + 1
+		and amb.played.all(func(x: String) -> bool: return x in MenuAmbience.ONE_SHOTS),
+		"a halyard or a gull every 25 to 70 s: %d in 10 min (%s)" % [amb.played.size(), str(amb.played.slice(0, 4))])
+	var g0 := amb.players()[0].volume_db
+	t.ok(g0 < linear_to_db(0.3) and g0 > linear_to_db(0.1), "quiet: the sea bed at %.1f dB" % g0)
+	m.open_page("settings")
+	await process_frame
+	sp.show_section("audio", false)
+	(sp.rows["ambience_volume"] as MenuRow).set_value(0.3, true)
+	t.near(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("ambience")), linear_to_db(0.3), 1e-3,
+		"the ambience volume on it at once")
+	(sp.rows["ambience_volume"] as MenuRow).set_value(1.0, true)
+	amb.fade_out(SceneFade.OUT_S)
+	amb.step(0.4)
+	t.ok(amb.fade == 0.0 and amb.players()[0].volume_db <= -79.0, "fades out before a scene change")
+	sp.close()
+	m.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+	Settings.reset_current()
+
+
+## a stand-in sail scene whose race is on (menus.md §2: Retire shows, Restart and Main menu ask first)
+class _RaceHost extends Node:
+	func can_retire() -> bool:
+		return true
+
+	func retire() -> bool:
+		return true
 
 
 func test_pause_menu() -> void:
@@ -1532,6 +2047,12 @@ func test_pause_menu() -> void:
 	for i in 10:
 		sc.step_frame(1.0 / 60.0)
 	t.ok(sc.sim.tick() == tick, "no ticks while paused")
+	# the menu has the keys (controls.md §7): Enter on an item is not the chat, a stray capture or reset key waits
+	sc.scripted_input = RawInput.new().press(&"chat").press(&"capture_pause").press(&"reset_boat").press(&"hud_hide")
+	sc.step_frame(1.0 / 60.0)
+	sc.scripted_input = RawInput.new()
+	t.ok(not sc.controls.text_focus and not sc.capture.frozen and sc.hud.visible,
+		"chat, capture and HUD keys do nothing while the menu is open")
 	pm.buttons["resume"].pressed.emit()
 	t.ok(not sc.runner.paused and not pm.is_open and not sc.controls.menu_open, "Resume: running again")
 	# settings from the pause menu reach the scene when they close
@@ -1540,14 +2061,40 @@ func test_pause_menu() -> void:
 	sc.scripted_input = RawInput.new()
 	await process_frame
 	pm.buttons["settings"].pressed.emit()
+	# menus.md §2: a change applies at once, as on the main menu (WM-211), not only when the settings close
 	pm.settings_panel.show_section("controls")
 	pm.settings_panel.rows["stick_dead_zone"].set_value(0.25, true)
+	t.near(sc.controls.stick_dead_zone, 0.25, 1e-9, "dead zone applied to the running scene at once")
 	pm.settings_panel.show_section("hud")
 	pm.settings_panel.rows["assist"].set_value(Hud.Assist.FULL, true)
+	t.ok(sc.hud.assist == Hud.Assist.FULL, "assist preset applied to the running scene at once")
+	pm.settings_panel.show_section("audio")
+	var amb_bus := AudioServer.get_bus_index("ambience")
+	pm.settings_panel.rows["ambience_volume"].set_value(0.5, true)
+	t.near(AudioServer.get_bus_volume_db(amb_bus), linear_to_db(0.5), 1e-3, "ambience volume on its bus at once")
+	pm.settings_panel.rows["master_volume"].set_value(0.4, true)
+	t.near(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")), linear_to_db(0.4), 1e-3,
+		"master volume on its bus at once")
+	pm.settings_panel.show_section("graphics")
+	pm.settings_panel.rows["quality"].set_value(SeaQuality.Tier.H, true)
+	t.ok(sc.sea.quality == SeaQuality.Tier.H, "quality on the sea at once")
+	pm.settings_panel.rows["quality"].set_value(SeaQuality.Tier.L, true)
 	pm.settings_panel.close()
-	t.near(sc.controls.stick_dead_zone, 0.25, 1e-9, "dead zone applied to the running scene")
-	t.ok(sc.hud.assist == Hud.Assist.FULL, "assist preset applied to the running scene")
+	t.near(sc.controls.stick_dead_zone, 0.25, 1e-9, "dead zone still applied after Done")
+	t.ok(sc.hud.assist == Hud.Assist.FULL and sc.sea.quality == SeaQuality.Tier.L, "assist and quality after Done")
+	Settings.current().reset("audio")
+	Settings.current().apply_audio()
 	t.ok(pm.is_open and pm.buttons["settings"].is_visible_in_tree(), "back on the pause menu")
+	# the pause key in the settings goes back to the card (menus.md §2), the race stays paused
+	pm.buttons["settings"].pressed.emit()
+	await process_frame
+	t.ok(pm._settings_card.visible, "settings open from the pause menu")
+	sc.scripted_input = RawInput.new().press(&"pause_menu")
+	sc.step_frame(1.0 / 60.0)
+	sc.scripted_input = RawInput.new()
+	await process_frame
+	t.ok(pm.is_open and sc.runner.paused and not pm._settings_card.visible
+		and pm.buttons["settings"].is_visible_in_tree(), "the pause key in the settings: back to the card, still paused")
 	# pause key again closes it
 	sc.scripted_input = RawInput.new().press(&"pause_menu")
 	sc.step_frame(1.0 / 60.0)
@@ -1560,6 +2107,188 @@ func test_pause_menu() -> void:
 	pm.buttons["restart"].pressed.emit()
 	pm.open()
 	pm.buttons["quit"].pressed.emit()
-	t.ok(acts == ["restart", "quit"] and not pm.is_open, "restart and quit to menu requested: %s" % [acts])
+	t.ok(acts == ["restart", "quit"] and not pm.is_open, "restart and main menu requested: %s" % [acts])
+	# menus.md §2 (WM-212): Restart keeps the running session's seed, whatever GameSetup carries (0 after Continue
+	# or Race again would draw a new day)
+	t.ok(sc.world_seed != 0 and pm.restart_seed() == sc.world_seed, "Restart's seed is the running one: %d" % pm.restart_seed())
+	# menus.md §2: while the player's race is on (the window of Retire) Restart and Main menu ask first
+	acts.clear()
+	var stub := _RaceHost.new()
+	root.add_child(stub)
+	pm.host = stub
+	pm.open()
+	pm.buttons["restart"].pressed.emit()
+	t.ok(pm.is_open and acts.is_empty() and pm.buttons["restart"].text == "RESTART? PRESS AGAIN",
+		"Restart in a race: the first press asks")
+	pm.buttons["quit"].pressed.emit()
+	t.ok(pm.is_open and acts.is_empty() and pm.buttons["quit"].text == "LEAVE THE RACE? PRESS AGAIN"
+		and pm.buttons["restart"].text == "RESTART", "another item asks instead, the first question dropped")
+	pm.buttons["quit"].pressed.emit()
+	t.ok(acts == ["quit"] and not pm.is_open, "the second press quits")
+	pm.open()
+	pm.buttons["restart"].pressed.emit()
+	pm._process(3.1)
+	t.ok(pm.buttons["restart"].text == "RESTART", "the question expires after 3 s")
+	pm.buttons["restart"].pressed.emit()
+	t.ok(pm.is_open and acts == ["quit"] and pm.buttons["restart"].text == "RESTART? PRESS AGAIN", "a later press asks again")
+	pm.buttons["restart"].pressed.emit()
+	t.ok(acts == ["quit", "restart"] and not pm.is_open, "the second press within 3 s restarts")
+	pm.host = sc
+	stub.queue_free()
 	sc.queue_free()
+	await process_frame
+
+
+## menus.md §5 Warm-up (PERFORMANCE.md A8): a copy of every new mesh and shader combination of the sail scene in
+## front of the camera that draws it, the hidden ones too, freed by finish().
+func test_warmup() -> void:
+	t.begin("shader warm-up copies")
+	var sc := (load("res://scenes/sail_test.tscn") as PackedScene).instantiate()
+	sc.auto_process = false
+	sc.sim_kind = sc.SimKind.FAKE
+	sc.with_pause_menu = false
+	root.add_child(sc)
+	await process_frame
+	var shaders := {}
+	for n in sc.find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		var mesh: Mesh = gi.get("mesh") if gi is MeshInstance3D else (gi.multimesh.mesh if gi is MultiMeshInstance3D
+				and gi.multimesh != null else null)
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		for m in [gi.material_override] + range(mesh.get_surface_count()).map(func(i: int) -> Material:
+				return mesh.surface_get_material(i)):
+			if m is ShaderMaterial and m.shader != null:
+				shaders[m.shader.resource_path if m.shader.resource_path != "" else str(m.shader.get_rid().get_id())] = true
+	var w := ShaderWarmup.start(sc)
+	var drawn := {}
+	var under_cam := true
+	for c in w.copies:
+		under_cam = under_cam and c.get_parent() is Camera3D and c.visible
+		var mesh: Mesh = c.get("mesh") if c is MeshInstance3D else (c as MultiMeshInstance3D).multimesh.mesh
+		for m in [c.material_override] + range(mesh.get_surface_count()).map(func(i: int) -> Material:
+				return mesh.surface_get_material(i)):
+			if m is ShaderMaterial and m.shader != null:
+				drawn[m.shader.resource_path if m.shader.resource_path != "" else str(m.shader.get_rid().get_id())] = true
+	t.ok(w.copies.size() > 0 and w.copies.size() <= w.keys.size(), "%d copies for %d combinations" % [w.copies.size(), w.keys.size()])
+	t.ok(under_cam, "every copy is shown, a child of the camera that draws its original")
+	var missing := shaders.keys().filter(func(k: String) -> bool: return not drawn.has(k))
+	t.ok(shaders.size() >= 3 and missing.is_empty(), "every shader of the scene drawn by a copy (%d, missing %s)" % [shaders.size(), missing])
+	var near_cam := true
+	for c in w.copies:
+		var cam := c.get_parent() as Camera3D
+		var box: AABB = c.global_transform * c.get_aabb()
+		near_cam = near_cam and box.size.length() < 0.1 and cam.is_position_in_frustum(box.get_center())
+	t.ok(near_cam, "every copy tiny and inside its camera's view")
+	print("  warm-up: %d copies, %d combinations, shaders %s" % [w.copies.size(), w.keys.size(), shaders.keys()])
+	var w2 := ShaderWarmup.start(sc)
+	t.ok(w2.copies.size() == w.copies.size(), "the copies do not copy themselves")
+	w2.finish()
+	var kept := w.copies.duplicate()
+	w.finish()
+	await process_frame
+	t.ok(w.copies.is_empty() and kept.all(func(c: Variant) -> bool: return not is_instance_valid(c)), "finish() frees them")
+	t.ok(ShaderWarmup.start(null).copies.is_empty(), "nothing to warm without a scene")
+	sc.queue_free()
+	await process_frame
+
+
+## menus.md §5 Loading line and Warm-up: the line on the navy before the change when the build is expected to be
+## long, the navy held while the new scene warms, then the fade in.
+func test_scene_fade() -> void:
+	t.begin("scene fade: loading line and warm-up")
+	var g := GameSetup.new()
+	g.mode = "race"
+	g.venue = "practice_waters"
+	t.ok(SceneFade.line_for(g) == "Setting up Practice Waters", "a race: %s" % SceneFade.line_for(g))
+	g.mode = "free"
+	g.venue = "garda"
+	MenuData._venue_names.clear()
+	t.ok(SceneFade.line_for(g) == "Lake Garda", "free sail: the venue's name from its file (%s)" % SceneFade.line_for(g))
+	g.mode = "scenario"
+	t.ok(SceneFade.line_for(g) == SceneFade.LINE_SCENARIO and SceneFade.line_for(null) == "", "a scenario, no setup")
+	g.mode = "free"
+	g.venue = "no_such_venue"
+	t.ok(SceneFade.line_for(g) == "no_such_venue", "an unknown venue: its id")
+	var lines := [SceneFade.LINE_MENU, SceneFade.LINE_SCENARIO, "Setting up Practice Waters"]
+	t.ok(lines.all(func(l: String) -> bool: return not l.contains("\u2014")), "no em dashes in the lines")
+	# a small scene with a hidden shader mesh, saved to change to
+	var top := Node3D.new()
+	top.name = "FadeTarget"
+	var cam := Camera3D.new()
+	cam.name = "Cam"
+	top.add_child(cam)
+	cam.owner = top
+	var mi := MeshInstance3D.new()
+	mi.name = "Hidden"
+	mi.mesh = BoxMesh.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/wake.gdshader")
+	mi.material_override = mat
+	mi.visible = false
+	mi.position = Vector3(0, 0, 50)
+	top.add_child(mi)
+	mi.owner = top
+	var ps := PackedScene.new()
+	ps.pack(top)
+	top.free()
+	var path := "user://fade_test_scene.tscn"
+	ResourceSaver.save(ps, path)
+	SceneFade.build_s.erase(path)
+	t.ok(SceneFade.expect_long(path), "a scene not built this session: expected long")
+	SceneFade.change(self, path, "Setting up Practice Waters")
+	var f := SceneFade.running
+	await process_frame
+	var line_frames := 0
+	var changed_at := -1
+	var dark_after := 0
+	var copies_seen := 0
+	var label_ok := true
+	var frames := 0
+	while is_instance_valid(f) and frames < 400:
+		frames += 1
+		var before := current_scene
+		await process_frame
+		if not is_instance_valid(f):
+			break
+		if f.label.visible and current_scene == before and changed_at < 0:
+			line_frames += 1
+			label_ok = label_ok and f.label.text == "Setting up Practice Waters" and f.rect.color.a == 1.0
+		if changed_at < 0 and current_scene != null and current_scene.name == "FadeTarget":
+			changed_at = frames
+		if changed_at >= 0 and f.rect.color.a == 1.0:
+			dark_after += 1
+			copies_seen = maxi(copies_seen, current_scene.get_node("Cam").get_child_count())
+	t.ok(line_frames >= SceneFade.LINE_FRAMES and label_ok, "the line on the opaque navy for %d frames before the change" % line_frames)
+	t.ok(changed_at > 0 and SceneFade.last.get("line_shown", false), "then the scene changes (frame %d)" % changed_at)
+	t.ok(dark_after >= SceneFade.WARM_MIN_FRAMES, "the navy held %d frames after the change" % dark_after)
+	t.ok(copies_seen >= 1 and int(SceneFade.last.get("copies", 0)) >= 1, "the hidden mesh warmed in front of the camera")
+	t.ok(current_scene.get_node("Cam").get_child_count() == 0, "the copies gone before the fade in ends")
+	t.ok(SceneFade.running == null and SceneFade.build_s.has(path) and SceneFade.last.has("build_ms")
+		and SceneFade.last.has("warm_pipelines") and SceneFade.last.has("in_pipelines"),
+		"faded in and measured: %s" % JSON.stringify(SceneFade.last))
+	print("  fade: line %d frames, navy %d frames after the change, %s" % [line_frames, dark_after,
+		JSON.stringify(SceneFade.last)])
+	# the same scene again: its build was short, so no line
+	SceneFade.change(self, path, "Setting up Practice Waters")
+	f = SceneFade.running
+	var shown := false
+	frames = 0
+	while is_instance_valid(f) and frames < 400:
+		frames += 1
+		shown = shown or f.label.visible
+		await process_frame
+	t.ok(not shown and not SceneFade.last.get("line_shown", true), "a short build last time: no line (%.0f ms)" % (SceneFade.build_s[path] * 1000.0))
+	SceneFade.build_s.erase(path)
+	SceneFade.change(self, path)
+	f = SceneFade.running
+	shown = false
+	frames = 0
+	while is_instance_valid(f) and frames < 400:
+		frames += 1
+		shown = shown or f.label.visible
+		await process_frame
+	t.ok(not shown, "no line given: none shown")
+	unload_current_scene()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await process_frame

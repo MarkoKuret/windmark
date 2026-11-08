@@ -79,6 +79,16 @@ class SailPart:
 	var phase := 0
 	var shiver := 0.0
 
+	## the rest mid-surface in grid order (model axes), and the look and the kite set parameters (§4, §4.1) the
+	## shape was configured with (the class file's over the sidecar's); a kite's tack rise in m (§4.1)
+	var rest_mid := PackedVector3Array()
+	var furling := false
+	var look := {}
+	var kset := {}
+	var tack_rise_m := 0.0
+	## §6.5 a kite's lofted shapes from the sidecar (read once; {} when it has none)
+	var loft: Variant = null
+
 	## the placed clew (mid-surface, model axes)
 	func clew() -> Vector3:
 		return shape.mid()[cols - 1] if shape != null else Vector3.ZERO
@@ -93,8 +103,15 @@ var boom_angle := 0.0
 var _rudder: Node3D
 var _rudder_rest := Transform3D.IDENTITY
 var _rudder_axis := Vector3.UP
+## twin rudders: each blade's node name -> its stock axis (model frame), from the sidecar's `rig.rudders`; the blades
+## of the shown level, [{"node", "rest", "axis"}], turn with the helm like the rudder node
+var _blade_axes := {}
+var _blades: Array = []
 var _wheel: Node3D
 var _wheel_rest := Transform3D.IDENTITY
+## the second wheel of a twin-wheel class (data_format.md §3.7.3), null on the others
+var _wheel2: Node3D
+var _wheel2_rest := Transform3D.IDENTITY
 var _wheel_axis := Vector3.BACK
 var _rudder_max := 0.6
 var _boom: Node3D
@@ -104,8 +121,19 @@ var _boom_pivot := Vector3.ZERO
 var _pole: Node3D
 var _pole_rest := Transform3D.IDENTITY
 var _pole_axis := Vector3.UP
+## §4.1 the pole's tilt about its heel that lifts its end with a kite's raised tack: the axis (pole frame) and the
+## pole's length from heel to end; the tilt drawn last
+var _pole_tilt_axis := Vector3.ZERO
+## sail_visuals.md §6.5: a kite's whole-shape turn is rate-limited in time (off for tests that set steady states)
+var turn_rate_limit := true
+var _pole_len := 0.0
+var _pole_tilt := 0.0
 var _mast_step := Vector3.ZERO
 var _mast_head := Vector3.ZERO
+## the forestay, tack fitting and hounds (model axes), for a flying sail on a pole (sail_visuals.md §7.4)
+var _stay0 := Vector3.ZERO
+var _stay1 := Vector3.ZERO
+var _has_stay := false
 var _mast_axis := Vector3.UP
 ## §7.5 the flying sails' sheet lead block on starboard (model axes; the sidecar's rig.sheet_leads.flying.lead)
 var _flying_lead := Vector3.ZERO
@@ -146,6 +174,8 @@ static var _cam_size := 0.0
 static var _sail_mats := {}
 ## the levels of detail and the running sheets (off: the boat as before them, for cost comparisons)
 static var use_lods := true
+## where the class files are read from ("": the repository's data/classes; the kite tuner's test points it at a copy)
+static var class_dir := ""
 static var draw_sheets := true
 ## measured runs only (the sail scene's run-only flags, game/README.md "Measuring performance"): a level of detail
 ## for every distance (-1: by distance), model part nodes never shown (by name: "rigging", "hardware", ...), the
@@ -156,6 +186,9 @@ static var draw_sails := true
 static var animate_sails := true
 ## the GDScript reference shapes even when the native SailShape is loaded (set by create)
 var use_reference := false
+## the class file as read at set-up ({} when there is none: a generator test class); its `visual.sails.<id>`
+## `look` and `set` blocks go over the sidecar's copies (sail_visuals.md §4.1)
+var class_file := {}
 ## the hull and mast of the drawn shadow on the water (BoatShadows.caster_from_physics), built on first use
 var _shadow_caster: Variant = null
 ## sun shadows (sail_visuals.md §11.4): beyond this distance from the camera (m) the shadow proxies and sails of
@@ -179,7 +212,8 @@ var sun_shadows := true:
 var _proxies: Array[GeometryInstance3D] = []
 var _casting := true
 ## the levels of detail (sail_visuals.md §11.4), finest first: {"lod", "from", "root" (the GLB wrapper), "model",
-## "parts" (the non-sail part nodes), "rudder", "rudder_rest", "wheel", "wheel_rest", "boom", "boom_rest", "pole",
+## "parts" (the non-sail part nodes), "rudder", "rudder_rest", "wheel", "wheel_rest", "wheel_2", "wheel_2_rest",
+## "boom", "boom_rest", "pole",
 ## "pole_rest", "sheet" (the mainsheet's rebuild data)}; the sails are LOD0's at every level
 var levels: Array[Dictionary] = []
 ## the level shown
@@ -276,14 +310,19 @@ func _find_parts() -> void:
 	var sail_names := {}
 	for s in info.physics.get("sails", {}).values():
 		sail_names[String(s.get("node", ""))] = true
+	for r in rig.get("rudders", []):
+		_blade_axes[String(r["node"])] = Frames.body_to_model(_vec(r["axis"])).normalized()
 	for lv in levels:
 		_level_parts(lv, sail_names)
 	_rudder = levels[0]["rudder"]
 	_rudder_rest = levels[0]["rudder_rest"]
+	_blades = levels[0]["blades"]
 	if rig.has("rudder_axis"):
 		_rudder_axis = Frames.body_to_model(_vec(rig["rudder_axis"])).normalized()
 	_wheel = levels[0]["wheel"]
 	_wheel_rest = levels[0]["wheel_rest"]
+	_wheel2 = levels[0]["wheel_2"]
+	_wheel2_rest = levels[0]["wheel_2_rest"]
 	if rig.has("wheel_axis"):
 		_wheel_axis = Frames.body_to_model(_vec(rig["wheel_axis"])).normalized()
 	_boom = levels[0]["boom"]
@@ -298,6 +337,10 @@ func _find_parts() -> void:
 		_mast_step = Frames.body_to_model(_vec(rig["mast_step"]))
 		_mast_head = Frames.body_to_model(_vec(rig["masthead"]))
 		_mast_axis = (_mast_head - _mast_step).normalized()
+	if rig.has("forestay_tack") and rig.has("hounds"):  # §7.4: a kite on a pole flies forward of the forestay
+		_stay0 = Frames.body_to_model(_vec(rig["forestay_tack"]))
+		_stay1 = Frames.body_to_model(_vec(rig["hounds"]))
+		_has_stay = true
 	if rig.has("sheet_leads") and rig["sheet_leads"] is Dictionary and rig["sheet_leads"].has("flying"):
 		_flying_lead = Frames.body_to_model(_vec(rig["sheet_leads"]["flying"]["lead"]))
 		_has_flying_lead = true
@@ -316,10 +359,12 @@ func _find_parts() -> void:
 	var side_sails: Dictionary = info.physics.get("sails", {})
 	pole_class = _pole != null or float(rig.get("pole_length", 0.0)) > 0.0
 	var furling := {}
-	var cls: Variant = BoatClassData._read_json(BoatClassData.repo_path("data/classes/%s.boat.json" % info.id))
+	var cdir := class_dir if class_dir != "" else BoatClassData.repo_path("data/classes")
+	var cls: Variant = BoatClassData._read_json(cdir.path_join("%s.boat.json" % info.id))
 	if cls is Dictionary:
 		for cs in cls.get("sails", []):
 			furling[String(cs.get("id", ""))] = bool(cs.get("furling", false))
+	class_file = cls if cls is Dictionary else {}
 	for i in info.sails.size():
 		var si: SimSource.SailInfo = info.sails[i]
 		var sp := SailPart.new()
@@ -359,6 +404,11 @@ func _find_parts() -> void:
 			sp.mode = Mode.LUFF  # jib, genoa, code zero (tacked hard to the sprit end)
 		_setup_shape(sp, side, bool(furling.get(sp.id, false)))
 		sail_parts.append(sp)
+		if sp.mode == Mode.POLE and _pole and sp.shape != null:  # §4.1 the pole tilts with a raised tack
+			var end := _pole_rest.affine_inverse() * sp.tack
+			_pole_len = end.length()
+			var k := end.cross(_pole_axis)
+			_pole_tilt_axis = k.normalized() if k.length_squared() > 1e-9 else Vector3.ZERO
 
 
 ## The moving parts and the non-sail part nodes of one level (sail_visuals.md §11.4).
@@ -369,10 +419,16 @@ func _level_parts(lv: Dictionary, sail_names: Dictionary) -> void:
 		if c is Node3D and not sail_names.has(String(c.name)) and not String(c.name).begins_with("shadow"):
 			parts.append(c)
 	lv["parts"] = parts
-	for k in ["rudder", "wheel", "boom", "pole"]:
+	for k in ["rudder", "wheel", "wheel_2", "boom", "pole"]:
 		var n := m.find_child(k, true, false) as Node3D
 		lv[k] = n
 		lv[k + "_rest"] = n.transform if n else Transform3D.IDENTITY
+	var blades := []
+	for k: String in _blade_axes:
+		var b := m.find_child(k, true, false) as Node3D
+		if b:
+			blades.append({"node": b, "rest": b.transform, "axis": _blade_axes[k]})
+	lv["blades"] = blades
 	lv["sheet"] = _find_sheet(m)
 
 
@@ -452,24 +508,28 @@ func _show_level(k: int) -> void:
 	_apply_casting()
 	_rudder = lv["rudder"]
 	_rudder_rest = lv["rudder_rest"]
+	_blades = lv["blades"]
 	_wheel = lv["wheel"]
 	_wheel_rest = lv["wheel_rest"]
+	_wheel2 = lv["wheel_2"]
+	_wheel2_rest = lv["wheel_2_rest"]
 	_boom = lv["boom"]
 	_boom_rest = lv["boom_rest"]
 	_pole = lv["pole"]
 	_pole_rest = lv["pole_rest"]
 	_use_sheet(lv["sheet"])
 	# the moving parts of the level coming in, at once
-	if _rudder:
-		_rudder.transform = _rudder_rest * Transform3D(Basis(_rudder_axis, _helm * _rudder_max), Vector3.ZERO)
+	_turn_rudders(_helm)
 	if _wheel:
 		_wheel.transform = _wheel_rest * Transform3D(Basis(_wheel_axis, _helm * PI), Vector3.ZERO)
+	if _wheel2:
+		_wheel2.transform = _wheel2_rest * Transform3D(Basis(_wheel_axis, _helm * PI), Vector3.ZERO)
 	if _boom:
 		_boom.transform = _boom_rest * Transform3D(Basis(_boom_axis, boom_angle), Vector3.ZERO)
 	_update_sheet(boom_angle)
 	if _pole:
 		_pole.visible = _pole_shown
-		_pole.transform = _pole_rest * Transform3D(Basis(_pole_axis, _pole_gamma), Vector3.ZERO)
+		_pole.transform = _pole_xf(_pole_gamma)
 
 
 ## Sun shadows (sail_visuals.md §11.4): the visible boat meshes cast none, each level's shadow proxy (`shadow`,
@@ -616,10 +676,13 @@ static func _vec(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
 
-## Rotation by `angle` about the line through `p` along `axis` (right-handed).
-static func _about(p: Vector3, axis: Vector3, angle: float) -> Transform3D:
-	var b := Basis(axis, angle)
-	return Transform3D(b, p - b * p)
+## The rudder node (blade and tiller, or the tiller alone) and any twin blades turned to helm h: +h * rudder_max
+## about each one's own upward stock axis.
+func _turn_rudders(h: float) -> void:
+	if _rudder:
+		_rudder.transform = _rudder_rest * Transform3D(Basis(_rudder_axis, h * _rudder_max), Vector3.ZERO)
+	for b: Dictionary in _blades:
+		(b["node"] as Node3D).transform = (b["rest"] as Transform3D) * Transform3D(Basis(b["axis"], h * _rudder_max), Vector3.ZERO)
 
 
 func apply(p: SimSource.RenderPose) -> void:
@@ -627,10 +690,11 @@ func apply(p: SimSource.RenderPose) -> void:
 	_helm = p.h
 	# helm h > 0 turns the bow to starboard: the blade's trailing edge swings to starboard (model -X) and a tiller
 	# on the stock to port, a turn of +h * rudder_max about the upward stock axis
-	if _rudder:
-		_rudder.transform = _rudder_rest * Transform3D(Basis(_rudder_axis, p.h * _rudder_max), Vector3.ZERO)
+	_turn_rudders(p.h)
 	if _wheel:
 		_wheel.transform = _wheel_rest * Transform3D(Basis(_wheel_axis, p.h * PI), Vector3.ZERO)
+	if _wheel2:
+		_wheel2.transform = _wheel2_rest * Transform3D(Basis(_wheel_axis, p.h * PI), Vector3.ZERO)
 
 
 ## The sail's own grid-order mesh (sail_visuals.md §3.1) and its per-vertex shape. The imported flat sail gives
@@ -715,7 +779,16 @@ func _setup_shape(sp: SailPart, side: Dictionary, furling: bool) -> void:
 		extra = _boom_pivot.distance_to(sp.tack)
 	sp.radius = r * 1.25 + extra + 0.5
 	mesh.custom_aabb = AABB(sp.centre - Vector3.ONE * sp.radius, Vector3.ONE * 2.0 * sp.radius)
-	var look: Dictionary = side.get("look", {}) if side.get("look") is Dictionary else {}
+	# §4, §4.1: the look and a kite's set parameters, the class file's blocks over the sidecar's copies
+	var look: Dictionary = (side.get("look", {}) as Dictionary).duplicate() if side.get("look") is Dictionary else {}
+	var entry := KiteSet.class_entry(class_file, sp.id)
+	if entry.get("look") is Dictionary:
+		look.merge(entry["look"], true)
+	sp.look = look
+	sp.rest_mid = rest_mid
+	sp.furling = furling
+	if KiteSet.is_kite(sp.type):
+		sp.kset = KiteSet.resolve(sp.type, entry["set"] if entry.get("set") is Dictionary else side.get("set", {}))
 	var params := _shape_params(sp, look, furling)
 	var shape: Variant = null
 	if not use_reference and ClassDB.class_exists("SailShape"):
@@ -737,6 +810,7 @@ func _setup_shape(sp: SailPart, side: Dictionary, furling: bool) -> void:
 	mi.mesh = mesh
 	mi.transform = Transform3D.IDENTITY
 	sp.rest = Transform3D.IDENTITY
+	sp.tack_rise_m = 0.0 if shape.is_loft() else float(sp.kset.get("tack_rise", 0.0)) * float(shape.frame()["sl"])
 	if not shape.attach_mesh(mesh.get_rid()):
 		push_warning("%s: sail mesh layout not writable in place; rebuilding it each update" % sp.node.name)
 		sp.arrays = out
@@ -762,7 +836,7 @@ func _shape_params(sp: SailPart, look: Dictionary, furling: bool) -> Dictionary:
 			"tack_line_max": 0.0}
 	elif t == "spinnaker_sym":
 		kind = SailShapeRef.Kind.SYM
-		d = {"fill_gain": 1.5, "fill_curve": 1.5, "flutter_amp": 1.0, "twist_top": 0.0, "camber": 0.26}
+		d = {"fill_gain": 1.5, "fill_curve": 1.5, "flutter_amp": 1.0, "twist_top": 0.0, "camber": 0.30}
 	var loa := info.loa
 	d["flutter_rate"] = 0.6 + 2.4 * clampf((12.0 - loa) / 5.0, 0.0, 1.0)
 	d["flutter_rate_max"] = 9.0 + clampf((loa - 7.0) / 5.0, 0.0, 1.0)
@@ -784,12 +858,78 @@ func _shape_params(sp: SailPart, look: Dictionary, furling: bool) -> Dictionary:
 	p["port"] = Frames.body_to_model(Vector3(0, 1, 0))
 	p["up"] = Frames.body_to_model(Vector3(0, 0, 1))
 	p["phi"] = randf() * TAU  # §5.2: boats and sails do not flutter in step
+	p.merge(sp.kset, true)  # §4.1 a kite's set parameters (every key, filled from the defaults of its type)
+	# §6.5 a lofted kite: the generated shapes of its sidecar entry (the model falls back to hinge without them)
+	if KiteSet.is_kite(t) and String(sp.kset.get("model", "hinge")) == "loft":
+		var lo := _loft_data(sp)
+		if not lo.is_empty():
+			p["loft_awa"] = lo["awa"]
+			p["loft_shapes"] = lo["shapes"]
+		else:
+			p["model"] = "hinge"
 	if is_flying(t):  # §7.4: kept clear of the other sails and the mast
 		p["clearance"] = 0.042 * loa
 		p["mast_head"] = _mast_head
 		if _has_flying_lead:  # §7.5, §7.6 its sheet's lead block
 			p["sheet_lead"] = _flying_lead
+		if _has_stay:  # §7.4 a kite on a pole, §6.5 every lofted kite: ahead of the forestay
+			p["forestay_tack"] = _stay0
+			p["hounds"] = _stay1
 	return p
+
+
+## sail_visuals.md §6.5: a kite's lofted shapes from the sidecar's `loft` block, {"awa": PackedFloat32Array,
+## "shapes": PackedVector3Array (every AWA's grid in turn)}, or {} when the sidecar has none. Read once per kite.
+func _loft_data(sp: SailPart) -> Dictionary:
+	if sp.loft != null:
+		return sp.loft
+	sp.loft = {}
+	var side: Variant = info.physics.get("sails", {}).get(sp.id, {})
+	var blk: Variant = side.get("loft") if side is Dictionary else null
+	if not blk is Dictionary or not blk.get("awa") is Array or not blk.get("shapes") is Array:
+		return sp.loft
+	var awa := PackedFloat32Array()
+	var pts := PackedVector3Array()
+	var n := sp.rows * sp.cols
+	for i in (blk["awa"] as Array).size():
+		var g: Variant = blk["shapes"][i] if i < (blk["shapes"] as Array).size() else null
+		if not g is Array or (g as Array).size() != n:
+			return sp.loft
+		awa.append(float(blk["awa"][i]))
+		for q in g:
+			pts.append(Vector3(float(q[0]), float(q[1]), float(q[2])))
+	sp.loft = {"awa": awa, "shapes": pts}
+	return sp.loft
+
+
+## sail_visuals.md §4.1: shape a kite again with a look and set parameters (the kite tuner): `look_over` goes over
+## its look as configured, `kset` over the defaults of its type. Keeps its flutter phase; false when the sail is not
+## a kite with a shape.
+func reshape_kite(sail_id: String, look_over: Dictionary, kset: Dictionary) -> bool:
+	for sp in sail_parts:
+		if sp.id != sail_id or sp.shape == null or not KiteSet.is_kite(sp.type):
+			continue
+		var look := sp.look.duplicate()
+		look.merge(look_over, true)
+		var old_kset := sp.kset
+		sp.kset = KiteSet.resolve(sp.type, kset)
+		var p := _shape_params(sp, look, sp.furling)
+		p["phi"] = sp.shape.get_phase()
+		if not sp.shape.configure(sp.rest_mid, sp.rows, sp.cols, p):
+			sp.kset = old_kset
+			return false
+		sp.tack_rise_m = 0.0 if sp.shape.is_loft() else float(sp.kset["tack_rise"]) * float(sp.shape.frame()["sl"])
+		sp.updates = 0
+		return true
+	return false
+
+
+## The pole at its angle gamma, tilted about its heel by the raised tack of the kite on it (§4.1).
+func _pole_xf(gamma: float) -> Transform3D:
+	var t := _pole_rest * Transform3D(Basis(_pole_axis, gamma), Vector3.ZERO)
+	if _pole_tilt != 0.0 and _pole_tilt_axis != Vector3.ZERO:
+		t = t * Transform3D(Basis(_pole_tilt_axis, _pole_tilt), Vector3.ZERO)
+	return t
 
 
 ## sail_visuals.md §7.4: the sails that keep clear of the others (spinnakers and the code zero).
@@ -889,10 +1029,13 @@ func apply_sails(prev: SimSource.SailsView, cur: SimSource.SailsView, alpha: flo
 		elif sp.mode == Mode.POLE:
 			_pole_shown = s1.phase != SimSource.Phase.DOWN
 			_pole_gamma = sp.gamma
+			_pole_tilt = 0.0
+			if sp.tack_rise_m > 0.0 and _pole_len > 1e-3 and sp.shape != null:
+				_pole_tilt = asin(clampf(sp.tack_rise_m * float(sp.shape.sheet_weight()) / _pole_len, 0.0, 1.0))
 			if _pole:
 				_pole.visible = _pole_shown
 				if _pole.visible:
-					_pole.transform = _pole_rest * Transform3D(Basis(_pole_axis, sp.gamma), Vector3.ZERO)
+					_pole.transform = _pole_xf(sp.gamma)
 	if sheets:
 		# §11.3: with the sails; thin (sub-pixel ropes) at most at the 15 Hz of §11
 		_sheets_since += dt
@@ -995,6 +1138,9 @@ func _place(sp: SailPart, phase: int, prog: float, shiver: float, backed: bool, 
 	sp.since += dt
 	if not sp.node.visible or (not animate_sails and sp.updates > 0):
 		return was != sp.node.visible
+	# §6.5 a kite's whole-shape turn moves at most at its rate over the time since its last drawn update
+	if is_flying(sp.type) and sp.shape.has_method("set_turn_step"):
+		sp.shape.set_turn_step(sp.since if turn_rate_limit else 0.0)
 	sp.since = 0.0
 	sp.updates += 1
 	if is_flying(sp.type):
@@ -1105,7 +1251,7 @@ func _update_sheet(beta: float) -> void:
 		return
 	var first := is_inf(_sheet_angle)
 	_sheet_angle = beta
-	var d := _about(_boom_pivot, _boom_axis, beta) * _sheet_top - _sheet_top
+	var d := Frames.about(_boom_pivot, _boom_axis, beta) * _sheet_top - _sheet_top
 	var v := PackedVector3Array()
 	v.resize(_sheet_rest.size())
 	for k in v.size():
@@ -1129,7 +1275,7 @@ func sheet_positions() -> PackedVector3Array:
 	var v := PackedVector3Array()
 	if _sheet == null:
 		return v
-	var d := _about(_boom_pivot, _boom_axis, boom_angle) * _sheet_top - _sheet_top
+	var d := Frames.about(_boom_pivot, _boom_axis, boom_angle) * _sheet_top - _sheet_top
 	v.resize(_sheet_rest.size())
 	for k in v.size():
 		v[k] = _sheet_rest[k] + d * _sheet_w[k]

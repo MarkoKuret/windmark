@@ -16,6 +16,8 @@ const KEY_FINE_DIV := 3.0
 const STICK_HANDOVER := 0.5  # s inside the dead zone before the keys take over
 const RAMP_T := 0.8
 const MSG_AUTO_TRIM_REFUSED := "Auto trim is not allowed in this race"
+## the note when a sheet input switches auto trim off (controls.md §5.3), with the key that turns it back on
+const MSG_AUTO_TRIM_DROPPED := "Auto trim off: %s turns it back on"
 
 ## ---- options (controls.md §6) ----
 var helm_mode := HelmMode.SET_AND_HOLD
@@ -24,7 +26,9 @@ var stick_gamma := 1.6
 var sheet_rate_scale := 1.0
 var let_fly_toggle := false
 var helm_fine_toggle := false
-var sheet_turns_auto_trim_off := false
+## controls.md §5.3: a sheet input while auto trim is on switches it off (default on), with a note naming the key
+## that turns it back on; off: the input is ignored and the HUD shows AUTO
+var sheet_turns_auto_trim_off := true
 ## lobby assist preset allows auto-trim (hud.md §14)
 var auto_trim_allowed := true
 
@@ -57,6 +61,8 @@ var free_camera := false
 ## HUD feedback since the last read: messages, and a sail press that matched no row (flash the change)
 var messages: Array[String] = []
 var busy_flash := false
+## a sail key, a sail step or a sail set since the last read (the HUD shows the sail strip, hud.md §5.3)
+var sail_pressed := false
 
 var _stick_dz_time := INF
 var _prev_held := {}
@@ -146,6 +152,7 @@ func update(raw: RawInput, dt: float) -> void:
 		h_cmd = 0.0  # a hold-to-steer key counts as released while it flies the camera
 		_hold_dir = 0
 	# sails
+	var n_presses := _sail_presses.size()
 	for i in 9:
 		if r.was_pressed(StringName("sail_%d" % (i + 1))):
 			_sail_presses.append(i)
@@ -154,15 +161,20 @@ func update(raw: RawInput, dt: float) -> void:
 	var slots := _slot_count()
 	if slots > 0:
 		if r.was_pressed(&"sail_prev") or r.was_pressed(&"sail_next"):
-			if sail_highlight < 0:
+			if sail_highlight < 0:  # the first step shows the highlight where it starts (controls.md §5.4)
 				sail_highlight = _default_highlight()
-			var step := -1 if r.was_pressed(&"sail_prev") else 1
-			sail_highlight = posmod(sail_highlight + step, slots)
+			else:
+				var step := -1 if r.was_pressed(&"sail_prev") else 1
+				sail_highlight = posmod(sail_highlight + step, slots)
 		if r.was_pressed(&"sail_set"):
 			if sail_highlight < 0:
 				sail_highlight = _default_highlight()
 			_sail_presses.append(sail_highlight)
-	# hail, protest (the gamepad's D-pad up is both: the protest prompt takes it while it shows)
+		if r.was_pressed(&"sail_prev") or r.was_pressed(&"sail_next"):
+			sail_pressed = true
+	if _sail_presses.size() > n_presses:
+		sail_pressed = true
+	# hail, protest: online only (controls.md §2); offline the Hud's hooks say no, so the keys send nothing
 	var prompt: bool = protest_prompt.call()
 	if r.was_pressed(&"protest") and prompt:
 		_protest = true
@@ -248,6 +260,7 @@ func _sheet(r: RawInput, dt: float) -> void:
 	if auto_trim:
 		if active and sheet_turns_auto_trim_off:
 			_auto_trim_off()
+			messages.append(MSG_AUTO_TRIM_DROPPED % key_text(&"auto_trim", "the auto trim key"))
 		else:
 			_sheet_dir = 0
 			_sheet_e = 0.0
@@ -267,6 +280,12 @@ func _sheet(r: RawInput, dt: float) -> void:
 		u = clampf(((r.sheet_axis + 1.0) * 0.5 - 0.02) / 0.96, 0.0, 1.0)
 		_last_sheet_axis = r.sheet_axis
 	sheet_cmd = clampf(u, 0.0, 1.0)
+
+
+## The player's key for an action as she reads it, for a note (controls.md §3 Prompts): the live binding on the
+## device used last, else the other device's, else `fallback`.
+static func key_text(action: StringName, fallback: String) -> String:
+	return Bindings.prompt(action, fallback)
 
 
 ## controls.md §5.3: switching auto-trim off starts the sheet from the present trim, so nothing jumps.

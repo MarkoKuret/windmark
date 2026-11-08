@@ -88,6 +88,15 @@ compute its performance. Required fields are marked **R**; the rest have the sta
 | `x` | R | m | body x of the stock |
 | `max_angle` | | rad | largest rudder angle [0.61] |
 | `count` | | – | rudders in the water at once (drag and lift counted per rudder, e.g. 2 on a catamaran or twin-rudder boat) [1] |
+| `y` | | m | twin rudders (`count` 2, monohull): distance of each stock from the centreline [0.22 · `beam_max`] |
+| `cant` | | rad | twin rudders: outward lean of each blade from the vertical, tip outboard, 0 to 0.5 [0] |
+
+**Twin rudders** (`count` 2 on a monohull, `type` `spade` only): one spade either side at `±y`, its stock axis leaning
+inboard at the top by `cant`, so the blade's tip is outboard; each tip reaches `depth` below the DWL, so the canted
+blade is longer by `1 / cos(cant)`. `chord_root`, `chord_tip`, `thickness` and `x` are those of each blade. Both
+turn together by the helm angle, each about its own stock. The VPP counts both blades' drag and lift (`count`) and
+does not model the cant or which blade is the more immersed when heeled. The boat generator draws a tiller on its
+own stock on the centreline above the blades (or the wheel). `y` and `cant` are an error with `count` 1.
 
 ### 3.4 `rig`
 
@@ -184,7 +193,7 @@ abreast the cockpit and the sheet leads aft to the quarter.
 | `handling` | designer | feel multipliers and `dynamics` overrides (§3.7.1) |
 | `boards` | designer | daggerboards of a multihull, in place of `keel` (§3.9) |
 | `vpp` | designer | VPP settings (§3.10) |
-| `visual` | boat generator | deck layout (the coachroof: §3.7.2), hardware, and per sail `sails.<id>.look` (the front-end sail look of `sail_visuals.md` §4, copied into the physics sidecar with the defaults filled in); keys in `tools/boatgen/README.md`; opaque to the core and the VPP |
+| `visual` | boat generator | deck layout (the coachroof: §3.7.2), hardware, the class character keys (bow profile, cockpit taper, rails and coaming boards, hardware finish, spars; `tools/boatgen/README.md` "Class character"), per sail `sails.<id>.look` (the front-end sail look of `sail_visuals.md` §4, copied into the physics sidecar with the defaults filled in) and, per spinnaker, `sails.<id>.set` (its flying shape, §3.7.5); keys in `tools/boatgen/README.md`; opaque to the core and the VPP |
 
 Top level: `"schema": "windmark.boatclass/1"`, `"id"`, `"name"`, `"version"` (integer, bumped on every change).
 
@@ -226,7 +235,8 @@ The coachroof of a performance cruiser-racer (generator only, like the rest of `
 companionway that slopes down forward and fairs into the deck, with radiused edges and sides raked inward that follow
 the sheer in plan. There is no vertical front: forward the top's height runs smoothly to zero, tangent to the deck,
 where the coachroof meets the deck at or just aft of the mast. Only its aft face, over the cockpit, is upright (with
-the companionway). `null` gives a flush deck. Every key is optional; `s = (loa / 12)^0.5`.
+the companionway). `null` gives a flush deck; the cockpit's forward bulkhead then takes the aft face's own rectangle
+of the deck plan (§8.5). Every key is optional; `s = (loa / 12)^0.5`.
 
 | key | unit | default | range | meaning |
 | --- | --- | --- | --- | --- |
@@ -238,6 +248,8 @@ the companionway). `null` gives a flush deck. Every key is optional; `s = (loa /
 | `side_rake` | rad | 0.35 | 0 to 0.8 | inward lean of the sides from the vertical |
 | `edge_radius` | m | 0.05 s | 0.01 to 0.15 | radius of the edge between the sides (and the aft face) and the top; the foot of each side has a fillet of 0.4 of it into the deck; both shrink with the height where the top runs down |
 | `windows` | | true | | dark glazing along the sides where the top is at least 0.15 m high |
+| `front` | | `faired` | | `upright`: a trunk cabin front (class character, `tools/boatgen/README.md`): the top slopes gently to `front_height` (0.2 to 1, default 0.75) of `height`, then drops along a quarter ellipse over `front_length` (m, default 0.12 s) to the deck |
+| `plan_round` | of the length | 0.2 | 0.02 to 0.95 | how far from the nose the plan starts rounding in to the centreline |
 
 Hatches on the coachroof are flush, their frames following the top's curve; the companionway's sliding hatch lies on
 the top aft. The deck's uv1 (the plan view, §8.5) covers the coachroof like every other deck surface: its sides take
@@ -251,12 +263,121 @@ the texels of their narrow footprint between the base and the roof edge.
 | `diameter` | min(0.855 · cockpit width, 1.35 · (LOA/12)^0.7) m | outer diameter of the rim |
 | `well` | false | true: the lower part of the wheel runs through a slot in the cockpit floor, as on a regatta boat with one big wheel |
 | `hub_height` | with a well 0.62 · (LOA/12)^0.5 m, else `diameter`/2 + 0.12 m | hub above the cockpit floor |
+| `twin` | false | true: two wheels abreast, one each side of the centreline, as on a grand prix boat (the default `diameter` is then min(0.45 · cockpit width, 1.2 · (LOA/12)^0.7) m) |
+| `spacing` | each rim 0.25 m inside the cockpit's side | with `twin`: athwartships distance between the two hubs (m); the rims must clear each other by 0.1 m |
 
 A regatta helm on the centreline: the wheel on a slim pedestal with a small head round its shaft, no guard,
 instrument pod or arms. With `well` the slot is a box let into the floor: fore and aft the rim's thickness plus
 5 cm each side, athwartships the rim's chord at the floor plus 5 cm each side, 4 cm deeper than the rim, with
 gelcoat walls and bottom, at least 5 cm inside the hull's bottom and sides. The rudder stock stays clear of it: the wheel moves forward until the slot's aft wall is
 5 cm ahead of the stock's bearing. `diameter` must fit the cockpit (at most 0.95 of its width at the wheel).
+With `twin` each wheel has its own pedestal and, with `well`, its own slot, centred under its hub; the floor runs
+between the two slots (at least 5 cm on each side of the centreline). Each wheel is its own moving node (`wheel`
+port, `wheel_2` starboard), both turned by the helm the same way; the physics sidecar gives `rig.wheel_hub` (the
+first) and `rig.wheel_hubs` (both).
+
+#### 3.7.4 `visual.deck.coaming`, `dodger`, `offshore`: a shorthanded offshore deck
+
+Generator only, each block optional (`null` or absent: none); every key has the default shown. Sizes in metres.
+
+**`coaming`**: the side deck rises to a raised coaming along the cockpit's edge, so the cockpit is deep and the
+crew sits on, and leans against, its flat top. It is part of the deck's surface (the walls, hardware and liveries
+follow it): `height` (0.15, 0.03 to 0.4) over the plain deck on a flat top `width` (0.26, 0.05 to 0.6) wide from the
+cockpit's edge outward, then a smooth ramp `ramp` (0.08, 0.02 to 0.4) wide down to the side deck. Along the cockpit
+it fades in over `fade_aft` (0.5) from the transom and out over `fade_fwd` (0.4) to the coachroof's aft face. The
+cockpit's winches stand in the middle of the flat top. Keep `width + ramp` at least 0.09 m inside the stanchions'
+line (the sheer less 0.07 s).
+
+**`dodger`**: a hard dodger (spray shelter) over the companionway: a rounded composite canopy on the coachroof's
+top, open at the back, in gelcoat with a dark windscreen and a side window each side. Its section is a rounded
+superellipse arch whose feet stand on the top at `width` (0.95, 0.4 to 1) of the top's half-width; its crown keeps
+`height` (0.42, 0.15 to 1) over the aft 40 % of its `length` (1.1, 0.4 to 3), then sinks forward along a half
+cosine to a lip `lip` (0.05, 0.02 to 0.15) high, under which the halyards run aft to the clutches and halyard
+winches it shelters. It overhangs the coachroof's aft face by `overhang` (0.1, 0 to 0.6); the shell is `thickness`
+(0.018) thick. `solar_panel` (false) puts a flat panel on its crown. The coachroof's top must be at least 0.15 m
+high (the clutches and winches stand under it).
+
+**`offshore`**: `foot_braces` ([]): bars across the cockpit floor, 6 cm over it, at these distances aft of the
+cockpit's forward end; `liferaft` (false): a liferaft canister in its cradle on the cockpit floor at the transom,
+against the starboard wall; `autopilot` (false): a tiller pilot's ram stowed in brackets on the port wall by the
+helm.
+
+All of them are static deck hardware in the shared material atlas (no new surface or draw call). The shadow proxy
+(`sail_visuals.md` §11.4) follows a coaming a little inside it and leaves the dodger out.
+
+#### 3.7.5 `visual.sails.<id>.set`: a kite's flying shape
+
+Optional, on a sail of type `spinnaker_asym` or `spinnaker_sym` only (an error on any other sail): the set
+parameters of `sail_visuals.md` §4.1, which shape the kite as it flies (depth and draft by height, the belly's
+direction, twist, foot sag, girth, edge curl, head, clew and tack positions, how far forward it flies and, on a pole,
+its clearance ahead of the forestay). Every key is optional and takes its type's default (the table in §4.1); an
+unknown key or a value outside its range is an error. Angles are in radians. Example:
+
+```json
+"visual": {"sails": {"kite": {"look": {"camber": 0.28}, "set": {"depth_foot": 0.9, "forward": 0.08, "twist_awa_hi": 2.1}}}}
+```
+
+The block is presentation only: the core, the VPP and the performance tables never read it, and the rule area does
+not change (the planform keys of §3.5 do that). The game reads it from the class file at boat set-up (falling back
+to the sidecar's copy), so a change shows at the next race without rebuilding the boat; the generator validates it
+and copies it, with the defaults filled in, into the sidecar's `sails.<id>.set`, and its previews follow it after a
+rebuild (`tools/boatgen/README.md`). The kite tuner (`game/README.md`) writes it: only the keys away from their
+default, the rest of the file left as it was.
+
+Two string keys pick the shape model (`sail_visuals.md` §6.5): `model`, `"hinge"` (the default: the shapes of
+`sail_visuals.md` §6.3, §6.4 placed by §7.3 to §7.7) or `"loft"` (a fixed flying shape built once by the generator),
+and `shape`, the kite shape file (§3.7.6) it is built from, by name (`data/sails/<shape>.kite_shape.json`): a sections
+file (asymmetric spinnakers only) or a surface file (either kind). `model: "loft"` without a `shape` is an error.
+With `loft` only the numeric keys `loft_depth` and `loft_trim` act; the others are kept for the hinge model. Examples
+(wm7, wm21):
+
+```json
+"visual": {"sails": {"kite": {"set": {"model": "loft", "shape": "ac33_asym"}}}}
+"visual": {"sails": {"spin": {"set": {"model": "loft", "shape": "iacc_sym_series"}}}}
+```
+
+The generator writes the lofted shapes into the sidecar's `sails.<id>.loft` (generated, never hand-edited): `shape`
+and `source` (the file's name and citation), `awa` (the measured apparent wind angles, rad, rising), `clew` (per AWA
+the clew `hook` and `lift` it solved and the sheet's angle off the clew's bisector at the nominal trim, deg), and
+`shapes`: per AWA, every grid vertex in grid order as `[a, l, n]`, metres in the sail frame of `sail_visuals.md` §3.2
+(from the tack: `a` aft square to the luff, `l` along the luff, `n` to port, the belly's side). From a surface file
+the block has `kind: "surface"`, `depth` and `surface` (per AWA the depth factor and the surface used), `map` (the
+measured and the class outline along the cloth over the luff, and the depth scale), `foot_lift` (per AWA) and `clew` (per AWA `sheet_off_bisector_deg`: the sheet's angle off the clew's bisector at the nominal trim).
+
+#### 3.7.6 Kite shape file (`windmark.kiteshape/1`)
+
+A measured flying shape of a spinnaker, one file per measured kite in `data/sails/<name>.kite_shape.json`: measured
+**sections** (below) or a measured **surface** (`kind: "surface"`, after the sections table). They are measurements,
+not generated from a class (a surface's grid is resampled once from its source by `boatgen.kite_surface` and then
+kept). A class's kite names one in its set block (§3.7.5); several classes may share one. The generator builds the
+class's own fixed shapes from it (`sail_visuals.md` §6.5).
+
+| key | content |
+| --- | --- |
+| `schema` | `"windmark.kiteshape/1"` |
+| `name` | what was measured |
+| `source` | `citation` (required: authors, title, journal, year, table), `url`, `method`, `sail` (its planform as measured) |
+| `definitions` | free text: what each number means (kept with the data) |
+| `shapes` | two or more, one per apparent wind angle: `awa_deg` (20 to 180, one shape per angle) and `sections` |
+| `sections[]` | two or more, from the foot: `h` (the section's stripe, a share of the luff and of the leech, 0 to 0.95; the first 0), `camber` (largest depth over the chord, 0 to 0.45), `draft` (where it lies, share of the chord from the luff, 0.2 to 0.8), `twist_deg` (the chord's horizontal angle from the foot's, to leeward, −45 to 60; 0 on the foot), `entry_deg` (between the luff tangent and the chord, 0 to 150) |
+
+The sections need not be at the same heights in every shape, but the test of `sail_visuals.md` §12 test 27 compares
+them height by height, so a file measured at matching stripes is easiest to check. `data/sails/j80_deparday2016` is
+the J/80 asymmetric of Deparday et al. (2016), table 3, at AWA 64° and 124° (`sail_visuals.md` §14.2).
+
+A **surface** file (`sail_visuals.md` §6.5 "The surface source", §14.7):
+
+| key | content |
+| --- | --- |
+| `schema`, `kind` | `"windmark.kiteshape/1"`, `"surface"` |
+| `name`, `definitions` | as above |
+| `source` | `citation` and `licence` (both required), `url`, `method`, `sail` |
+| `surfaces` | by name, one or more: `{"form": "grid", "points": [...]}`: rows (4 or more) from the foot of columns (4 or more) from the luff of `[a, l, n]`, row `i` the stripe `h = i / (rows − 1)` (a share of the luff and of the leech from the foot), column `j` the share `j / (cols − 1)` of the row's girth, in the source's units from the tack (`l` toward the head, `a` square to it toward the clew in the tack-head-clew plane, `n` the belly's side); or `{"form": "moore_iacc", "k": [kx, ky, kz], "coef": {"a": [5], "b": [5], "c": [4], "d": [4]}}`, the closed-form series of Moore and Lasher-Richards |
+| `shapes` | one or more, one per apparent wind angle: `awa_deg` (20 to 180), `surface` (a name in `surfaces`), `depth` (0.5 to 1.5, default 1: the depth over the measured) `foot_lift` (0 to 1, default 0: the share of the foot's sag below the tack-clew line lifted out) (`sail_visuals.md` §6.5) |
+
+`data/sails/ac33_asym` is the AC33 benchmark asymmetric (wind tunnel, AWA 55°, CC-BY 4.0), `data/sails/iacc_sym_series`
+the five IACC symmetric sails.
+
 ### 3.8 Example (sportsboat)
 
 ```json
@@ -784,6 +905,7 @@ The general rules of §1 hold; colours are `"#rrggbb"` sRGB strings. Top level:
 | `hull.graphic` | | none | one hull graphic (below) |
 | `deck.gelcoat` | | `#e2e2dc` | the smooth gelcoat: cabin, coamings, cockpit sides, margins and pads round the hardware |
 | `deck.nonslip` | | `#a8a8a0` | the moulded non-slip areas |
+| `deck.teak` | | none | a laid teak deck instead of the moulded non-slip (opt-in, baked by `tools/liverybake` into the deck maps): `{ "wood": "#9c6a3c", "caulk": "#1e1b18", "plank": 0.055, "seam": 0.005, "king": 0.12, "length": 2.4 }` (colours, plank and caulked seam widths, king plank width, plank length between staggered butt joints, m). On the deck the planks follow the sheer inboard of a smooth covering board and are nibbed into a king plank on the centreline; on the cockpit sole and the coachroof top they run fore and aft; the sliding hatch's track stays gelcoat. Set `deck.nonslip` to a teak tone too: the far levels and a boat without baked textures show that colour |
 
 The transom wears the hull's colours (`hull.topsides`, the graphic's return, `hull.boot_stripe` where the stripe's
 height reaches it).

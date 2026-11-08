@@ -22,6 +22,8 @@ below holds in either frame once the axes are mapped).
   smooth, an eased sail on the wind line goes flat and flutters from the luff aft, a let-fly sail flogs, a backed
   headsail pops through to the other side, a spinnaker rises as a thin bundle and fills over the last tenth of its
   hoist.
+- A kite on the lofted model (§6.5) is the exception: its flying shapes are built once by the generator from measured
+  sections, and every update only blends them by the apparent wind and places the kite as a whole.
 - One mid-surface grid is deformed; the two cloth layers and their normals are derived from it (§9), so the drawn
   sail is always two-sided and correctly lit from both sides.
 
@@ -109,7 +111,7 @@ every size of boat.
 | `flutter_rate` `r_f` | rad/s per m/s | size rule | size rule | size rule | size rule | size rule | flutter phase speed per m/s of `aws` |
 | `flutter_rate_max` `w_max` | rad/s | size rule | … | … | … | … | cap of the phase speed |
 | `twist_top` | rad | 0.070 (4°) | 0.175 (10°) | 0.140 (8°) | 0.45 (26°) | 0 | extra rotation of the head row to leeward (§7.1; the asymmetric spinnaker's grows with the AWA, §7.3) |
-| `camber` `k_c` | – | – | – | 0.12 | 0.27 | 0.26 | largest camber over chord: flying sails when full, at a third of the height (asymmetric) or mid height (symmetric) (§6.3), the cap of the code zero (§6.2) |
+| `camber` `k_c` | – | – | – | 0.12 | 0.27 | 0.30 | largest camber over chord: flying sails when full, at a third of the height (asymmetric) or mid height (symmetric) (§6.3), the cap of the code zero (§6.2) |
 | `tack_line_max` | – | – | – | – | 0 | – | largest tack swing on a fixed sprit, fraction of `Sl` (§7.3); 0: the tack stays on its fitting (owner, 2026-10-11; was 0.04) |
 | `furl_radius` | m | – | size rule | size rule | – | – | radius of a furled sail's roll (§8.3) |
 
@@ -126,7 +128,9 @@ Fixed constants of the clew set (§7.7): fade height 0.3 of `Sl`, corner reach 2
 Fixed constants of the clearance (§7.4): push slope `k_p = 0.3` (m of push lost per m of cloth), ease threshold
 `P_e = 2·c` (the leech depth the push takes on before the sail is eased; 3·c before 2026-10-10: a push deeper than
 2·c could jump between frames where the stopped main of §7.6 lies along the kite's leech), ease cap `e_max = 0.35`
-rad (20°).
+rad (20°). Of the forestay (§7.4, a flying sail on a pole): margin `c_s = max(0.25·J_b, c)` and half width
+`w_s = 0.6·J_b` (`J_b` the horizontal distance from the mast axis to the forestay's tack fitting), full shift from
+`0.5` of the chord, `0.3` of it lost toward the leech, fading out over the top `0.3` of the height.
 The `camber` key replaces an earlier `depth` (0.30, 0.35 of the flat row chord, applied without shortening the
 chord), which drew the kites about 40 % too deep and too wide; a `depth` key in a look block is ignored. The
 asymmetric spinnaker's `camber` 0.27 and `twist_top` 0.45 (2026-10-04, were 0.26 and 0) follow the measured J/80
@@ -135,6 +139,100 @@ Fixed constants of the shapes: `c_hook = 0.0369260386` (headsail leech hook), th
 and its fill scale `b_j = 0.15` (§6.2), foot fade rate 8 (§6.1), flutter spatial frequency 1 rad/m (§6.1, §6.2),
 flake frequency 12 and flake amplitude 0.02 (§8.2). The jib's and genoa's `twist_top` 0.175 and the camber of §6.2
 (2026-10-09, were 0.105 and a belly of `0.5·|D|·(u − u⁴)` against the whole sail's chord) follow §14.5.
+
+### 4.1 Kite set parameters
+
+The flying shape of a spinnaker (§6.3, §6.4, §7.3, §7.4, §7.7) is drawn from named **set parameters**, one block per
+kite in the class file, `visual.sails.<id>.set` (`data_format.md` §3.7; spinnakers only). A missing key takes the
+default of the kite's type below, so a class without the block draws exactly the shapes of the sections that follow
+(the defaults are the constants they used before 2026-10-17, WM-173). They are presentation only: no core, VPP,
+performance table or rule area reads them, and changing them needs no regeneration of `data/perf`.
+
+Who reads them: the game's `BoatView` takes the class file's block (falling back to the sidecar's copy, `sails.<id>.set`,
+for a class with no class file, such as a generator test class) and hands every key to `SailShape` (native and
+reference) at set-up; the generator (`tools/boatgen`) validates the block, copies it with the defaults filled into the
+physics sidecar, and draws its previews and `kite_preview` with it (§12 test 19). The kite tuner
+(`game/scenes/tools/kite_tuner.tscn`, `game/README.md`) edits the block live and saves it. The kite's `look` keys
+`camber` and `twist_top` (§4) are read the same way, the class file's `visual.sails.<id>.look` over the sidecar's, so
+a saved change shows in the game without a rebuild.
+
+Angles in radians in the file (the tuner shows degrees). `Sl` is the luff extent (§3.2), `C_0` the flat foot chord,
+`h` a vertex's height (§3.2) and `h_i` its row's, `uc` its chordwise share (0 luff, 1 leech).
+
+| key | asym | sym | range | meaning |
+| --- | --- | --- | --- | --- |
+| `depth_peak_h` | 0.3 | 0.5 | 0.1 to 0.9 | height of the deepest row, share of the luff (§6.3 `p_i`) |
+| `depth_foot` | 0.8 | 1.0 | 0 to 1.5 | camber of the foot row over the deepest |
+| `depth_head` | 0.45 | 0.7 | 0 to 1.5 | camber at the head over the deepest |
+| `draft_low` | 0.5^(1/0.8) = 0.420 | 0.5 | 0.25 to 0.75 | draft position, share of the chord from the luff, from the foot up to `draft_from_h` |
+| `draft_head` | 0.5^(1/1.4) = 0.610 | 0.5 | 0.25 to 0.75 | draft position at the head |
+| `draft_from_h` | 0.55 | 0.55 | 0 to 0.95 | height where the draft starts to move from `draft_low` to `draft_head` |
+| `belly_aft` | 0.5 | 0.5 | 0 to 2 | weight of the wind's chordwise part in the belly's direction (over `fill_curve`; more moves the draft aft downwind) |
+| `belly_up` | 0.5 | 0.5 | 0 to 2 | weight of the wind's part along the luff in the belly's direction (more lifts the belly) |
+| `twist_exp` | 2.5 | 1.5 | 0.5 to 5 | the twist's height profile: asym `1 − (1 − h_i)^x` (larger: more twist low down), sym `h_i^x` (larger: twist kept to the top) |
+| `twist_awa_lo` | 60° | – | 20° to 150° | asym: the twist starts at this AWA |
+| `twist_awa_hi` | 130° | – | 40° to 180° | asym: all of `twist_top` from this AWA (above `twist_awa_lo`) |
+| `twist_run` | 25° | – | 3° to 60° | asym: the twist fades out over this much short of a dead run |
+| `foot_sag` | 0 | 0.35 | 0 to 1 | the low rows' belly sags down by this share of its depth (§6.4) |
+| `foot_sag_h` | 0.35 | 0.35 | 0.05 to 0.9 | ... fading out over this lower share of the height |
+| `girth_foot` | 1 | 1 | 0.6 to 1.4 | the flying chord of the foot row over the §6.3 one (the belly scales with it) |
+| `girth_mid` | 1 | 1 | 0.6 to 1.4 | the same at mid height |
+| `girth_head` | 1 | 1 | 0.6 to 1.4 | the same at the head |
+| `luff_curl` | 0 | 0 | −1 to 1 | extra belly along the luff, share of the row's camber at the edge (positive: the luff curls further to leeward; negative: it stands up to windward) |
+| `leech_curl` | 0 | 0 | −1 to 1 | the same along the leech |
+| `head_drop` | 0 | 0 | 0 to 0.15 | the head eased down the luff (halyard eased), share of `Sl` |
+| `clew_lift` | 0 | 0 | −0.3 to 0.3 | the clew raised (negative: lowered) up the luff, share of `C_0` |
+| `clew_out` | 0 | 0 | −0.3 to 0.3 | the clew let out along the chord (negative: drawn in), share of `C_0` |
+| `clew_h` | 0.3 | 0.3 | 0.05 to 0.8 | the clew's moves (`clew_lift`, `clew_out`, §7.7) fade out at this share of the height |
+| `forward` | 0 | 0 | −0.1 to 0.3 | the cloth projected forward of where the angles put it, share of `Sl`, the corners held |
+| `tack_rise` | 0 | 0 | 0 to 0.15 | the tack raised, share of `Sl` (a pole kite: the pole end goes up with it; a sprit kite: the tack line is eased) |
+| `stay_clear` | 0.25 | 0.25 | 0 to 1 | on a pole: margin ahead of the forestay, share of `J_b` (§7.4) |
+| `stay_width` | 0.6 | 0.6 | 0.1 to 1.5 | on a pole: the forestay's half width, share of `J_b` |
+| `stay_head` | 0.3 | 0.3 | 0.05 to 0.9 | on a pole: the forestay shift fades out over this top share of the height |
+| `stay_luff` | 0.5 | 0.5 | 0.05 to 0.95 | on a pole: chord share from which the forestay shift is taken in full |
+| `stay_leech` | 0.3 | 0.3 | 0 to 1 | on a pole: share of the forestay shift lost toward the leech |
+| `model` | `hinge` | `hinge` | `hinge`, `loft` | the shape model: `hinge` the shapes of §6.3, §6.4 placed by §7.3 to §7.7; `loft` the lofted shapes of §6.5 (a string) |
+| `shape` | – | – | a file name | for `loft`: the kite shape file the fixed shapes come from, `data/sails/<shape>.kite_shape.json` (`data_format.md` §3.7.6; a string): measured sections (asymmetric only) or a measured surface (either kind, §6.5 "The surface source") |
+| `loft_depth` | 1 | 1 | 0.3 to 1.5 | `loft` only: the lofted depth over the measured (§6.5 `D`) |
+| `loft_trim` | 0 | 0 | −20° to 20° | `loft` only: the whole kite turned further out about its luff (negative: in), on top of the core's angle (§6.5) |
+
+A lofted kite (`model` `loft`, §6.5) reads only `loft_depth` and `loft_trim`; every other key is kept for the hinge
+model and has no effect on it. Every spinnaker flies a fixed shape from a measured surface (2026-11-06): the
+asymmetrics (wm7, wm10, wm12, wm16) the AC33, the symmetrics on a pole (wm9, wm21) the IACC series; wm7 flew the J/80
+sections from 2026-11-03. The code zero, the jibs and the mains are unchanged.
+
+How each enters the shape (the sections below give the rest; with the defaults every added term is zero or one):
+```
+p_i  = h_i < depth_peak_h ? 1 - (1 - depth_foot) * ((depth_peak_h - h_i) / depth_peak_h)^2         // §6.3, §6.4
+                          : 1 - (1 - depth_head) * ((h_i - depth_peak_h) / (1 - depth_peak_h))^2
+q(d) = ln 0.5 / ln d                                        // the exponent that puts the draft at d
+t_i  = clamp((h_i - draft_from_h) / (1 - draft_from_h), 0, 1)
+q_i  = q(draft_low) + (q(draft_head) - q(draft_low)) * t_i^2 (3 - 2 t_i)
+prof = asym sin(PI x), sym 4 x (1 - x),  x = uc^q_i          // sym defaults: q = 1, the §6.4 parabola
+     + luff_curl * (1 - uc / 0.25)^2 * 4 h_i (1 - h_i)      for uc < 0.25
+     + leech_curl * (1 - (1 - uc) / 0.25)^2 * 4 h_i (1 - h_i) for uc > 0.75
+g_i  = h_i < 0.5 ? girth_mid + (girth_foot - girth_mid) * (1 - 2 h_i)^2
+                 : girth_mid + (girth_head - girth_mid) * (2 h_i - 1)^2
+c_i  = (1 - h_i / clew_h)^3 for h_i < clew_h, else 0        // §7.7
+e    = d_i * s_i * g_i * C_i * prof
+a'   = a0_i + (a - a0_i) * s_i * g_i + clew_out * C_0 * c_i * uc^2
+l'   = l - (k_l - clew_lift) * C_0 * c_i * uc^2 - head_drop * Sl * h - foot_sag * e * max(0, 1 - h_i / foot_sag_h)^2
+w    = normalize(dot(U, Ap) * belly_aft / K, dot(U, Lp) * belly_up, dot(U, Np))
+twist (asym) = twist_top * smoothstep((|awa| - twist_awa_lo) / (twist_awa_hi - twist_awa_lo))
+                         * smoothstep((PI - |awa|) / twist_run) * (1 - (1 - h_i)^twist_exp)
+twist (sym)  = tl * twist_top * h_i^twist_exp
+after the placement of §7.3, before the forestay shift and the push of §7.4, times the flying share f_a (§7.5):
+  hold_k = smoothstep(d_T / R) * smoothstep(d_H / R) * smoothstep(d_C / R),  R = 0.35 Sl   // d: rest distance from
+                                                                           // the tack, head and clew corners
+  P_k += fwd * forward * Sl * hold_k * f_a
+  P_k += up * tack_rise * Sl * (1 - min(d_T / (0.5 Sl), 1))^2 * f_a       // the clearance margin fades at the
+                                                                           // tack so raised (§7.5)
+```
+The head the margin of §7.4 fades at is the head so dropped. The forestay terms replace the constants of §4 and
+§7.4 (`c_s = max(stay_clear·J_b, c)`, `w_s = stay_width·J_b`, the fade `stay_head`, the chord shares `stay_luff`
+and `stay_leech`). On a pole kite the drawn pole tilts about its heel so its end follows the raised tack. The
+fixed constants of the clew solve, the tack pin, the clearance and the main's stop stay as listed above: they keep
+the shape continuous and clear rather than set its look.
 
 ## 5. Per-frame drivers
 
@@ -236,7 +334,8 @@ The flat grid carries no depth, so the flying shape is built from a camber field
 wind**, which keeps the belly to leeward on either gybe and during a gybe round the bow. The cloth does not
 stretch: as a row takes its camber its chord shortens so that the arc keeps the flat length. The camber's height
 profile, its chordwise profile (draft forward, a curled luff) and the twist (§7.3) follow the full-scale
-measurements of §14.2.
+measurements of §14.2. The numbers below are the asymmetric defaults of the set parameters (§4.1), which every
+class can change per kite.
 ```
 h_i = h of the row's luff vertex
 p_i = h_i < 0.3 ? 1 - 0.2 * ((0.3 - h_i) / 0.3)^2            // deepest at 0.3 of the height,
@@ -270,10 +369,220 @@ m   = (w.a + 0.1 * I2 * sin(q),  w.l,  w.n + I2 * cos(q))
 - Luffing makes the belly breathe: the flutter modulates the extrusion, strongest where the depth is, travelling
   aft.
 
+### 6.5 Lofted spinnaker: a fixed flying shape
+
+The hinge model of §6.3 and §7 bends the flat grid every update into a computed belly and then corrects it locally:
+the clearance push (§7.4), the forestay shift, the clew solve (§7.7), the row twist and the tack pin. Each correction
+is local, so where they overlap the cloth dents and bulges. The lofted model draws a kite's flying shape as one
+coherent surface, built **once** by the generator from measured full-scale sections (as a sail modeller would
+sculpt it), and at run time only blends it by the apparent wind and places it as a whole. Picked per kite by the set
+block's `model` (§4.1); the source is a kite shape file (`data_format.md` §3.7.6) of one of two kinds: measured
+**sections** (camber, draft, twist and entry by height, lofted as below) or a measured **surface** (a complete 3D
+flying shape, resampled and mapped onto the class, "The surface source" below). Either way the shapes are generated
+into the physics sidecar (`sails.<id>.loft`, `data_format.md` §3.7.5) in the same form, so the run time below does
+not know which source made them.
+
+**The loft (generator, `tools/boatgen/boatgen/kite_loft.py`).** For each measured AWA, on the class's own flat grid
+(`P`, rows `i` from the foot, columns `j` from the luff):
+```
+h_i  = i / (rows - 1)                       // the row's stripe: its share of the luff and of the leech, as measured
+G_i  = sum over j of |P[i][j+1] - P[i][j]|  // the row's flat girth; t_ij its vertices' shares of it
+f_i, e_i = the measured camber and entry at h_i: a monotone cubic (Fritsch-Carlson) through the sections and a head
+           point h = 1: the camber run on along the top two sections' slope toward zero (never up, never below 0;
+           a camber forced to 0 over the top sixth pinches the head into a waist, and the depth goes to 0 with the
+           chord anyway), the entry 0
+d_i   = a least-squares cubic in h through the measured drafts, held above the top section (the reach's 0.44, 0.39,
+        0.44 would wave the line of deepest points, and the light on the cloth, from side to side)
+tau_i = a least-squares cubic in h_i through the measured twists, 0 at the foot (fair: the reach's 6, 6, 3, 4 deg up
+        the top half would bend the leech back and forth)
+rho_i = flying chord over girth: the longest a convex section of (f_i, d_i) has (no luff curl), less a shortening
+        that is a least-squares cubic in h through the measured sections' own (from their entry), 0 at the head,
+        kept >= 0 with a smooth floor (+-0.01); the leech the chords make is fair (the measured entries scatter
+        from 50 to 129 deg)
+section of row i: a convex curve of arc length G_i (the cloth keeps its length) with camber f_i, draft d_i and chord
+                  rho_i G_i (so the flying chord comes out of the camber), its curvature over the arc share t
+    kappa(t) = k (e^{s (t - 1/2)} - e^{-s/2} w(t)) + g w(t) + q_i w_e(t),   w(t) = max(0, 1 - t / 0.3)^2,
+               w_e(t) = max(0, 1 - (1 - t) / 0.5)^2
+    k the depth, s the draft (s >= -2 / 0.3), g >= 0 the luff curl (spread over 0.3 of the girth: no crease),
+    q_i the clew hook (below); every term >= 0: a membrane under pressure has no hollow
+row i in 3D: from its flat luff vertex L_i, the chord along the flat row turned by tau_i about the vertical toward the
+    belly, the belly to port; vertex j at its arc share t_ij:  Q_ij = L_i + G_i (X(t_ij) r_i' + Y(t_ij) n_i')
+written per vertex in the sail frame of §3.2: (a, l, n) = (Q - T) . (Ah, Lh, Nh)
+```
+The tack, the head and the luff stay where the flat sail has them; the clew and the leech come out of the chords and
+the twist. Then the loft is fitted to the kite as it flies, at a nominal trim per measured AWA (the class's optimum
+kite angle at 12 kn true wind from its performance file, else `|awa| - 48 deg` within 15 to 64 deg), set alone with
+the run-time placement below:
+- **As flown.** A turn about the leaning luff changes the rows' horizontal chord angles by itself, and the clew's
+  lift (below) the low rows' camber against their own chords, so `tau_i` and `f_i` are corrected, three times each
+  before and after the clew is set, by the difference between the target and the drawn one (the chords' horizontal
+  angles from the foot's; the largest distance from the chord, a parabola through the deepest vertex and its
+  neighbours, over the chord).
+- **Clew on its sheet** (what §7.7 did every update, done once): the clew hook `q_i = q (1 - h_i / 0.3)^3`
+  (0 <= q <= 8: the foot's last half curving round into the clew, the low rows' chords drawn in) and the clew lift
+  (the clew end of the low rows raised along the luff by `lift * C_0 * (1 - h_i / 0.3)^3 * uc^2`, |lift| <= 0.3) are
+  chosen to bring the sheet nearest the clew corner's bisector (as test 25 measures it): seven hooks, then golden
+  sections. The sidecar records them and the angle left.
+
+On wm7 from the J/80 (Deparday et al. 2016), as drawn (test 27): the camber within 0.3 % of the measured on every
+section, the draft within 0.03 (the cubic), the twist within 1.2° (the cubic, on the reach) at both AWAs and half
+way; the entry angles where convexity allows them (the run's foot 66° for 61°); the clew hook 0 reaching and 8
+running (the bound), the lift 0.01 and 0.13 of the foot; at the nominal trims the sheet leaves the clew 18° (reach)
+and 12° (run) off its bisector, mostly out of the corner's plane: the measured sections leave the clew corner only
+these two terms to turn it with (the hinge model's per-update clew solve, §7.7, gets within 4°).
+
+**The surface source (generator, `tools/boatgen/boatgen/kite_surface.py`, 2026-11-06).** Lofting curves through a
+handful of section numbers drew odd edges, a crease along the luff, a bowl at the clew and a poor outline (owner,
+2026-11-06, on the J/80 loft). A surface source takes the whole measured surface instead and changes it as little as
+possible: its outline, the curvature of its edges and its corners are the measured ones.
+```
+M(h, uc)   the measured surface by stripe and girth share: row h joins the luff's point at the share h of the luff's
+           length from the foot to the leech's at the share h of the leech's, uc the share of that row's girth from
+           the luff (h = 0 is the foot, h = 1 the pointed head); written in its own frame: from the tack, l toward
+           the head, a square to it toward the clew in the tack-head-clew plane, n square to both on the belly's side
+vertex (i, j) of the class grid: h_i = i / (rows - 1), uc_ij = its share of the flat row's girth
+S_ij = M(h_i, uc_ij)                         // Catmull-Rom across the measured grid (49 x 41), the edges kept
+the corner map (one linear map A of (a, l), the same for every vertex):
+    head  -> the flat head: l = |head - tack| of the flat sail (the luff axis of 3.2), a = 0
+    clew  -> where |T C'| = |T C|_m * SF_c / SF_m and |H C'| = |H C|_m * SLE_c / SLE_m meet, aft of the luff
+             (the measured tack-clew and head-clew distances, each scaled by the class's foot or leech over the
+             measured, both along the cloth)
+    (a', l') = A (a, l),  n' = |A e_a| * n * depth          // the depth scales as the measured chord does
+the head row collapsed to its mean (a pointed head)
+```
+No section solve: the tack and the head sit where the flat sail has them and the clew where the map puts it; the clew
+lies in the rest plane, so the foot chord lies at the core's sheet angle `β` as the lofted shapes' do. Each measured
+surface gives one shape per apparent wind angle listed in the file, with a depth factor (`n` only). Then one smooth
+change, made once per shape by the generator (never per update; recorded in the sidecar's `loft` block):
+```
+foot lift (a shape's `foot_lift` f, 0 to 1): the foot's sag below the straight tack-clew line, along l, taken out by f
+    s_j   = max(0, l_c * a_0j / a_c - l_0j)               // foot vertex j against the line from the tack to the clew
+    l_ij += f * s_j * (1 - smoothstep(h_i / 0.25))        // the lift fades out over the lower quarter of the height
+```
+The sidecar also records, per shape, the sheet's angle off the clew corner's bisector with the kite set alone at its
+nominal trim (the class's optimum sheet angle at 12 kn, its nominal pole angle on a pole; test 25's measure). The
+clew is **not** turned toward its sheet (tried 2026-11-06, dropped): a twirl of the cloth round the clew, whole at
+the clew and fading out across the lower-aft quarter, shears the cloth by about its own angle. At 45° it folded a
+visible dent into the clew corner; at 8° over the lower-aft quarter it bent wm12's lower leech into an S (test 25's
+bulge); at 8° over a whole foot's length from the clew it changed the measured sections up to half height by 3
+points of camber (test 27). In each case it took only 6 to 7° off the sheet's angle; the rest (about 30 to 40° on
+the asymmetrics at their nominal trims) is the measured clew corner against our sheet leads, and a smooth stored
+shape cannot turn it further.
+- **Asymmetric, the AC33 benchmark A-sail** (`data/sails/ac33_asym.kite_shape.json`): measured at AWA 55° only. The
+  reach is the measured surface (55°) with half its foot sag lifted out (`foot_lift` 0.5: the wind-tunnel model's
+  foot dips 0.65 m below the tack on wm7's close reach, the sportsboat kite rides 0.3 m higher); the run (130°) is the
+  same surface 10 % deeper, turned out whole by the core's larger sheet angle at run time like any lofted kite.
+  Between them the run-time blend; beyond, held.
+- **Symmetric, the IACC parametric series** (`data/sails/iacc_sym_series.kite_shape.json`): five sails of the same
+  girth that differ mainly in how close their clews are (foot camber 23 to 45 %): sail I at AWA 60°, II 90°, III 120°,
+  IV 150°, V 180°, neighbours blended by the run-time smoothstep. The rows are the series' horizontal sections, the
+  stripes shares of the luff from the foot (`t = 0.1`) to where its two luffs meet (`t` about 1.004). The series'
+  model leans its luffs in toward the head (the clews about 28° downwind of the head); stood on the sail's luff axis
+  square to its corner plane that lean would tip the level foot down by 2 m on wm21, so its depth is taken along the
+  series' wind direction (`z`) instead of square to the corner plane: `p = T + a e_a + l e_l + n z` (an oblique
+  frame; the same corner map), and the foot and every section stay level with the belly down the wind.
+  On a pole the kite's head stays at the masthead on purpose (2026-11-07): wm21's 12 Metre rule caps the spinnaker
+  halyard at the foretriangle height I (rule 33.2), which the game does not follow, so the kite keeps its size and
+  its head above the forestay.
+
+On wm7 (AC33): the corner map is nearly a plain scale (`a` 0.0318, `l` 0.0350 of the model's millimetres to metres, no
+shear); the outline along the cloth over the luff, measured against the class: leech 0.87 / 0.86, foot 0.59 / 0.56,
+mid girth 0.51 / 0.53 (the AC33 is about 10 % narrower at half height than the class planform; kept). On wm21 (IACC):
+`a` 18.3 to 18.7, `l` 20.8, a shear of up to 0.05 (the series' luffs lean in toward the head); leech and luff 1.00
+both, foot 0.53 / 0.49, mid girth 0.59 / 0.52 (the series is wider in the shoulders; kept). The sidecar's `map` block
+records both outlines.
+
+The surface files are third-party data, resampled once (`python3 -m boatgen.kite_surface ac33 <file.igs>` for the
+AC33 geometry; the series is evaluated from its published equations) and recorded in `docs/THIRD_PARTY.md`;
+`python3 -m boatgen.kite_surface render` draws every surface alone (no boat, plain shaded, three views) to check the
+raw data before it goes on a boat (`docs/design/kite_ac_2026-11-06/raw_*.png`).
+
+**Run time (`SailShape`, native and reference; the generator's preview port in `sail_set.py`).** Per update, with
+`S_m` the lofted shapes at their AWAs `A_m` (rising) and `(a, l, 0)` the rest grid:
+```
+x    = |wrap_pi(awa)|
+L    = S_0 for x <= A_0, S_last for x >= A_last, else S_m + (S_{m+1} - S_m) * smoothstep((x - A_m) / (A_{m+1} - A_m))
+D    = min(F, 1) * loft_depth                     // F: the asymmetric fill of §5.1 (light air)
+sd   = clamp(sin(wrap_pi(beta + awa)) / 0.1, -1, 1) ; side = sd (3 - sd^2) / 2      // the belly on the side the wind
+                                                  // blows it to; through the wind line it goes flat and over
+w_up = 1 - smoothstep((|awa| - 70 deg) / 40 deg)  // forward of the beam (abaft it a luffing kite, in a gybe, only
+                                                  // shivers, and the side still flips round the bow)
+k_f  = I w_up                                     // the luff shiver (sails.md §7): the kite on the wind line, or flown
+                                                  // beyond its usable angle (its flogging share, boat.md §5.8)
+side = side + (sgn(awa) - side) * min(1, 2 k_f)   // a flogging kite keeps its belly to leeward, never flat
+side, the drawn turn (below) : each moves at most at its rate from the last update's (LOFT_SIDE_RATE 2/s: the belly
+                                                  // turns inside out in a gybe over half a second or more)
+b    = 1 - k_f (0.3 + 0.2 sin(phi) + 0.15 sin(2.3 phi + 1))  // the fill breathes, irregular, never empty (0.35 to 1.05)
+fly  = (a, l, 0) + D b (L - (a, l, 0)),  fly.n *= side
+fly.n *= 1 - k_f (0.5 + 0.5 sin(1.7 phi + 0.5)) (1 - uc / 0.35)^2   for uc < 0.35    // the luff collapses, refills
+I2   = 0.33 * flutter_amp * I * (1 + 2 k_f) ;  q = phi - 7 uc   // luffing: the belly breathes, strongest where it is
+fly += (0.1 I2 sin(q) |fly.n|, 0, I2 cos(q) fly.n)              // deep; flogging, three times as hard
+loc  = fly (up), §8.4 hoist / §8.5 drop toward fly (with the tack pin of §7.5)
+                                                  // the swing S and the turn about the (swung) luff as in §7.3:
+ease = the turn further out, about the same luff (below)
+k_e  = smoothstep(|wrap_pi(beta)| / 0.1) * (1 - smoothstep((|wrap_pi(beta)| - 100 deg) / 60 deg))   // the trim and
+                                                  // the ease fade out where sgn(beta) flips (the centreline, round
+                                                  // the bow in a gybe), so the kite does not jump there
+th   = beta - gamma_e + sgn(beta) * k_e * loft_trim
+P''  = R(Lh', T', th + sgn(beta) * k_e * ease) . (S . (T + a Ah + l Lh + n Nh) - T') + T'   // every vertex, one turn
+```
+A kite flown upwind therefore never draws flat or still: it flogs (owner, 2026-11-07), all of it whole-shape terms
+of the stored surface and the flutter phase, and the turn below still keeps it clear of the forestay.
+No row twist on top of the measured, no clearance push, no forestay shift, no clew solve, no `forward` or
+`tack_rise`: the kite moves only as a whole. The tack stays on its fitting and the head at its halyard (the luff axis
+is the turn's axis), the clew where the turn puts it; the sheet runs straight from the placed clew to its block
+(§11.3) and the main stops on it as before (§7.6, with the placed clew).
+
+**The forestay rule (hard, owner 2026-11-07).** No spinnaker cloth is ever aft of or through the forestay, on any
+class, at any AWA or trim in flight: the forestay (its tack fitting to the hounds) passes through
+no part of the kite, and no cloth near it athwartships lies behind it. The head stays at the halyard and the tack on
+its fitting (the sprit end, or the pole end where the core puts it); the halyard is never eased. The kite meets the
+rule by the whole-kite turn below, which on a run eases the sheet and brings the clew and the belly forward round the
+stay; its drop slides the flying shape down the luff (§8.5) instead of relaxing it toward the flat sail. Hoisting and
+dropping are outside the rule (owner, 2026-11-07): the cloth may cross the forestay while it goes up or comes down.
+
+**Clear as a whole.** Where the kite would come within the clearance `c` (§4) of the main, a shown headsail or the
+mast (as §7.4 measures it: horizontal sections, the margin fading at the head and the tack), or within `c_f` of the
+forestay, it is turned about its luff (the line from the tack to the head), as one body, just far enough:
+```
+X(delta) = min over every vertex of x - 1.2 c_P   // 1.2: the horizontal distance keeps a margin over the true one up
+                                                  // by the head, where the sails lean
+x includes, while |β| <= 100° (not while an asymmetric goes round the bow in a gybe, where the cloth sweeps past the
+    stay's head and no turn clears it), how far the vertex lies ahead of the forestay (fwd), less c_f = 0.04 J_b (J_b the foretriangle base; 0.29
+    m on wm21), where it is between the stay's tack fitting and the hounds in height and within 2 c of the stay
+    athwartships (a wall; beside or above it, none)
+turn out (away from the centreline; on a run: the sheet eased, the clew and the belly forward):
+    delta = 0; up to 12 steps: stop when X >= 0; delta = min(delta + (-X) / max(r, 0.5), cap)   // r: the worst
+                                                  // vertex's distance from the luff axis
+    cap 1.8 rad; without a forestay 0.5 rad, and after the first step only the vertices then within 2 c of the
+    worst are looked at again (with it every vertex: the whole kite may come round the stay)
+```
+The turn is solved as it is drawn (out by `sgn(β)` times the fade where `sgn(β)` flips, the same factor that turns
+it, so nothing is solved where nothing would be drawn) and moves at most `LOFT_EASE_RATE` = 0.6 rad/s (34°/s) from
+the last update's (a placement's first update takes it at once): a whole-kite turn is never a jump, even where the
+solve flips between clear and not (2026-11-07: it went from 0 to its 1.8 rad cap and back within a tick in gybes).
+The core's `dt` of the update reaches the shape with its other drivers. The turn is solved every update from
+nothing, so it grows smoothly as the run deepens. On wm21 at TWA 176° (pole 81°,
+kite 79°) it is about 55° (the clew about 7.5 m forward); at TWA 150° about 1°. Leaning the kite forward about its
+foot (the halyard eased) was tried on paper and does not help: the foot, where the stay clips, does not move.
+On wm7 at the optimum trims (12 kn) the reach at AWA 64° (kite 16°, main 10°) needs about 16° of this turn, AWA 80°
+and more none; the largest over test 18's sweep (over-sheeted, the main eased, the jib up) is 27°, and on the closest
+reaches (test 20) it takes the clew up to 2.2 m outboard of the widest beam (the hinge model 1.9 m: it bends the
+leech off the main instead). The forestay needs nothing: tacked to the sprit end ahead of it, the wm7 kite stays at
+least 0.8 m off the forestay (AWA 60° to 150°, the kite at 60 to 130 % of its optimum, 2026-11-03).
+Cost: about 77 µs per update native (the hinge kite 81 µs).
+
+The lofted model replaces §6.3, §7.3's row twist, §7.4 (but the turn above), §7.5's shift and §7.7 for that kite;
+the hoist and drop (§8.4, §8.5), the layers (§9), the sheets (§11.3) and the main's stop (§7.6) are unchanged.
+
 ### 6.4 Symmetric spinnaker
-As §6.3 with `F` from the sheet angle (§5.1: strapped in it goes flat, eased it fills slightly beyond the nominal
-camber, to 29 % at mid height with the defaults), but symmetric fore and aft: the height profile
-`p_i = 1 − 0.45·(2·h_i − 1)²` (deepest at mid height, 0.55 at the foot and the head) and the chordwise profile
+As §6.3 (with the symmetric defaults of the set parameters, §4.1) with `F` from the sheet angle (§5.1: strapped in it goes flat, eased it fills slightly beyond the nominal
+camber, to 34 % at mid height with the defaults), but symmetric fore and aft: the height profile
+`p_i = 1 − 0.3·max(0, 2·h_i − 1)²` (the full depth from the foot to mid height, 0.7 at the head; 2026-10-17, was
+`1 − 0.45·(2·h_i − 1)²` with `camber` 0.26: a real running symmetric spinnaker is as deep in its lower panels as
+anywhere, its foot curving round and forward between the clews, not a flat edge) and the lower panels' belly sags: each vertex's
+height along the luff drops by `0.35·e·max(0, 1 − h_row/0.35)²`, `e` its camber offset (`drow·s·C·prof`), so the foot
+curves round, forward and down between the clews and the chordwise profile
 `4·uc·(1 − uc)` in place of `sin(π·uc^q_i)`; plus a **luff collapse** along the windward edge (column 0, the pole
 side) while it luffs:
 ```
@@ -435,6 +744,29 @@ then the mast: P = P + g * (c_P + smax(x - c_P) - x)
   ease: about 60 µs per flying sail on a 26 × 16 grid (native), with the kite sheeted at the main's angle so that
   most of it is near the main (the whole kite update 83 µs, a wm7 with three sails 100 µs per frame).
 
+**Forward of the forestay** (a flying sail on a pole; 2026-10-17). A real symmetric spinnaker flies well forward
+of the forestay, its shoulders and foot projected ahead of the bow, while the pole end, the head and the clew's
+sheet hold its corners. Placed by the core's angles alone its foot lies across the boat abreast the pole (with
+the pole squared on a run, abreast the mast), up to two metres aft of the forestay on wm9. After the placement and
+before the push above, the sail is shifted forward, row by row (sidecar `forestay_tack` → `hounds`, the stay):
+```
+J_b  = horizontal distance from the mast axis to forestay_tack
+c_s  = max(0.25 * J_b, c),  w_s = 0.6 * J_b
+w_j  = smoothstep(0, 1, uc_j / 0.5) * (1 - 0.3 * smoothstep(0, 1, (uc_j - 0.5) / 0.5))   // none at the luff
+for every vertex P of rows 0 .. last-1 with stay_tack.z <= P.z <= hounds.z and w_j >= 0.25:
+  Q = the stay at P's height;  dy = |dot(P - Q, port)|
+  d = (c_s - dot(P - Q, fwd)) * (1 - smoothstep(0, 1, (dy - w_s) / c_s))   // ahead of the stay by c_s near it
+  D_i = max(D_i, d / max(w_j, 0.5))
+D_i = max(D_i, D_(i+1))                                   // from the head row down: it grows toward the foot
+P   = P + fwd * D_i * smoothstep(0, 1, (1 - h_row_i) / 0.3) * w_j * f_a      // f_a: the flying share of 7.6
+```
+The shift scales with the foretriangle (`J_b`), so every pole class keeps its kite clear by the same proportion; the
+head stays at the halyard and the luff at the pole, the middle of the chord moves forward in full and the clew
+somewhat less, so the sail leans forward from the masthead with its foot well ahead of the bow, as a real one
+does. The rows only move forward, so the sail stays clear of the main and the mast, and the push above still
+follows. The terms are continuous in the placed sail (but at the stay's two ends), so it moves smoothly with trim,
+wind and gybes.
+
 ### 7.5 The tack on its fitting
 A flying sail on a sprit is tacked to the fitting at the sprit end (the generator puts the rest tack there,
 `tools/boatgen/README.md`), and the tack stays on it in every trim, hoist, drop and gybe:
@@ -590,7 +922,9 @@ bundle = (g * (af + sn),  l_min + (l - l_min) * hy,  g * (nf - sn))
 ```
 
 ### 8.5 Spinnaker drop
-The sail slides down the luff and gathers at the tack, fluttering as it comes down.
+The sail slides down the luff and gathers at the tack, fluttering as it comes down. A lofted kite (§6.5) keeps its
+flying shape as it slides (`Tg = (af + W, lf - (thr - l_min), nf + W)` for the cloth still up), so it never relaxes
+across the forestay.
 ```
 thr = l_min + Sl * c ; k = pow(c, 0.3)             // quick to start, then steady
 r = 1 - h
@@ -835,8 +1169,10 @@ first column), so a line moves with the sail as last updated.
 an obstacle: a jib or genoa sheet round the mast front (`0.6 · mast_chord` ahead of the mast axis), a flying sail's
 sheet round the forestay (`0.15 · loa^0.5` m ahead of the `forestay_tack`). The waypoint `W` is where the straight
 line from the clew to the lead crosses the centreline, moved forward to the obstacle's fore-and-aft position when it
-lies aft of it (keeping the crossing's height; the sag and the deck then bring it down); a line whose clew is on its
-lead's side has no waypoint. `W` is continuous as the clew moves, so a tack or gybe moves the line smoothly.
+lies aft of it (keeping the crossing's height; the sag and the deck then bring it down) by a share
+`smoothstep(0, 0.6·s, |clew.x|)` (`s = (loa / 12)^0.7`: from the clew on the centreline to `0.6·s` across it); a line
+whose clew is on its lead's side has no waypoint. `W` is continuous as the clew moves, so a tack or gybe moves the line
+smoothly.
 
 **Outside route.** A flying sail's sheets and the guy run outside everything, as a real kite sheet does: from the clew
 round the leech side of the main and the end of the boom (or, with the clew forward, outside the shrouds and the
@@ -855,7 +1191,15 @@ obstacles (each point with its margin m, model axes as last placed):
 pivot O = (−σ · 0.15 · beam_max, 0, mast_step.z)     // a point inside the boat, a little to the other side
 plan angle about O: theta(p) = atan2(σ · (p.x − O.x), p.z − O.z)   (0 ahead, π/2 abeam on side σ, π astern)
 route(A, B, σ):
-  if |theta(B) − theta(A)| >= π − 0.05: straight                    // never with a lead aft of the mast
+  wide = max(|theta(B) − theta(A)|, |theta(A)|)
+  if wide >= π − 0.05: straight          // never with a lead aft of the mast; nor with A that close to dead astern
+                                         // of O, where its angle flips from π to −π (a pole's end by the mast)
+  r_n = 0.2 + |O.x|
+  if |A − O| <= r_n in plan: straight              // A by the pivot, where its angle is no guide (a pole's end at
+                                                   // the mast)
+  open = max(smoothstep(π − 0.35, π − 0.05, |theta(B) − theta(A)|), smoothstep(π − 0.85, π − 0.05, |theta(A)|),
+             1 − smoothstep(r_n, 2 r_n, |A − O|))
+                                                 // toward any of these the waypoints ease onto the chord
   K = the obstacle points with theta strictly between theta(A) and theta(B) that lie outside the chord A–B (on
       the side away from O), each first eased in:
     under: with y_c the chord's height over the point (lerp(A.y, B.y) at its projection on the chord), the point
@@ -873,6 +1217,8 @@ route(A, B, σ):
         a ring spacing, at most 2.5), reach_i = min(h / 2, l_i, l − l_i), h = the run's length / (free rings − 1):
         the straight tube between the rings either side of a corner (or of a cluster of corners) still keeps m_i
   height of W_i: the straight line's, lerp(A.y, B.y, l_i / l) by plan length along the chain
+  but first each W_i moves (in plan) toward its projection on the chord A–B by `open` (no pop from a route to
+  none), and the heights go by the plan lengths of the chain so eased
 ```
 The working sheet (and the guy) is `route(clew, lead, σ)`; a lazy sheet with a forestay waypoint `W` is
 `route(clew, W', −σ)`, `W'`, `route(W', lead, σ)`, so it passes outside the kite's own side, round the forestay and
@@ -894,7 +1240,8 @@ f_s  = phase in (up, prepare_drop) ? 1 : 0.1          // a hoisting, dropping or
 T    = 5 + 0.35 * q * A * f_s * (1 - I)^2             // N, working sheet or guy; A: the sail's flat area (sidecar
                                                      // area_m2), I: luff_shiver
 w    = 700 * d^2                                      // kg/m, rope of diameter d (m): 0.057 kg/m at 9 mm
-sag  = clamp(w * 9.81 * L / (8 * T) + 0.12 * I^2, 0.0005, 0.25)     // working: depth over span length L
+sag  = min(clamp(w * 9.81 * L / (8 * T) + 0.12 * I^2, 0.0005, 0.25), 0.8 * s / L)
+                                                     // working: depth over span length L, at most 0.8 s m deep
 sag  = 0.22                                          // lazy line (free run); its lead run with T = 5
 sag  = clamp(w * 9.81 * L / (8 * T), 0.0005, 0.25)   // tack line and the lead run, with the working line's T
 ```
@@ -906,13 +1253,50 @@ other without a jump). The lead run uses the same tension over its own length.
 A point at the run fraction `t` (by length along the run's polyline, through its waypoints) is
 ```
 P(t) = R(t) + 4 t (1 - t) * L * sag * (g * cos(psi) + s * sin(psi))
-                + 4 t (1 - t) * 0.15 * L * I * sin(phi - 2 * PI * l / 1.5) * s       // whip of a flogging sheet
+                + 4 t (1 - t) * a_w * sin(phi - 2 * PI * l / lambda) * s           // whip of a flogging sheet
 psi  = 0.6 * I * sin(phi)                            // the sag swings sideways as the clew flogs
+lambda = max(1.5, 8 * L / (n_f - 1))                 // m: at least 8 ring spacings (n_f the free run's rings)
+a_w  = 0.15 * I * min(L, 0.4 * lambda)               // m: at most 6 % of its wavelength
 ```
 with `R(t)` the straight polyline, `g` the unit gravity in the boat frame, `s` the unit side vector square to the run
 and to `g`, `phi` the sail's flutter phase (§5.2), `l` the length from the clew (m). A lazy line swings with
 `0.3 · I` of its sail and does not whip; the tack line neither swings nor whips. The lead run has no swing or whip. A lazy line's free run is at most `0.5` m deep
-(`sag <= 0.5 / L`): a long kite sheet loops, it does not trail in the sea.
+(`sag <= 0.5 / L`): a long kite sheet loops, it does not trail in the sea; a working line's at most `0.8·s` m (a let fly
+sheet hangs, it does not dive along the hull). The whip's wavelength is at least 8 ring spacings and its amplitude at
+most 6 % of it, so the rings sample a smooth wave (before 2026-11-07 the 1.5 m wave of a 20 m kite sheet fell between
+its 1.3 m rings and drew a zig-zag of metres). This is the line's **hanging shape**; the rings follow it as a rope
+(below, "Rope").
+
+**Rope.** The free run's rings are a damped Verlet rope guided by the hanging shape `T_k` (k = 0 .. n−1, the start
+and the anchor its ends), so the line moves continuously however its inputs move: a sail corner jumping, a route
+changing, a flogging clew. Each redraw, with `dt` the time since the last one (each line keeps its rings `x_k`, their
+positions a sub-step earlier `x'_k` and the shape they followed `T'_k`):
+```
+the shape's move:   d_k = T_k - T'_k
+                    r_k = F dt + |T_0 - T'_0| (1 - k/(n-1))^2       // F = 3 s m/s; the start drags the rope after it
+                    move = d_k * min(1, r_k / |d_k|) blended to d_k by w_k        // w_k: wrapped round an obstacle
+                    x_k += move; x'_k += move                  // the rope moves with its shape up to that, at once
+sub-steps of h = dt / ceil(dt * 120):
+  x_k += (x_k - x'_k) * exp(-2 zeta omega h) (at most 4 F h) + (T_k - x_k) * (omega h)^2,  x'_k = the old x_k
+                                                               // omega = 8 rad/s, zeta = 0.5: a damped spring
+  x_k += 0.25 * (D_{k-1} - 2 D_k + D_{k+1}),  D = x - T         // the deviation smoothed along the rope
+  x_k += (T_k - x_k) * w_k                                      // a wrapped ring lies on its obstacle
+  4 passes: a segment longer than the shape's |T_{k+1} - T_k| is pulled back to it (the ends fixed); a shorter one
+            is slack                                            // the rope does not stretch; it pays out with T
+w_k = max over the waypoints j of smoothstep(0.2, 0.6, turn_j) * (1 - smoothstep(2 h_s, 4 h_s, |l_k - l_j|))
+                                                               // turn_j at the waypoint (0 where a leg either side
+                                                               // is under h_s / 4: points eased onto an end), l by
+                                                               // length along the run, h_s the ring spacing
+```
+What the shape moves within the follow speed (a trim, a tack, the boat's motion, the sag easing) the rope follows
+exactly, so a sailed line is its hanging shape; what it moves faster is left as a deviation that the spring pulls back
+in about a third of a second, the smoothing keeps free of zig-zag and the length constraint carries along the rope (a
+clew snatched away drags the rope straight behind it): a damped bending wave. A line is laid on its shape at once
+(`x = x' = T`) when it is shown, at a level change, after `BoatSheets.snap()` (a respawn, a scripted pose, the tests'
+jumps between configs) and when its start jumps more than 0.3 of the run in one redraw (the sail itself jumped: a
+swing across the boat would only show the jump longer). Before 2026-11-07 every line was its hanging shape at each
+redraw, so every jump of a sail corner, a route or a role (a pole's guy becoming its sheet) showed as a jump of the
+whole line.
 
 **Deck.** No part of a line lies below the deck: not a ring, and not the straight tube between two rings. The class's
 **deck height field** is read from the boat's own meshes at load (so any deck or coachroof shape the generator
@@ -920,15 +1304,28 @@ writes is followed): the highest surface over a 2.5 cm grid in model axes of the
 by the low fittings of the `hardware` meshes (hatches, tracks, cleats, padeyes: a fitting counts where it stands at
 most `0.07` m above the deck there; winches, stanchions and blocks stand taller and do not), extended `0.2` m out
 over the hull side at the height of the nearest deck edge (a line drapes over the toe rail instead of hanging through
-the topsides), and then widened by a max filter of one cell (`ρ = 0.025` m). A line is then laid on it in two
-steps:
+the topsides), and then widened by a max filter of one cell (`ρ = 0.025` m). Beyond the skirt it **falls away** for
+10 more cells, each 0.1 m below its highest neighbour (4 m per m, the hull side, steep but no cliff: a rope swinging out
+over the rail falls away from it instead of popping off the field), before the widening. A line's start is put on the
+field at least (`y = max(y, H + r)`: a sail coming down into the boat). A line is then laid on it in three steps:
 ```
-every ring of a free or lead run except its ends: y = max(y, H(x, z) + r)             // H: the field, bilinear
+every ring of a free or lead run except its ends: lift_k = max(H(x, z) + r - y, 0)     // H: the field, bilinear
+  and lift_k = max(lift_k, lift_{k±1} - |x_k - x_{k±1}|) both ways, y += lift_k
+                                                    // a ring lifted onto the deck lifts its neighbours by as much
+                                                    // less 1 m per m: the rope lies over a rail or a cabin edge and
+                                                    // falls away from it, it does not dive between rings on and off
 drape, once over each run (its end rings fixed; a lift only raises the tubes either side, so a point once clear stays
   clear): for each pair of rings k, k + 1, at n = ceil(plan length / 0.025)
   points f = j / n along the straight tube (j = 1 .. n − 1):
     d = H(p) + r − p.y; when d > 0 lift ring k by d (1 − f) / D and ring k + 1 by d f / D, D = (1 − f)^2 + f^2
-    (a fixed ring takes no lift, the other then takes all of it: the least lift that puts that point on the deck)
+    (a fixed ring takes no lift, the other then takes all of it: the least lift that puts that point on the deck);
+    a fixed end under the field, or below a rise of it steeper than 0.5 m per m of the tube (a clew down the hull
+    side), lets its tube in by its depth under the field where the tube first meets it, fading along it, and the
+    ring next to it goes no higher than r over the highest field under the tube (the rise bends the tube, it does
+    not throw the ring up)
+a lead run then bridges as a taut string: every ring up to the upper hull of its rings over the run's plan length
+  (the sheet between two blocks under the line's load goes straight over a coaming or a winch base, it does not dip
+  between them; its sag gives way to it)
 ```
 Since the field is widened by the drape's step, a straight tube clear of the field at its sample points is clear of
 the true surface between them (within a few mm at a vertical edge): the line lies along the side deck and the foredeck, over the
@@ -957,7 +1354,8 @@ lines and 60°), thin to 9.4 px (about 100 m), none beyond. Per line full: 16 ri
 run, 24 on the drum and 6 on the tail; thin: 8 and 2 rings, 4 sides, no drum turns or tail. A line takes up to 16
 waypoints (`SheetRopes.update`'s `ways`: that many slots per line, unused ones NaN; the headsail lines one). Cost
 (native, debug build, best of batches): a wm7 with jib and kite about 75 µs per redraw with the outside route and the
-drape (about 58 µs before them): the route about 6 µs, the drape about 6 µs.
+drape (about 58 µs before them): the route about 6 µs, the drape about 6 µs. The rope ("Rope") adds about 5 µs (2 sub-steps
+at 60 fps, 16 rings, 5 lines; the test's cost pose 44 µs per redraw on an M-series Mac, as before it).
 
 ### 11.4 Levels of detail
 One detailed model per class (`<id>.glb`; `tools/boatgen/README.md` "The game model"), and the engine simplifies it
@@ -966,8 +1364,9 @@ mesh the coarsest version whose error stays under the viewport's mesh LOD thresh
 `water_render.md` §7). No hand-made coarser models and no distance switches. The performance comes from fewer
 pieces and materials:
 - **Nodes**: `body` (hull, deck, keel, mast, rigging and the static hardware, one mesh), the moving parts `rudder`
-  (with the tiller), `wheel`, `boom`, `mainsheet`, `pole`, and the sails; each node is one surface. A boat at chase
-  range is 4 to 6 draws without the sails (wm7 4: body, rudder, boom, mainsheet; wm12 5 with the wheel) and 6 to 8
+  (with the tiller), `wheel` (and `wheel_2` on a twin-wheel class), `boom`, `mainsheet`, `pole`, and the sails; each
+  node is one surface. A boat at chase range is 4 to 6 draws without the sails (wm7 4: body, rudder, boom,
+  mainsheet; wm12 5 with the wheel; wm16 6 with twin wheels) and 6 to 8
   with the sails shown. The moving parts are their own nodes and follow the helm and the sail angles at every
   distance.
 - **One material**: every opaque surface but the sails is drawn with one material per boat,
@@ -1099,8 +1498,8 @@ Flutter phase `φ = 0` unless stated.
     and against the sun.
 17. **Camber.** Rectangle, asym defaults, `aws` 6 kn, `awa` 90° and 150° (`β` at the leeward optimum): the largest
     distance of a row from its luff–leech line over its chord is 0.20–0.30 at mid height and smaller at the foot
-    and the head (asymmetric 0.23 and 0.25 at mid height, 0.19 and 0.21 on the foot); symmetric the same at full
-    fill (at most 0.30); a code zero (`camber` 0.12) at `β` 25°, 40° and
+    and the head (asymmetric 0.23 and 0.25 at mid height, 0.19 and 0.21 on the foot); symmetric the same at mid
+    height at full fill (at most 0.30) but at least 0.9 of it on the foot (§6.4: a deep foot) and less at the head; a code zero (`camber` 0.12) at `β` 25°, 40° and
     60° 0.07–0.12, never above 0.12.
 18. **Clearance.** On the generated `wm7` and `wm12` (both kites and the code zero), over TWA 60–180° (20° steps),
     TWS 6, 12, 22 kn, both tacks and the trims optimum, 15 % over-sheeted and 20 % eased (apparent wind from the
@@ -1132,9 +1531,12 @@ Flutter phase `φ = 0` unless stated.
     scripted tack and gybe (no vertex of a line moves more than `0.05·Sa` of its sail between frames at 60 fps, away
     from the sag easing); a trimmed sheet (`I = 0`, 10 kn) sags under 1 % of its span and a flogging one (`I = 1`)
     over 8 %; a lazy line never lies below the deck height field; a sail `down` hides its lines; native and
-    reference agree within 1e-4 m (lines, routes and the deck field). **Clearance**: over a sweep of configs and
+    reference agree within 1e-4 m (lines, routes and the deck field, and the rope's motion over 2 s with a flogging
+    clew, a waypoint appearing and a jump of the clew). **Clearance**: over a sweep of configs and
     trims (wm7 and wm12, jib up and down, kite up, TWA 60° to 170° on both tacks, the trims optimum, 15 % over-sheeted
-    and 25 % eased, and a scripted gybe and tack), no straight tube between two rings of a flying sail's sheet comes
+    and 25 % eased, each jumped to as a steady state: the lines laid on their shapes, `BoatSheets.snap()`, and the
+    kite's turn not rate-limited (§6.5; 2 frames after a jump a rate-limited kite is still turning); and a scripted
+    gybe and tack, sailed through with the rate limit), no straight tube between two rings of a flying sail's sheet comes
     within the rope radius of a triangle of the main's or the shown headsail's placed mid-surface or of the boom's
     box, and every lazy line, sampled every 2 cm along its tube, lies at or above the true top of the deck (the
     model's deck triangles); through the gybe and a kite trimmed from 60 % to 130 % of its optimum no ring
@@ -1167,6 +1569,58 @@ Flutter phase `φ = 0` unless stated.
     at each vertex, signed about the clew corner's normal, changes by at most 3° from one vertex to the next (no kink)
     and changes sign at most once outside a 0.5° dead band (no bulge; the 2026-10-10 clew turn fails it). The test
     prints the largest angle and turn step found.
+
+26. **Kite set parameters.** With no `set` block every class draws as before WM-173 (tests 7 to 25 and 19
+    unchanged). On the rectangle, native against reference with a non-default value of every key of §4.1 (both kites,
+    sprit and pole) over random drivers, within 1 mm. The generator's two set test classes (`test_set_asym` on a
+    sprit, `test_set_sym` on a pole, every key away from its default) pass test 19. The kite tuner, headless
+    (`game/tests/kite_tuner_test.gd`): moving a slider changes the drawn kite, Reset to defaults gives back the
+    default shape, and Save then a reload of the class file gives back the same values (and an unchanged class file
+    when every value is back at its default).
+    The lofted model (§6.5) on the leaning rectangle with a synthetic two-AWA loft: `loft_depth` and `loft_trim`
+    move the kite, the tack and the head stay where they are hoisted, and native against reference over random
+    drivers in every phase (hoist, drop) with the clearance on, within 1 mm. The tuner on wm7 (lofted): only the
+    loft's sliders, the switch to the hinge model and back, Save writes `model` and the keys, and back at the
+    defaults the class file is unchanged byte for byte.
+
+27. **Lofted kite against its sections.** On the generated `wm7` (`model` `loft`). From a surface file (the AC33,
+    2026-11-06): through BoatView (native and reference), the kite alone and full at the file's first AWA on both
+    tacks, at heights 1/6 to 5/6 the drawn row's camber and draft are within 0.025 and 0.05 of the measured surface's
+    row at that stripe (computed from the file's grid the same way). From a sections file (the J/80): through
+    BoatView (native and reference), the kite alone and full at AWA 64°, 94° and 124° on both tacks: at each measured
+    section's height (between the rows either side) the drawn row's camber (its largest distance from its chord over
+    the chord), draft and twist (its chord's horizontal angle from the foot's, to leeward) are within 0.025, 0.05 and
+    2.5° of the measured (half way: the two shapes' numbers blended by the smoothstep of §6.5). The test prints the
+    table. On a lofted kite tests 8, 20 and 25 read: 8, every inner vertex on the downwind side of the vertical plane
+    through its row's chord, with `β` at most the kite's `sheet_max` (64°; test 9 takes it round the bow); 20, the
+    clew at most `0.32·LOA` outboard (the kite is cleared of the main by turning it out whole); 25, the sheet at most
+    50° off the clew's bisector over the whole sweep of trims (the clew is set once per measured AWA at its nominal
+    trim, not every update) and the foot and lower leech fair with turn steps up to 4° (the clew hook) and no bulge.
+
+28. **The forestay rule.** On every class with a spinnaker (wm7, wm9, wm10, wm12, wm16, wm21), through BoatView
+    (native), the kite up at AWA 60° to 180° in 10° steps on both gybes, sheeted at 60, 85, 100 and 130 % of its
+    optimum (hoisting and dropping are outside the rule): the forestay passes through no triangle of the
+    kite, and no vertex within 0.5 m of it athwartships, between its ends in height, lies less than 0.05 m ahead of
+    it; and the same with the luff shivering in full (flogging, §6.5) at AWA 60° to 100°, over several flutter
+    phases. The test prints the smallest such distance per kite.
+29. **Gybes move continuously.** On the core, every class with a spinnaker settled on a broad reach (TWA 150°) with
+    the kite up gybes to the other broad reach in 8 and 20 kn, both ways, with the auto helm and with the helm set
+    and held until the new course is near: every tick no kite vertex, the clew or the pole end moves more than
+    `2 sqrt(g LOA) dt` (native, the turn's rate on, as in the game).
+
+30. **Ropes through the edge cases.** On every class (wm7, wm9, wm10, wm12, wm16, wm21), native, sailed on the core
+    at 12 kn and drawn through BoatView at 60 frames a second as the scene does: a kite hoist and the old headsail's
+    drop after it, the kite held upwind at TWA 70° and 45° with its clew flogging, a gybe at TWA 145°, let fly and
+    back, over-sheeted and fully eased, the drop (peeled to the headsail) and a tack. Every frame, every shown line's
+    free and lead rings: the bend between neighbouring segments away from a contact (a ring within a ring spacing in
+    plan of one of its waypoints, round the forestay, the mast, the boom end; segments under 0.15 m; the line's first
+    rings while its sail corner lies under the deck), the move of a ring beyond the move its place between the ends
+    would make (`|Δx_k| − (1 − k/(n−1))·|Δx_0|`, frames in which the start jumps more than 0.3 of the run counted
+    apart), the free run's segments against its mean spacing (off by more than 5 cm; not a segment across a contact,
+    which cuts its corner) and NaNs. Sailing: bends at most
+    50°, jumps at most `0.35·s` m a frame, segments 0.3 to 1.5 of the spacing; through a hoist or drop (the sails
+    themselves jump and a clew dives under the deck): 90°, `1.6·s` m, 0.3 to 3.5. No NaN. The test prints each
+    scenario's worst numbers and where (`tests/ropes_test.gd -- probe` prints them without the limits).
 
 ## 13. Dependencies and open points
 
@@ -1210,7 +1664,9 @@ counts an asymmetric with `SHW/SFL` above 0.85 as the normal case (certificate n
 
 ### 14.2 Asymmetric spinnaker flying shape
 
-Measured on a J/80 at full scale by photogrammetry (Deparday et al. 2016, table 3; camber and draft over the
+Measured on a J/80 at full scale by photogrammetry (Deparday J., Bot P., Hauville F., Augier B., Rabaud M., "Full-scale
+flying shape measurement of offwind yacht sails with photogrammetry", Ocean Engineering 127 (2016) 135-143, table 3;
+the lofted model of §6.5 is built from these numbers, `data/sails/j80_deparday2016.kite_shape.json`; camber and draft over the
 section's chord, twist the horizontal angle of the section's chord from the foot's, entry the angle between the luff
 tangent and the chord):
 
@@ -1373,3 +1829,18 @@ ORC certificate data (`data.orc.org`, boat RMS files) for the J/121, J/122, J/12
 [North Sails Melges 24 tuning guide](https://www.northsails.com/sailing/en/resources/melges-24-tuning-guide),
 [Yachting World, spinnaker trim](https://www.yachtingworld.com/features/sail-faster-sail-safer-advanced-techniques-series-part-9-spinnaker-trim-76224),
 [UK Sailmakers, spinnaker design brief](https://www.uksailmakers.com/2023/10/02/spinnaker-design-technical-brief-in-seahorse-magazine/).
+
+### 14.7 Measured kite surfaces (2026-11-06)
+
+Complete measured 3D flying shapes, the sources of §6.5's surface source (the research notes:
+`docs/design/kite_research/flying_shapes_2026-11.md`, sections 6 and 7):
+
+| kite | what it is | source | licence | used for |
+| --- | --- | --- | --- | --- |
+| AC33 benchmark asymmetric spinnaker | the flying shape at its optimum AWA 55°, measured by photogrammetry in the Auckland twisted-flow wind tunnel and built as a rigid 1:106 model (span 300 mm, 16° twist foot to head; 510 m² full size) | Arredondo-Galeana A., Viola I. M. (2020), *PIV dataset for near wake of spinnaker: Vortex flows of downwind sails*, University of Edinburgh DataShare, https://doi.org/10.7488/ds/2857, file `Geometries/IGS_format/Spinnaker_high_twist_16deg.igs`; Viola I. M., Flay R. G. J. (2011), Ocean Engineering 38, 1733-1743; Arredondo-Galeana A. (2019), PhD thesis, University of Edinburgh, http://hdl.handle.net/1842/36074 | CC-BY 4.0 | wm7 (`ac33_asym`) |
+| IACC parametric symmetric spinnaker series, sails I to V | rigid 1:25 wind-tunnel models in closed form, the same girth, foot camber 23.0, 28.5, 34.8, 39.8, 44.6 % | Moore P. (2004), ME thesis, University of Auckland; Lasher W. C., Richards P. J. (2007), Journal of Ship Research 51(1), 22-38, https://doi.org/10.5957/jsr.2007.51.1.22; equations and coefficients as reprinted in Peart T. (2022), PhD thesis, University of Auckland, appendix A, https://researchspace.auckland.ac.nz/handle/2292/64018 | published equations (cited) | wm21 (`iacc_sym_series`) |
+
+The AC33 model is solid (about 3 mm thick inside, bevelled to 10 mm at the edges); the surface used is its outer
+(leeward, convex) face, the largest of its 36 trimmed NURBS faces; the mounting bosses and the edge faces are left out.
+Along the cloth: luff 330.5 mm, leech 288.5 mm, foot 193.6 mm (leech / luff 0.87, foot / luff 0.59), deepest about
+0.40 of the tack-clew distance. The series reproduces Peart's foot cambers to 0.1 % (`tests/test_kite_surface.py`).

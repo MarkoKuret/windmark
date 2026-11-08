@@ -157,6 +157,7 @@ const CLASS_LINES := {
 	"wm12": "Fast one-design keelboat for a crew of eight: code zero and asymmetric kite, wheel.",
 	"wm16": "Grand prix racer: a powerful rig, a big asymmetric kite, a crew of thirteen, twin wheels.",
 	"wm21": "Classic yacht: long and elegant, genoa and symmetric kite, a crew of eleven, wheel.",
+	"wmc": "Sport catamaran: two light hulls, trapezes, a gennaker on a bowsprit, tiller bar.",
 }
 
 ## One character line per shipped venue (menus.md §1.1, the Venue step); a venue without one gets its briefing tag.

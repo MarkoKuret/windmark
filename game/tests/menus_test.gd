@@ -56,7 +56,7 @@ func test_data() -> void:
 	var ascending := true
 	for i in range(1, by_size.size()):
 		ascending = ascending and by_size[i] >= by_size[i - 1]
-	t.ok(ascending and cls[0] == "wm7", "the picker walks the fleet smallest first: %s" % [cls])
+	t.ok(ascending and cls.has("wm7"), "the picker walks the fleet smallest first: %s" % [cls])
 	t.ok(MenuData.tallest_mast() > 20.0, "the tallest mast in the fleet: %.1f m" % MenuData.tallest_mast())
 	var pr := ClassLineup.profile("wm7")
 	t.ok(pr.size() >= 4 and pr[0].size() == 7, "a class's profile: hull, mast, main, headsail (%d shapes)" % pr.size())

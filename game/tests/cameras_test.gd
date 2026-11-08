@@ -13,6 +13,7 @@ func _init() -> void:
 	test_onboard_side()
 	if CoreSimSource.available():
 		test_onboard_classes()
+		test_cat_rudders()
 	else:
 		t.ok(false, "the GDExtension is not loaded: the onboard eye on the generated classes skipped")
 	test_aerial_up()
@@ -393,6 +394,47 @@ static func _clearance(p: Vector3, tris: Array) -> float:
 		best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, b, c)))
 		best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, c, a)))
 	return best
+
+
+## WM-167: a catamaran's two rudders turn with the helm about their own stocks (sidecar rig.rudders, as twin
+## rudders), and the tiller bar (node `rudder`, rig.tiller_bar) rides on the two tiller arms: moved, not turned,
+## to port at h > 0 (the arms swing to port), each arm's turned end where the bar's joint has gone.
+func test_cat_rudders() -> void:
+	t.begin("5c a catamaran's rudders and tiller bar follow the helm")
+	var sim := CoreSimSource.new()
+	sim.settings = {"wind_speed": 6.0, "wind_from": 0.0, "shift_preset": 0, "puffs": false, "seed": 11}
+	if not t.ok(sim.create(), "wmc: core created"):
+		return
+	var info := sim.class_info(sim.add_boat("wmc", 0.0, 0.0, 0.0))
+	var bv := BoatView.create(info, info.rudder_max)
+	var rig: Dictionary = info.physics.get("rig", {})
+	if not t.ok(rig.has("rudders") and rig.has("tiller_bar") and bv._rudder != null, "wmc: rudders and tiller bar"):
+		bv.free()
+		return
+	for lv in bv.levels:
+		t.ok((lv["blades"] as Array).size() == 2, "wmc: two rudders on every level")
+	var arm := Frames.body_to_model(BoatView._vec(rig["tiller_bar"]["arm"]))
+	for h in [0.5, -1.0]:
+		bv._turn_rudders(h)
+		var bar := bv._rudder
+		for b: Dictionary in bv._blades:
+			var n := b["node"] as Node3D
+			var want := (b["rest"] as Transform3D).basis * Basis(b["axis"], h * info.rudder_max)
+			t.ok(n.transform.basis.is_equal_approx(want), "wmc: %s turned by the helm %.1f" % [n.name, h])
+			t.ok(((n.transform.basis * Vector3.FORWARD).x < 0.0) == (h > 0.0),
+				"wmc: %s trailing edge to %s" % [n.name, "starboard" if h > 0.0 else "port"])
+		t.ok(bar.transform.basis.is_equal_approx(bv._rudder_rest.basis), "wmc: the tiller bar does not turn")
+		var moved := bar.transform.origin - bv._rudder_rest.origin
+		t.ok((moved.x > 0.05) == (h > 0.0) and absf(moved.x) > 0.05,
+			"wmc: the tiller bar moved to %s (%.3f m)" % ["port" if h > 0.0 else "starboard", moved.x])
+		for b: Dictionary in bv._blades:
+			var n := b["node"] as Node3D
+			var end_now := n.transform * arm
+			var end_rest := (b["rest"] as Transform3D) * arm
+			t.ok((end_now - end_rest).is_equal_approx(moved), "wmc: %s's tiller arm stays on the bar" % n.name)
+	bv._turn_rudders(0.0)
+	t.ok(bv._rudder.transform.is_equal_approx(bv._rudder_rest), "wmc: the bar back at rest with the helm centred")
+	bv.free()
 
 
 func test_aerial_up() -> void:

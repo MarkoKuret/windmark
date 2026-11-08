@@ -12,8 +12,9 @@ so the engine, the VPP and the livery tools read a catamaran as they read a mono
   face, so the starboard band is on both starboard-facing sides and text reads bow-first everywhere;
 - the deck node holds both hull tops (plan-view uv1 over the whole boat) and the transoms (each its own copy of the
   transom frame, so both carry the transom name panel);
-- the rudders and the tiller bar are static (part of the body): one rudder node cannot turn two rudders about two
-  stocks.
+- each rudder is its own node (`rudder_port`, `rudder_starboard`) turning about its stock, as a monohull's twin
+  rudders (sidecar `rig.rudders`); the tiller bar and its extension are the node `rudder`, which the two tiller arms
+  carry sideways without turning it (sidecar `rig.tiller_bar`).
 """
 import copy
 
@@ -511,13 +512,15 @@ class CatBoat(Boat):
         self.mainsheet_ends = (self.ms_lower, self.rig.ms_upper, 0.0, 0.9)
         self.lifelines = []
         self.rope_paths = []
-        self.pivots = {"boom": self.rig.gooseneck}
+        self.parts.update(self.rudder_nodes)
+        self.parts["rudder"] = self.bar_part
+        self.pivots = {**self.rudder_stocks, "rudder": self.bar_pivot, "boom": self.rig.gooseneck}
         for name, sail in self.sails.items():
             self.parts["sail_" + name] = sail.part()
 
     def _hardware(self):
-        """Beams, dolphin striker, trampoline, traveller, sheet blocks, the rudders with their tiller bar and the
-        daggerboard tops (static: the body node)."""
+        """Beams, dolphin striker, trampoline, traveller, sheet blocks, the gudgeons and the daggerboard tops (static:
+        the body node); the rudders and the tiller bar on their own (rudder_nodes, bar_part)."""
         d, h, app = self.deck, self.hull, self.app
         c = self.c
         p = Part()
@@ -594,10 +597,12 @@ class CatBoat(Boat):
         # cleats the sheets end at (the engine draws the sheet clew -> lead -> cleat)
         self.jib_cleat = np.array([xj - 0.35, 0.18 * c, float(d.tramp_z(xj - 0.35, 0.18 * c)) + 0.05])
         self.kite_cleat = np.array([d.x_rb + 0.6, 0.55 * c, float(d.tramp_z(d.x_rb + 0.6, 0.55 * c)) + 0.05])
-        # ---- rudders and the tiller bar (static)
+        # ---- rudders and the tiller bar: the gudgeons on the transoms are the body's; each rudder (blade, head,
+        # pintle straps, tiller arm) is its own node turning about its stock, and the tiller bar with the extension is
+        # the node `rudder`, carried sideways by the two arms (a parallelogram: the bar moves, it does not turn)
         s = (h.L / 12) ** 0.7
+        p.extend(self._both(hardware.rudder_fittings(app, None, h, s)))
         rud = app.rudder_part()
-        rud.extend(hardware.rudder_fittings(app, None, h, s))
         arms = Part()
         pv = np.asarray(app.tiller_pivot, dtype=np.float64)
         arm_end = pv + np.array([0.42, 0.0, 0.10])
@@ -605,17 +610,21 @@ class CatBoat(Boat):
         arms.add("carbon", sweep(path, rounded_rect(0.035, 0.03, 0.01, 2), up=np.array([0, 0, 1.0])), tag="tiller_arm")
         arms.attach("tiller_arm", "rudder_head")
         rud.extend(arms)
-        self.parts_rudders = self._both(rud)
-        p.extend(self.parts_rudders)
+        stock = np.asarray(app.rud_stock, dtype=np.float64)
+        self.rudder_nodes = {"rudder_port": _shift(rud, c), "rudder_starboard": _shift(rud, -c)}
+        self.rudder_stocks = {"rudder_port": stock + [0.0, c, 0.0], "rudder_starboard": stock + [0.0, -c, 0.0]}
+        self.tiller_arm = arm_end - stock          # each arm's end from its stock (the bar's joint)
+        self.bar_pivot = np.array([arm_end[0], 0.0, arm_end[2]])
+        bar = Part()
         cb = np.array([[arm_end[0], -c, arm_end[2]], [arm_end[0], c, arm_end[2]]])
-        p.add("carbon", tube(cb, 0.016, 10), tag="tiller_bar")
-        p.attach("tiller_bar", "tiller_arm")
-        # tiller extension from the bar's middle, lying forward over the trampoline
+        bar.add("carbon", tube(cb, 0.016, 10), tag="tiller_bar")
+        # tiller extension from the bar, lying forward over the trampoline
         a = np.array([arm_end[0], -0.25 * c, arm_end[2] + 0.01])
         b = np.array([arm_end[0] + 1.05, -0.38 * c, float(d.tramp_z(arm_end[0] + 1.05, -0.38 * c)) + 0.05])
-        p.add("rubber", superellipsoid_box((0.04, 0.035, 0.035), 0.6, 8, 5, center=a), tag="tiller_joint")
-        p.add("carbon", tube(np.array([a, b]), 0.012, 8), tag="tiller_extension")
-        p.add("rubber", tube(np.array([b - 0.12 * normalize(b - a), b]), 0.016, 8), tag="tiller_grip")
+        bar.add("rubber", superellipsoid_box((0.04, 0.035, 0.035), 0.6, 8, 5, center=a), tag="tiller_joint")
+        bar.add("carbon", tube(np.array([a, b]), 0.012, 8), tag="tiller_extension")
+        bar.add("rubber", tube(np.array([b - 0.12 * normalize(b - a), b]), 0.016, 8), tag="tiller_grip")
+        self.bar_part = bar
         # ---- daggerboard tops: the case's lip on the hull top and the board's head standing proud of it
         le, cr = app.fin_le_root, app.fin_cr
         xm = le[0] - 0.5 * cr
@@ -691,6 +700,8 @@ class CatBoat(Boat):
             parts["rigging"] = rig.rigging_part()
             parts["boom"] = rig.boom_part()
             parts["hardware"] = self._hardware()
+            parts.update(self.rudder_nodes)
+            parts["rudder"] = self.bar_part
             parts["mainsheet"] = hardware.mainsheet_tackle(self.ms_lower, rig.ms_upper, 0.9)
         body = Part()
         for name in self.BODY:
@@ -947,12 +958,18 @@ def perf_inputs(boat):
 
 
 def rig_data(boat):
-    """physics.rig_data, with the starboard hull's rudder stock (both rudders under `rudders`)."""
+    """physics.rig_data, with both rudders under `rudders` (each blade's node, stock and axis, as a monohull's twin
+    rudders), `rudder_stock` the tiller bar's middle (the node `rudder`) and `tiller_bar` how the bar moves."""
     from .physics import rig_data as mono, to_body
     d = mono(boat)
     ox = boat.origin_x()
-    st = np.asarray(boat.app.rud_stock, dtype=np.float64)
-    d["rudders"] = [_r(to_body((st + [0, c, 0])[None], ox)[0], 4) for c in (boat.c, -boat.c)]
-    d["rudder_stock"] = d["rudders"][1]
+    g = lambda p: _r(to_body(np.asarray(p, dtype=np.float64)[None], ox)[0], 4)
+    d["rudders"] = [{"node": n, "stock": g(boat.rudder_stocks[n]), "axis": [0.0, 0.0, 1.0]}
+                    for n in ("rudder_port", "rudder_starboard")]
+    d["rudder_stock"] = g(boat.bar_pivot)
+    # the bar rides on the two tiller arms: helm h turns the arms by h * rudder_max about the stock axis and moves
+    # the bar (node `rudder`) by the turned arm less the arm at rest, without turning it
+    arm = np.asarray(boat.tiller_arm, dtype=np.float64)
+    d["tiller_bar"] = {"node": "rudder", "arm": [_r(float(arm[0]), 4), _r(float(arm[1]), 4), _r(float(arm[2]), 4)]}
     d["trapeze"] = [_r(to_body(b[None], ox)[0], 4) for side in (1.0, -1.0) for _, b in boat.rig.trapeze_points(side)]
     return d

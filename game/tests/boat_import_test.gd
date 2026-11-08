@@ -291,9 +291,8 @@ func _test_model(id: String) -> void:
 	_check(st["shadow"] > 0 and st["shadow"] < 1000, "%s: a shadow proxy of %d triangles" % [id, st["shadow"]])
 	_check(parts.has("boom") and (parts["boom"] as Node).find_child("shadow_boom", false, false) != null,
 		"%s: the boom's shadow proxy swings with the boom" % id)
-	# a catamaran's two rudders are static (boatgen cat.py): one node cannot turn two rudders about two stocks
-	var moving := ["boom", "mainsheet"] if _is_cat(boat) else ["rudder", "boom", "mainsheet"]
-	for mv in moving:
+	# a catamaran's tiller bar is the node `rudder`, its rudders `rudder_port` and `rudder_starboard` (boatgen cat.py)
+	for mv in ["rudder", "boom", "mainsheet"]:
 		_check(parts.has(mv), "%s: the moving part %s is its own node" % [id, mv])
 	print("  %d surfaces + %d sails, %d model triangles, %d vertices, shadow proxy %d" % [st["surfaces"],
 		st["sail_surfaces"], st["triangles"], st["vertices"], st["shadow"]])

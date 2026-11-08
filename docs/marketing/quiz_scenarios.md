@@ -49,7 +49,7 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
   in line on the same course, Swift a few metres behind. Firecrest sails with no jib (lost it, or dropped it) and is
   about 0.3 m/s slower. Swift holds her course and closes on Firecrest's transom.
 - **Freeze frame:** 17.0 s. Swift's bow under a metre from Firecrest's transom, both on the same heading.
-- **Engine's call:** Swift penalised, rule 12, at 19.0 s (the warning shows from 14.6 s). Swift's bow touches
+- **Engine's call:** Swift penalised, rule 12, at 19.0 s (the warning shows from 14.7 s). Swift's bow touches
   Firecrest's stern at 20.5 s, softly (no damage).
 - **HUD rule text:** `Boat clear astern keeps clear`; feed line `Swift penalised, rule 12 (Firecrest)`.
 - **Answer text:** Swift is wrong. Both boats are on the same tack and not overlapped: Swift is clear astern, and a

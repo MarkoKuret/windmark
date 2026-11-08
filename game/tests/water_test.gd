@@ -393,6 +393,96 @@ func check_bow_spray() -> void:
 
 ## A Sea with SeaWakes but no boat has no wake buffer; the first boat makes it, removing it drops it, and a tier
 ## change drops it until wakes are drawn again.
+## §5 "Per hull", §9 test 6: a catamaran sailing north at speed lays a bow and a transom ribbon from each hull, at the
+## hull's y and none between the hulls; heeled with the windward hull clear of the water, only the leeward hull lays
+## visible rows; on tier M it takes two of the seven places. A monohull's wake has one pair of ribbons.
+func check_cat_wakes() -> void:
+	var holder := Node3D.new()
+	var sea := Sea.new()
+	sea.quality = SeaQuality.Tier.H
+	holder.add_child(sea)
+	var wakes := SeaWakes.new()
+	wakes.use_reference = true   # the rows read on the references (the native ribbons draw the same, wakes_native_test)
+	holder.add_child(wakes)
+	wakes.sea = sea
+	root.add_child(holder)
+	seed(7)
+	wakes._rng.seed = 7
+	var c := 1.1
+	var v := 6.0
+	var cat := {"z": 0.0, "psi": 0.0, "heel": 0.0, "pitch": 0.0, "lwl": 5.92, "bwl": 0.34, "transom_width": 0.3,
+		"bow_x": 2.96, "stern_x": -2.96, "own": true, "hulls": PackedFloat32Array([c, -c]), "draft": 0.19}
+	var mono := {"z": 0.0, "psi": 0.0, "heel": 0.0, "pitch": 0.0, "lwl": 6.8, "bwl": 2.2, "transom_width": 1.6,
+		"bow_x": 3.4, "stern_x": -3.4, "own": false}
+	for f in 120:
+		var t := f / 60.0
+		sea.render_time_ms = 1000.0 * t
+		sea.update_frame(Vector3(0.0, 5.0, -v * t + 15.0))
+		cat["x"] = 0.0
+		cat["y"] = v * t
+		wakes.update_boat(0, cat.duplicate())
+		mono["x"] = 30.0
+		mono["y"] = v * t
+		wakes.update_boat(1, mono.duplicate())
+		wakes._process(1.0 / 60.0)
+	var ribs: Array = wakes.boat_ribbons(0)
+	check(ribs.size() == 4 and wakes.boat_ribbons(1).size() == 2,
+		"cat wakes: a bow and a transom ribbon per hull (%d), a monohull's pair (%d)" % [ribs.size(), wakes.boat_ribbons(1).size()])
+	# heading north: port is west (-x); hull 0 is the port hull, its ribbons first
+	var near_ok := true
+	var between := 0
+	for k in ribs.size():
+		var want := -c if k < 2 else c
+		var rib: WakeRibbonRef = ribs[k]
+		for row in rib.rows:
+			var px: float = (row["p"] as Vector2).x
+			near_ok = near_ok and absf(px - want) < 0.05
+			if absf(px) < 0.5 * c:
+				between += 1
+	check(near_ok and between == 0, "cat wakes: every row on its hull's line (x = -/+%.1f m), none between the hulls" % c)
+	# heeled to starboard 0.3 rad with the port hull clear (the centreline risen by c sin(heel)): only the starboard
+	# hull's new rows are visible
+	cat["heel"] = 0.3
+	cat["z"] = c * sin(0.3)
+	var t0 := 2.0
+	for f in 60:
+		var t := t0 + f / 60.0
+		sea.render_time_ms = 1000.0 * t
+		sea.update_frame(Vector3(0.0, 5.0, -v * t + 15.0))
+		cat["y"] = v * t
+		wakes.update_boat(0, cat.duplicate())
+		wakes._process(1.0 / 60.0)
+	var vis := [0, 0, 0, 0]
+	for k in ribs.size():
+		for row in (ribs[k] as WakeRibbonRef).rows:
+			if row["t"] > t0 + 0.2 and row["visible"]:
+				vis[k] += 1
+	check(vis[0] == 0 and vis[1] == 0 and vis[2] > 10 and vis[3] > 10,
+		"cat wakes: the flying windward hull lays no foam, the leeward one does (visible rows %s)" % [vis])
+	holder.free()
+	# tier M: seven hulls' places, the own catamaran's two first; the others nearest first while places last
+	var w := SeaWakes.new()
+	var ids_cat := [10, 12]
+	for id in [10, 11, 12, 13, 14, 15, 16, 17]:
+		var st := {"x": 0.0 if id == 10 else 10.0 * (id - 10), "y": 0.0, "own": id == 10}
+		if id in ids_cat:
+			st["hulls"] = PackedFloat32Array([c, -c])
+		w.update_boat(id, st)
+	var sel := w._select(SeaQuality.get_tier(SeaQuality.Tier.M), Vector2.ZERO)
+	var hulls := 0
+	for id in sel:
+		hulls += 2 if id in ids_cat else 1
+	check(sel.has(10) and sel.has(12) and hulls <= 7 and hulls >= 6,
+		"cat wakes: tier M draws at most seven hulls' wakes, a catamaran two of them (%s: %d hulls)" % [sel.keys(), hulls])
+	var w2 := SeaWakes.new()
+	for id in 9:
+		w2.update_boat(id, {"x": 10.0 * id, "y": 0.0, "own": id == 0})
+	check(w2._select(SeaQuality.get_tier(SeaQuality.Tier.M), Vector2.ZERO).size() == 7,
+		"cat wakes: a monohull fleet on tier M: own boat and the 6 nearest, as before")
+	w.free()
+	w2.free()
+
+
 func check_wake_buffer_lifecycle() -> void:
 	var holder := Node3D.new()
 	var sea := Sea.new()
@@ -1495,6 +1585,7 @@ func _process(_delta: float) -> bool:
 	if t["name"] == "M":
 		check_wake_buffer_lifecycle()
 		check_bow_spray()
+		check_cat_wakes()
 	_scene.queue_free()
 	_scene = null
 	_start_scene()

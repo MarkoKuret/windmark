@@ -10,16 +10,57 @@ strongest one wins.
 For a source boat `B`:
 
 1. **Blanket**: the wind shadow of the sail plan, along `B`'s apparent wind, starting at its centre of effort.
-   Long (about 3 mast heights in a moderate breeze), widening downwind, strongest a short distance behind the
-   sails. It exists on every point of sail: upwind it lies to leeward and behind, downwind it lies ahead of `B`
+   Long (about 6 mast heights in a moderate breeze), widening downwind, deepest about one mast height behind the
+   sails and fading over the rest of its length. It exists on every point of sail: upwind it lies to leeward and behind, downwind it lies ahead of `B`
    (a boat running behind you steals your wind).
 2. **Backwind**: upwind only, a band of disturbed air astern of `B`, angled a little to windward of its wake
-   line, shorter and weaker than the blanket. It is what makes sitting astern and to windward of a boat slow even
+   line, much shorter and weaker than the blanket. It is what makes sitting astern and to windward of a boat slow even
    outside its blanket, and it is why the safe-leeward position works: the boat to leeward and ahead puts the
    boat to windward and behind in its backwind.
 
 A receiving boat in either zone gets a **speed loss** `l` (fraction of the wind speed) and a **header** `δ` (the
 wind bent to follow `B`'s sails, heading boats on `B`'s tack).
+
+### 1.1 Calibration: why these depths and lengths
+
+The blanket is the wake of the sail plan. The air that has passed the sails has given up momentum (the sails' drag,
+and the flow turned by their lift) and leaves bent along the leeches. Its speed deficit is largest in the near wake,
+about one mast height behind the sails; downwind the wake mixes with the clean wind around it, so it widens and its
+deficit fades. Racing practice and two-boat wind-tunnel and CFD studies of yacht interaction agree on the shape: the
+disturbed air reaches 6 to 10 mast heights downwind, it costs a boat a large part of her wind within about 3 mast
+heights, and beyond about 5 only a few per cent remain. The calibration follows that (reference values of §2,
+moderate breeze, 8 m/s apparent wind, on the axis):
+
+| behind the sails | 0 | 1 mast height | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| loss `l` | 21 % | 30 % (peak) | 27 % | 20 % | 12 % | 3 % | 0 |
+
+- **Depth** 0.30 (0.34 with a spinnaker, whose bigger, deeper sail plan sheds a wider and slower wake): a boat in
+  the core of a blanket loses about a third of her wind. Her drive goes with the square of the wind, so at the peak
+  she has about half of it; in a moderate breeze (a 7 m keelboat in 11 kn) that is about 13 % of boat speed and
+  VMG upwind, plus the 3° header, and still a tenth of her wind at 4 mast heights. The earlier 0.22 over 3 mast
+  heights cost about 9 % at the peak and nothing at all 3 mast heights back, so covering and bad air barely cost
+  anything, which is not what racers know.
+- **Length** (`length_coef` 9): the blanket ends about 6 mast heights downwind in a moderate breeze and 7.5 in a
+  strong one (the far end of the 6 to 10 mast heights; the last few per cent are left out). The light-air
+  shortening (`length_knee`) stays: there is less wind to disturb.
+- **Peak** (`blanket_peak` 0.15): the deepest point stays about one mast height behind the sails, the near wake.
+- **Width** (`blanket_spread` 0.10 per metre): a turbulent wake spreads at about a tenth of the distance it has
+  travelled (a half-angle of about 6°). The wake keeps its momentum deficit while it spreads, so its depth falls as
+  its width grows: with this profile depth × width stays within about a fifth of its value from 1 to 3 mast heights,
+  then the wake mixes out.
+- **Fade-in ahead** (`blanket_reach_up` 0.025): the upwash ahead of the sails is set by the sail plan, not by the
+  wake, so it keeps its size (about 1.5 m for S): the fraction halves as the length doubles, and the safe-leeward
+  geometry of §6 is unchanged.
+- **Backwind** (`turb_depth` 0.20, `turb_length` 0.2): the flow turned by the sails right astern of the boat is a
+  near-field effect of the sail plan and the hull, so it keeps its size (about 1.5 to 2 boat lengths: the fraction
+  halves as the blanket doubles) and deepens in proportion to the blanket (0.15 / 0.22 ≈ 0.20 / 0.30). The safe
+  leeward position bites as hard as the blanket.
+- **Header** (unchanged): `header_coef · l`, so it grows with the deeper loss and reaches its 3° cap from 13 % loss,
+  over the inner two thirds of the blanket.
+
+The AI's bad-air trigger is relative to `blanket_depth` (`ai.md` §8); its fleet runs before and after this
+calibration (WM-093) are in `ai.md` §15.1.
 
 ## 2. Parameters
 
@@ -34,16 +75,16 @@ geometric ones from the rig; the rest are model constants with the defaults show
 | `chord` | m | 6.5 | 30 | fore-aft length of the sail plan (≈ J + E) |
 | `width_min` | m | 4 | 12 | source width when the sail plan is seen end-on (running without spinnaker: ≈ 1.5 E) |
 | `width_spinnaker` | m | 7 | 22 | the same with a spinnaker up (≈ spinnaker foot + E) |
-| `length_coef` | – | 4.5 | 4.5 | blanket length per mast height at high apparent wind |
+| `length_coef` | – | 9 | 9 | blanket length per mast height at high apparent wind |
 | `length_knee` | m/s | 4.12 | 4.12 | apparent wind speed at which the length reaches half its high-wind value (8 kn) |
-| `blanket_depth` | – | 0.22 | 0.22 | peak loss of the blanket |
-| `blanket_depth_spinnaker` | – | 0.25 | 0.25 | peak loss with a spinnaker up |
-| `blanket_peak` | – | 0.25 | 0.25 | where along the blanket the loss peaks (fraction of its length) |
+| `blanket_depth` | – | 0.30 | 0.30 | peak loss of the blanket |
+| `blanket_depth_spinnaker` | – | 0.34 | 0.34 | peak loss with a spinnaker up |
+| `blanket_peak` | – | 0.15 | 0.15 | where along the blanket the loss peaks (fraction of its length) |
 | `blanket_near` | – | 0.7 | 0.7 | relative loss right at the sails |
-| `blanket_reach_up` | – | 0.05 | 0.05 | how far upwind of the centre of effort the blanket fades in (fraction of length) |
+| `blanket_reach_up` | – | 0.025 | 0.025 | how far upwind of the centre of effort the blanket fades in (fraction of length) |
 | `blanket_spread` | – | 0.10 | 0.10 | half-width growth per metre downwind |
-| `turb_length` | – | 0.4 | 0.4 | backwind length as a fraction of the blanket length |
-| `turb_depth` | – | 0.15 | 0.15 | peak loss of the backwind |
+| `turb_length` | – | 0.2 | 0.2 | backwind length as a fraction of the blanket length |
+| `turb_depth` | – | 0.20 | 0.20 | peak loss of the backwind |
 | `turb_width` | m | 2.5 | 5 | backwind half-width at the stern (≈ beam) |
 | `turb_spread` | – | 0.3 | 0.3 | its growth per metre astern |
 | `turb_angle` | rad | 10° | 10° | angle of the backwind band to windward of the astern direction |
@@ -112,10 +153,10 @@ p_lat(q):   q >= 1 : 0 ; else (1 - q*q) * (1 - q*q)
 (`sin`, `cos` are `wm_sin`, `wm_cos`.) Operations are evaluated in the order written; products of three factors
 associate left to right.
 
-Sizes: at 8 m/s apparent wind the S blanket is 31 m long (3 mast heights), 22 % loss at about 8 m behind the sails
-on its axis, half-width 3–6 m; the L blanket is 98 m long. In light air (2 m/s apparent) both shrink to about
-half, and in a strong breeze (20 m/s) they grow by another quarter: shadows reach further when there is more wind
-to disturb.
+Sizes: at 8 m/s apparent wind the S blanket is 62 m long (6 mast heights), 30 % loss at about 9 m behind the sails
+on its axis, 20 % at 31 m, half-width 3–8 m; the L blanket is 196 m long. In light air (2 m/s apparent) both shrink
+to about half, and in a strong breeze (20 m/s) they grow by another quarter: shadows reach further when there is
+more wind to disturb. The S backwind is 12 m long (about 1.5 boat lengths), 20 % at its start.
 
 ## 5. Wind at a receiving boat
 
@@ -138,8 +179,9 @@ wind_from  = wrap_2pi(from - best_tack * best_d)
 
 | position relative to `B` (upwind, same tack) | effect |
 | --- | --- |
-| directly downwind along `B`'s apparent wind, within 1–3 mast heights | blanket: up to 22 % less wind and a 3° header |
-| astern and to windward, within about 1.5 boat lengths | backwind: up to 15 % less wind and a smaller header |
+| directly downwind along `B`'s apparent wind, within 1–3 mast heights | blanket: 20 to 30 % less wind and a 3° header |
+| directly downwind, 3–5 mast heights | blanket: 20 % fading to a few per cent, a smaller header |
+| astern and to windward, within about 1.5 boat lengths | backwind: up to 20 % less wind and up to a 3° header |
 | to leeward and ahead ("safe leeward") | clear air; `B` sits in this boat's backwind |
 | to windward and abeam or ahead | clear air |
 Downwind, the blanket of a boat behind reaches ahead of it: the boat behind can blanket the boat in front.

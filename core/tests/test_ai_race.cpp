@@ -204,9 +204,28 @@ struct FleetStats {
   int bad_air = 0, bad_air_known = 0, bad_air_better = 0;
   double d_at = 0.0, d_after = 0.0;
   int tacks = 0;
+  // Before the gun, and in its first minute: contacts, penalties, bad air triggers.
+  std::map<std::string, int> rules_pre;
+  int contacts_pre = 0, contacts_start = 0, penalties_pre = 0, penalties_start = 0, bad_air_pre = 0, bad_air_start = 0;
   void add(const wm_test::AiRaceOutcome& o) {
     ++races;
     contacts += o.contacts;
+    auto at = [&](std::uint64_t tick) { return static_cast<double>(tick) * 0.05 - static_cast<double>(o.n_gun_s); };
+    for (const std::uint64_t t : o.contact_ticks) {
+      contacts_pre += at(t) < 0.0 ? 1 : 0;
+      contacts_start += at(t) >= 0.0 && at(t) < 60.0 ? 1 : 0;
+    }
+    for (const wm::RulesEvent& e : o.rules_events) {
+      if (e.kind != wm::RulesEventKind::penalty) continue;
+      penalties_pre += at(e.tick) < 0.0 ? 1 : 0;
+      if (at(e.tick) < 0.0) ++rules_pre[std::string(wm::rule_code_str(e.rule))];
+      penalties_start += at(e.tick) >= 0.0 && at(e.tick) < 60.0 ? 1 : 0;
+    }
+    for (const wm::AiTelemetry& t : o.tel)
+      for (const wm::AiBadAirRecord& b : t.bad_air) {
+        bad_air_pre += at(b.tick) < 0.0 ? 1 : 0;
+        bad_air_start += at(b.tick) >= 0.0 && at(b.tick) < 60.0 ? 1 : 0;
+      }
     for (const wm::RulesEvent& e : o.rules_events) {
       if (e.kind == wm::RulesEventKind::penalty_late ||
           (e.kind == wm::RulesEventKind::disqualified && e.rule == wm::RuleCode::late))
@@ -247,6 +266,16 @@ struct FleetStats {
                 ocs, boats, started > 0 ? start_delay / started : 0.0, per_boat(stuck), stuck_max,
                 per_boat(bad_air), bad_air_known > 0 ? d_at / bad_air_known : 0.0,
                 bad_air_known > 0 ? d_after / bad_air_known : 0.0, bad_air_better, bad_air_known, per_boat(tacks));
+    if (std::getenv("AI_STATS") != nullptr) {
+      std::printf("%s: per race before the gun / its first minute: contacts %.2f / %.2f, penalties %.2f / %.2f; "
+                  "bad air triggers %.2f / %.2f\n",
+                  name, double(contacts_pre) / std::max(races, 1), double(contacts_start) / std::max(races, 1),
+                  double(penalties_pre) / std::max(races, 1), double(penalties_start) / std::max(races, 1),
+                  double(bad_air_pre) / std::max(races, 1), double(bad_air_start) / std::max(races, 1));
+      std::printf("%s: penalties before the gun by rule:", name);
+      for (const auto& [k, v] : rules_pre) std::printf(" [%s %d]", k.c_str(), v);
+      std::printf("\n");
+    }
   }
 };
 
@@ -266,6 +295,23 @@ FleetStats fleet(std::vector<wm::AiLevel> levels, std::initializer_list<std::uin
 }
 
 }  // namespace
+
+// Development: AI_STATS=first,count races the fleet below over more seeds at AI_LEVEL (ai.md §15.1, WM-093).
+TEST_CASE("ai dev: the ai_races fleet over seeds" * doctest::skip(std::getenv("AI_STATS") == nullptr)) {
+  unsigned long long s0 = 1, ns = 40;
+  std::sscanf(std::getenv("AI_STATS"), "%llu,%llu", &s0, &ns);
+  const wm::AiLevel lv = std::getenv("AI_LEVEL") != nullptr
+                             ? static_cast<wm::AiLevel>(std::strtoul(std::getenv("AI_LEVEL"), nullptr, 10))
+                             : wm::AiLevel::intermediate;
+  FleetStats st;
+  for (unsigned long long seed = s0; seed < s0 + ns; ++seed) {
+    wm_test::AiRaceSpec sp;
+    sp.seed = seed;
+    sp.levels.assign(10, lv);
+    st.add(wm_test::run_ai_race(sp));
+  }
+  st.print("STATS");
+}
 
 TEST_CASE("ai race: ten Intermediate boats on the default course, five seeds (ai.md §15)") {
   const FleetStats s = fleet(std::vector<wm::AiLevel>(10, wm::AiLevel::intermediate), {1, 2, 3, 4, 5}, "intermediate");

@@ -597,10 +597,11 @@ behaviour triggers whatever the shadow's calibration.
 - **Measure**: the deficit `d` (§3.3), smoothed 2 s.
 - **Threshold**: `d_bad = 0.35 · d_peak`, where `d_peak` is the source boat's peak blanket loss:
   `blanket_depth` (or `blanket_depth_spinnaker` when the source flies a spinnaker) of its class
-  (`wind_shadow.md` §2). With the reference 0.22, `d_bad ≈ 0.077`: the AI reacts in the inner part of a blanket
-  (the loss exceeds it over roughly the first half of the blanket's length, on and near its axis) and in the
-  strongest part of a backwind band (peak 0.15), not at its faint edges. Being relative to the model's own depth,
-  the trigger keeps working if the shadow is recalibrated.
+  (`wind_shadow.md` §2). With the reference 0.30, `d_bad ≈ 0.105`: the AI reacts in the inner part of a blanket
+  (the loss exceeds it over roughly the first two thirds of the blanket's length, about 4 mast heights in a moderate
+  breeze, on and near its axis) and in the first half of a backwind band (peak 0.20), not at its faint edges. Being
+  relative to the model's own depth, the trigger keeps working if the shadow is recalibrated: with the deeper and
+  longer blanket of WM-093 the factor 0.35 was checked against 0.45 (fewer triggers) and kept (§15.1).
 - **Trigger**: `d ≥ d_bad` for 3 s continuously, the source boat (the boat `j` with the largest loss
   `shadow(j, x, y)` at the AI's position, `wind_shadow.md` §7) is within `8·L`, and the AI is not inside a mark zone or in the last 10 s before
   the start. The source is the tick's (`EnvAtBoat::shadow_source`); where there is none for a moment (the smoothed
@@ -842,6 +843,35 @@ a crowd after a keep-clear luff, the pin end just after the start, the offset ma
 where they have lost all way before the escape starts; most of the fleet DSQs are penalties not served in time
 (`44.2-late`), many of them by such boats. Keeping the start spots 1.5 L from the line's
 ends was tried and dropped (measured worse).
+
+**A stronger wind shadow (WM-093), before and after.** The blanket went from 0.22 deep over 3 mast heights to 0.30
+over 6 (`wind_shadow.md` §1.1), with the AI unchanged. `ai_races` (5 seeds, as above): 10 Intermediate 47 → 48 of
+50 finish, 0.60 → 0.48 penalties/boat, 3.6 → 3.0 contacts/race, stuck ≤ 9 → 0 s, bad air 2.2 → 3.2 triggers/boat
+(deficit 0.145 → 0.042 twenty seconds later, before; 0.202 → 0.079 after); every level 95–100 % → 85–100 % finish,
+OCS 0–10 % → 0–5 %; 1 nm beat 4.2 → 5.2 tacks/boat; the match leader covers in every race (1 to 5 → 1 to 8
+activations); mixed fleet mean place Easy 7.3 → 6.8, Intermediate 4.5 → 5.0, Expert 2.6 → 3.3, Pro 3.7 → 3.0. The
+dev sweeps over more races (`AI_STATS=first,count` races the 10-boat fleet of these runs at `AI_LEVEL`, and also
+prints the contacts and penalties before the gun and in its first minute; `AI_REL` as below, winds 8 to 19 kn):
+
+| run | finished | DSQ | penalties/boat | contacts/race | before the gun: contacts, penalties per race | bad air triggers/boat (deficit at → 20 s later) | tacks/boat |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Intermediate, 200 races | 95.8 → 96.2 % | 84 → 77 | 0.42 → 0.47 | 2.65 → 2.85 | 0.76, 0.90 → 0.78, 0.95 (to 60 s after the gun) | 1.7 → 3.1 (0.143 → 0.044; 0.195 → 0.065) | 6.9 → 7.1 |
+| Expert, 100 races | 96.0 → 94.5 % | 40 → 55 | 0.49 → 0.53 | 2.91 → 3.60 | 0.61, 0.74 → 0.79, 0.92 | 3.4 → 5.9 (0.140 → 0.041; 0.191 → 0.063) | 8.8 → 9.0 |
+| Pro, 200 races | 96.1 → 95.5 % | 78 → 91 | 0.46 → 0.52 | 2.96 → 3.26 | 0.86, 0.92 → 1.00, 1.16 | 2.9 → 5.3 (0.141 → 0.039; 0.189 → 0.059) | 8.7 → 8.9 |
+| `mixed`, 200 races | 1871 → 1883 of 2000 | 120 → 101 | 0.47 → 0.50 | 5.8 → 5.7 | | | |
+| `match7`, 100 races | 198 → 199 of 200 | 2 → 1 | 0.25 → 0.26 | 0.20 → 0.18 | | | |
+
+The bad air guard works as before: the triggers nearly double (the blanket is twice as long and deeper), the
+deficit is a third of the trigger's 20 s later in both, tacks per boat barely change, and the Intermediate fleet
+(no anticipation) tangles no more at the start. The Expert and Pro fleets get about 0.15 more contacts and 0.2
+more penalties per race before the gun (Pro, by rule: 11 31 → 48, 21.2 21 → 31, 10 72 → 80 over 200 races). The
+guard is not the cause: with `d_bad = 0.45·d_peak` (fewer triggers) Pro is no better (3.74 contacts/race, 1.57
+penalties before the gun and in its first minute against 1.47); with no bad-air reaction before the gun (1.05, 1.28
+before it) or no anticipation before the gun (1.00, 1.16) neither. It is the parked and approaching boats sailing
+in each other's longer blankets. **Open**: a boat with her sails let fly casts the full shadow (`wind_shadow.md`
+§3 does not read the trim); a luffing sail plan sheds a much weaker wake, which would ease the pre-start crowd.
+`match7` seed 5 had a boat pinned on an object for 278 s (before: none over 63 s), the open case of §6.5; the
+skippers' mean cost per tick rose from 5.7 to 6.1 µs (`mixed`).
 
 The runs sail with the helm balance off, the game's default (`boat.md` §2; `AI_WH=1` turns it on for a run). After
 WM-202 (the pinned escape without it, §6.5), the same runs and seeds off / on: 10 Intermediate 98 % / 98 % finish,

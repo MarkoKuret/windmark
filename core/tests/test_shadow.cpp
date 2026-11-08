@@ -95,15 +95,30 @@ TEST_CASE("§8.1 symmetric in eta (the blanket; the backwind band is one-sided b
     }
 }
 
-TEST_CASE("§4 sizes: the S blanket at 8 m/s apparent is about 31 m, half in light air, a quarter more in 20 m/s") {
+TEST_CASE("§4 sizes: the S blanket at 8 m/s apparent is about 62 m, half in light air, a quarter more in 20 m/s") {
   const wm::ShadowClass cls = wm::make_shadow_class(wm_env::shadow_params_s());
   const float L8 = wm::shadow_blanket_length(cls, 8.0f);
-  CHECK(L8 == doctest::Approx(31.2).epsilon(0.01));
+  CHECK(L8 == doctest::Approx(62.4).epsilon(0.01));
+  CHECK(cls.p.turb_length * L8 == doctest::Approx(12.5).epsilon(0.01));  // the backwind, about 1.5 boat lengths
   CHECK(wm::shadow_blanket_length(cls, 2.0f) / L8 == doctest::Approx(0.5).epsilon(0.07));
   CHECK(wm::shadow_blanket_length(cls, 20.0f) / L8 == doctest::Approx(1.25).epsilon(0.03));
-  CHECK(wm::shadow_blanket_length(cls, 0.05f) < 1.0f);
-  const wm::ShadowSource calm = make_source(&cls, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, kTwd);
+  CHECK(wm::shadow_blanket_length(cls, 0.02f) < 1.0f);
+  const wm::ShadowSource calm = make_source(&cls, 0.0f, 0.0f, 0.0f, 0.0f, 0.02f, kTwd);
   CHECK(wm::shadow(calm, 0.0f, -2.0f).l == 0.0f);  // Lb < 1: no shadow
+}
+
+TEST_CASE("§1.1 calibration: the loss on the blanket's axis by mast heights behind the sails (8 m/s apparent)") {
+  const wm::ShadowClass cls = wm::make_shadow_class(wm_env::shadow_params_s());
+  const float L8 = wm::shadow_blanket_length(cls, 8.0f), h = cls.p.height;
+  auto loss = [&](float mh) { return cls.p.blanket_depth * wm::shadow_p_long(cls.p, mh * h / L8); };
+  CHECK(loss(0.0f) == doctest::Approx(0.21).epsilon(0.02));
+  CHECK(loss(1.0f) == doctest::Approx(0.30).epsilon(0.02));
+  CHECK(loss(2.0f) == doctest::Approx(0.27).epsilon(0.03));
+  CHECK(loss(3.0f) == doctest::Approx(0.20).epsilon(0.05));
+  CHECK(loss(4.0f) == doctest::Approx(0.12).epsilon(0.08));
+  CHECK(loss(5.0f) < 0.05f);
+  CHECK(loss(6.0f) == 0.0f);
+  CHECK(cls.p.header_coef * 0.131f >= cls.p.header_max);  // the header is at its cap from 13 % loss
 }
 
 TEST_CASE("§6 tactical positions on the same tack upwind") {
@@ -116,10 +131,10 @@ TEST_CASE("§6 tactical positions on the same tack upwind") {
 
   SUBCASE("in the blanket, two mast heights down the apparent wind: less wind and a header") {
     const Frame fr = blanket_frame(B);
-    const wm::Vec2 q = add(fr.ce, fr.a, 2.0f * h * 0.5f);  // inside the long blanket (Lb about 3 h)
+    const wm::Vec2 q = add(fr.ce, fr.a, 2.0f * h * 0.5f);  // inside the long blanket (Lb about 6 h)
     const wm::ShadowLoss l = wm::shadow(B, q.x, q.y);
     CHECK(l.l > 0.1f);
-    CHECK(l.l <= 0.22f);
+    CHECK(l.l <= cls.p.blanket_depth);
     const wm::ShadowSource snap[] = {B};
     const wm::ShadowedWind w = wm::shadowed_wind(snap, -1, q.x, q.y, kTws, kTwd + 0.3f);
     CHECK(w.source == 0);
@@ -156,7 +171,7 @@ TEST_CASE("§6 tactical positions on the same tack upwind") {
     const wm::Vec2 q2 = add(q, stbd, 8.0f);
     CHECK(wm::shadow(B, q2.x, q2.y).l == 0.0f);
     // Far astern (beyond Lt, outside the blanket): nothing.
-    const wm::Vec2 q3 = add(stern, wdir, 0.45f * wm::shadow_blanket_length(cls, B.aws));
+    const wm::Vec2 q3 = add(stern, wdir, (cls.p.turb_length + 0.05f) * wm::shadow_blanket_length(cls, B.aws));
     CHECK(wm::shadow(B, q3.x, q3.y).l == 0.0f);
   }
 

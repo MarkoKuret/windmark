@@ -1,50 +1,46 @@
 class_name SettingsPanel
 extends VBoxContainer
-## The settings screen (menus.md §3): six short sections of rows over a Settings object (the bindings have their
-## own, so no section is a long list under a few options). A change is written into the
+## The settings screen (menus.md §3): five short everyday sections of rows over a Settings object and Advanced,
+## which holds what few players touch: the fine controls and graphics options and the key bindings. A change is written into the
 ## Settings at once and announced with `changed` (the owner applies it); close() saves the file.
 
 signal changed(key: String)
 signal closed
 
-const SECTIONS := ["controls", "bindings", "cameras", "hud", "graphics", "audio"]
+const SECTIONS := ["controls", "cameras", "hud", "graphics", "audio", "advanced"]
 ## the help line of the rows whose name does not say it all (menus.md §3); the others show none
 const HELP := {
-	"helm_mode": "How the steering keys move the helm. Set and hold: a tap moves it and it stays. Hold to steer: it comes back when you let go.",
-	"stick_dead_zone": "How far the stick moves before the helm answers. Raise it if the boat steers on its own.",
-	"keys_toggle": "Let fly, fine helm, rankings and camera boost. Hold: on while the key is down. Toggle: one press on, the next off.",
-	"weather_helm": "Off: the boat holds her course with the helm centred. On: she tries to luff up as she heels, like a real boat.",
-	"vibration": "Gamepad rumble when you touch a boat or a mark, a light buzz while the sails flog. Off: none.",
-	"heel_follow": "How much the onboard camera leans with the boat. Level horizon keeps it upright.",
-	"reduced_motion": "No camera shake, a level horizon and a calmer chase camera.",
-	"assist": "How much the HUD helps: laylines, rules hints, start numbers. Online races may set a lower level.",
-	"hud_density": "How many instrument numbers show. Auto picks for your screen; G or a tap of View changes it.",
-	"palette": "Rules colours for colour-blind eyes. Every colour also comes with a word or a letter.",
-	"quality": "The detail of the sea, the sky and the shadows. Low suits built-in graphics and the Steam Deck.",
-	"render_scale": "Draws the 3D view at fewer pixels and sharpens it up to the screen. The HUD stays sharp.",
-	"aa": "Smooths the edges of masts, stays and sheets. SMAA looks best; FXAA is cheaper on built-in graphics.",
-	"vsync": "On: no tearing; the frame rate follows the screen.",
-	"capture_preset": "Portrait 9:16: a tall window and HUD for vertical clips. Off again at the next start.",
-	"effects_volume": "The boats, the water and the wind.",
+	"helm_mode": "Set and hold: a tap moves the helm and it stays. Hold to steer: it centres when you let go.",
+	"stick_dead_zone": "Raise it if the boat steers on its own.",
+	"keys_toggle": "For let fly, fine helm, rankings and camera boost.",
+	"weather_helm": "On: she luffs up as she heels, like a real boat.",
+	"reduced_motion": "No camera shake, a level horizon.",
+	"assist": "Laylines, rules hints and start numbers.",
+	"hud_density": "How many numbers show.",
+	"palette": "Other rules colours in the HUD.",
+	"aa": "FXAA is cheaper, SMAA looks best.",
+	"vsync": "No tearing.",
+	"capture_preset": "A tall window for vertical clips.",
 	"signals_volume": "Horns, beeps and penalties.",
-	"ambience_volume": "The sea, the gulls and the venue.",
 	"tab": "LB and RB, or Page Up and Page Down, change the section.",
 }
-## the tabs' names; the bindings section is `Keys` (short, and what a player looks for)
-const TITLES := ["Controls", "Keys", "Cameras", "HUD", "Graphics", "Audio"]
+const TITLES := ["Controls", "Cameras", "HUD", "Graphics", "Audio", "Advanced"]
 ## the Reset section button's help line, by section (menus.md §3): what it puts back
 const RESET_HELP := {
-	"controls": "Back to the default steering, dead zone, held keys, weather helm and vibration.",
-	"bindings": "Every action back to its default keys and buttons.",
-	"cameras": "Back to the default camera speed, inversions, heel follow and motion.",
-	"hud": "Back to the default assists, instruments, interface scale and palette.",
-	"graphics": "Back to this computer's quality, render scale and anti-aliasing, vsync on, no frame limit. The display stays.",
-	"audio": "Every volume back to 100 %, the master to 80 %.",
+	"controls": "Back to the defaults.",
+	"cameras": "Back to the defaults.",
+	"hud": "Back to the defaults.",
+	"graphics": "Back to this computer's defaults. The display stays.",
+	"audio": "Back to the defaults.",
+	"advanced": "Back to the defaults, the key bindings too.",
 }
 ## the section tabs: SemiBold caps at this size with this side padding, so the six fit a page at 130 %
 ## UI scale in a 1280 x 800 window (menus.md §3)
 const TAB_SIZE := MenuTheme.SMALL_SIZE + 2
-const TAB_PAD := 8
+const TAB_PAD := 6
+## settings the game keeps but offers no row for (menus.md §3): the render scale stays on Auto and the onboard
+## camera's heel follow on its default; Reset section in their old section still puts them back
+const UNSHOWN := {"advanced": ["render_scale"], "cameras": ["heel_follow"]}
 ## the Reset section button: small, so the footer reads as Done with a quiet way to undo beside it
 const RESET_SIZE := MenuTheme.SMALL_SIZE + 2
 
@@ -105,12 +101,7 @@ func build(s: Settings) -> void:
 	_reset.name = "Reset"
 	_reset.add_theme_color_override("font_color", MenuTheme.MUTED)
 	_reset.pressed.connect(func() -> void:
-		if section == "bindings":
-			reset_bindings()
-		else:
-			settings.reset(section)
-			for k in rows:
-				changed.emit(k)
+		reset_shown()
 		show_section(section, false, true)  # the rows again, on the values the reset put back
 		_reset.grab_focus())
 	_done = MenuTheme.button("Done", MenuTheme.ACTION_SIZE)
@@ -140,8 +131,8 @@ func show_section(sec: String, focus := true, rebuild := false) -> void:
 	match sec:
 		"controls":
 			_controls()
-		"bindings":
-			_bindings()
+		"advanced":
+			_advanced()
 		"cameras":
 			_cameras()
 		"hud":
@@ -188,19 +179,49 @@ static func pct(v: float) -> String:
 	return "%d %%" % roundi(v * 100.0)
 
 
-## The Controls section (menus.md §3): the steering keys, the stick, the held keys, the weather helm (a realism
-## option) and the vibration. The bindings are their own section.
+## The Controls section (menus.md §3): the steering keys, the weather helm (a realism option) and the vibration.
+## The stick dead zone, the held keys and the bindings are in Advanced.
 func _controls() -> void:
 	var s := settings
 	_row(MenuRow.choice("Steering", "helm_mode", [0, 1], ["Set and hold", "Hold to steer"], s.helm_mode))
-	_row(MenuRow.range_row("Stick dead zone", "stick_dead_zone", 0.0, 0.30, 0.01, s.stick_dead_zone, pct))
-	_row(MenuRow.choice("Held keys", "keys_toggle", [false, true], ["Hold", "Toggle"], s.keys_toggle))
 	_row(MenuRow.toggle("Weather helm", "weather_helm", s.weather_helm))
 	_row(MenuRow.range_row("Vibration", "vibration", 0.0, 1.0, 0.1, s.vibration,
 		func(v: float) -> String: return "Off" if v <= 0.0 else pct(v)))
 
 
-## The Bindings section (menus.md §3 Rebinding): the column heads, then a row per action of controls.md §3. Reset
+## The Advanced section (menus.md §3): the fine controls and graphics options, then the key bindings.
+func _advanced() -> void:
+	var s := settings
+	_row(MenuRow.range_row("Stick dead zone", "stick_dead_zone", 0.0, 0.30, 0.01, s.stick_dead_zone, pct))
+	_row(MenuRow.choice("Held keys", "keys_toggle", [false, true], ["Hold", "Toggle"], s.keys_toggle))
+	_row(MenuRow.range_row("Interface scale", "ui_scale", 0.8, 1.3, 0.05, s.ui_scale, pct))
+	_row(MenuRow.choice("Colour-blind mode", "palette", ["standard", "deuteranopia", "protanopia", "tritanopia"],
+		["Off", "Deuteranopia", "Protanopia", "Tritanopia"], s.palette))
+	_row(MenuRow.choice("Anti-aliasing", "aa", Settings.AA_MODES, ["SMAA", "FXAA"], s.aa))
+	_row(MenuRow.toggle("Vertical sync", "vsync", s.vsync))
+	_row(MenuRow.choice("Frame rate limit", "fps_limit", [0, 30, 60, 90, 120, 144],
+		["Off", "30", "60", "90", "120", "144"], s.fps_limit))
+	_row(MenuRow.choice("Capture preset", "capture_preset", Settings.CAPTURE_PRESETS, ["Off", "Portrait 9:16"],
+		s.capture_preset))
+	_body.add_child(MenuTheme.subheading("Key bindings", BindingRow.PAD.x))
+	_bindings()
+
+
+## Reset section (menus.md §3): the shown rows back to their defaults (this computer's for the graphics options;
+## the display stays, Settings.RESET_KEEPS), and in Advanced the bindings too.
+func reset_shown() -> void:
+	var fresh := Settings.device_defaults()
+	var keys: Array = rows.keys() + UNSHOWN.get(section, [])
+	for k in keys:
+		if not k in Settings.RESET_KEEPS:
+			settings.set(k, fresh.get(k))
+	for k in keys:
+		changed.emit(k)
+	if section == "advanced":
+		reset_bindings()
+
+
+## The key bindings (menus.md §3 Rebinding): the column heads, then a row per action of controls.md §3. Reset
 ## section in the footer puts them back.
 func _bindings() -> void:
 	# the column heads, laid out as a row's columns (the rows with a Key 3 are a little off, menus.md §3)
@@ -260,8 +281,6 @@ func _cameras() -> void:
 		func(v: float) -> String: return "× %.2f" % v))
 	_row(MenuRow.toggle("Invert left and right", "invert_x", s.invert_x))
 	_row(MenuRow.toggle("Invert up and down", "invert_y", s.invert_y))
-	_row(MenuRow.range_row("Onboard heel follow", "heel_follow", 0.0, 1.0, 0.1, s.heel_follow,
-		func(v: float) -> String: return "Level horizon" if v <= 0.0 else pct(v)))
 	_row(MenuRow.toggle("Reduced motion", "reduced_motion", s.reduced_motion))
 
 
@@ -270,31 +289,12 @@ func _hud() -> void:
 	_row(MenuRow.choice("Assists", "assist", [0, 1, 2], ["Full", "Standard", "Minimal"], s.assist))
 	_row(MenuRow.choice("Instruments", "hud_density", [-1, 0, 1, 2], ["Auto", "Glance", "Race", "Data"],
 		s.hud_density))
-	_row(MenuRow.range_row("Interface scale", "ui_scale", 0.8, 1.3, 0.05, s.ui_scale, pct))
-	_row(MenuRow.choice("Colour palette", "palette", ["standard", "deuteranopia", "protanopia", "tritanopia"],
-		["Standard", "Deuteranopia", "Protanopia", "Tritanopia"], s.palette))
 
 
 func _graphics() -> void:
 	var s := settings
 	_row(MenuRow.choice("Quality", "quality", [0, 1, 2], ["Low", "Medium", "High"], s.quality))
-	var names := ["Auto"]
-	var tree := get_tree() if is_inside_tree() else Engine.get_main_loop() as SceneTree
-	if tree != null:
-		var auto := s.render_scale
-		s.render_scale = 0.0
-		names[0] = "Auto (%s)" % pct(s.effective_render_scale(tree.root))
-		s.render_scale = auto
-	for v in Settings.RENDER_SCALES.slice(1):
-		names.append(pct(v))
-	_row(MenuRow.choice("Render scale", "render_scale", Settings.RENDER_SCALES, names, s.render_scale))
-	_row(MenuRow.choice("Anti-aliasing", "aa", Settings.AA_MODES, ["SMAA", "FXAA"], s.aa))
 	_row(MenuRow.choice("Display", "fullscreen", [false, true], ["Windowed", "Fullscreen"], s.fullscreen))
-	_row(MenuRow.toggle("Vertical sync", "vsync", s.vsync))
-	_row(MenuRow.choice("Frame rate limit", "fps_limit", [0, 30, 60, 90, 120, 144],
-		["Off", "30", "60", "90", "120", "144"], s.fps_limit))
-	_row(MenuRow.choice("Capture preset", "capture_preset", Settings.CAPTURE_PRESETS, ["Off", "Portrait 9:16"],
-		s.capture_preset))
 
 
 func _audio() -> void:

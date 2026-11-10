@@ -8,26 +8,24 @@ of `controls.md` §6, `cameras.md` §3 and §6, `hud.md` §14, `water_render.md`
 
 The project's main scene: the wordmark top-left, the live backdrop (§4), the **menu card** bottom-left with few,
 large items, and the build in the bottom-right corner. Items, top to bottom: **Continue**, **Race**, **Free sail**,
-**Settings**, **Quit**. Under every item but Quit a one-line **hint** in sentence case (muted, small) says what it
-does, so a first-time player sees at once what to press:
+**Settings**, **Quit**. The card holds the items alone: no hint under an item and no line explaining the keys
+(owner, 2026-11-10: the names say it, and explanatory text everywhere read as clutter). The same rule holds on
+every screen: **a name, a number or a picture, not a sentence about it.**
 
-| item | hint | does |
-| --- | --- | --- |
-| Continue | what it starts: `Race · Practice Waters · 10 boats` or `Free sail · Practice Waters` | the last remembered session again (below) |
-| Race | `Pick a boat and a venue, race the fleet` | the race setup (§1.1), four steps |
-| Free sail | `Sail on your own: no fleet, no clock` | the free sail setup (§1.1), three steps |
-| Settings | `Controls, cameras, HUD, graphics, audio` | the settings screen (§3) |
-| Quit | none | leaves the game |
+| item | does |
+| --- | --- |
+| Continue | the last remembered session again (below) |
+| Race | the race setup (§1.1), four steps |
+| Free sail | the free sail setup (§1.1), three steps |
+| Settings | the settings screen (§3) |
+| Quit | leaves the game |
 
 - **Continue** starts the last remembered session again (the setup Start last wrote, its mode, race or free sail,
   with a new seed), straight to the sail scene, and has the focus when the menu opens. Hidden on the first launch,
   and whenever the remembered setup cannot start any more (a class, venue or course no longer on disk); the focus
   then starts on Race.
-- Under the items one quiet **key line** (`Arrows choose · Enter or A select · Esc or B back`, small, muted): the
-  only place the menus explain their keys. On the card there is nothing to go back to, so Esc or B moves the focus
-  to Quit (with the back sound; Quit still wants Enter or A), and with the focus on Quit it does nothing and is
-  silent. On a window too short for the card under the logo (1280 × 800 at
-  130 % UI scale) the hints and the key line hide and the items alone show.
+- On the card there is nothing to go back to, so Esc or B moves the focus to Quit (with the back sound; Quit
+  still wants Enter or A), and with the focus on Quit it does nothing and is silent.
 - **Wordmark**: the game's logo, `WINDMARK` with the tagline bar under it (§1.2), in the top-left corner. It is
   one scene (`scenes/menu/wordmark.tscn`), so a later logo replaces it without touching the menu.
 - **Version**: the bottom-right corner shows the build, small and dim: `v<version>` from the project settings
@@ -138,10 +136,8 @@ the venue and the race rows together. A race has four steps, a free sail three:
   the live backdrop (§4.1), heeled and trimmed on the water, the camera circling it slowly at a three-quarter view;
   changing the class swaps the boat at once, changing the sail number repaints it. On the page: the **class
   picker**, `‹  WINDMARK 7 SPORTSBOAT  ›` (menu-item sized caps, centred, an arrow at each end of the row, the
-  focus when the step opens); under
-  it the class's one-line **character** in sentence case (`Modern sportsboat: light, quick to plane, asymmetric
-  kite, tiller.`; one hand-written line per shipped class in the menu's data, a class without one gets
-  `<crew> crew, <kite> kite, <tiller|wheel>` from its file); then the **fleet line-up**: every class as a small
+  focus when the step opens); no sentence describing the class (its name says what it is, the line-up and the
+  numbers the rest); then the **fleet line-up**: every class as a small
   profile silhouette (hull with its sheer, mast, main and headsail, drawn from the class file's hull, rig and
   freeboard numbers) side by side at one scale on a faint waterline, in the picker's order, the chosen class navy
   and the others muted (`#b9b3a3`), the strip 76 px tall and the row centred, so one glance says how big the chosen
@@ -149,12 +145,9 @@ the venue and the race rows together. A race has four steps, a free sail three:
   **key numbers** as label and value pairs
   (SemiBold caps labels, tabular values): **Length** (`7.2 m`, `hull.loa`), **Sail area** (`37 m²`, the main and
   the headsail, `sails[].area`), **Crew** (`4`, `crew.count`), **Kite** (`Asymmetric 54 m²`, `Symmetric 45 m²`, or
-  `None`, from the spinnaker's type and area); then the **Sail number** row (§1). The character and the numbers
-  follow the picker at once.
+  `None`, from the spinnaker's type and area); then the **Sail number** row (§1). The numbers follow the picker at once.
 - **Venue step.** A wide page in two columns. Left: the **venue picker** `‹  PRACTICE WATERS  ›` (as the class
-  picker, the focus when the step opens), the venue's one-line character (`Open water and one island: a steady
-  breeze and a light current. Learn the boat and the rules.`; one line per shipped venue in the menu's data, a
-  venue without one gets its briefing tag) and, in a race, the **Course** row (the courses of the venue for the
+  picker, the focus when the step opens) and, in a race, the **Course** row (the courses of the venue for the
   class; its name is a small heading over the row, so a long course name has the row's width). Right, the **preview column**, the same on every wide step: the **chart** of §1.1.1 (the course in its
   surroundings, with the venue's land, a scale bar and N) and under it, in a race, the **briefing** of §1.3 as
   plain lines on the cloth (the weather mode chosen on the Race step, Local at first: the full briefing with the
@@ -177,7 +170,7 @@ the venue and the race rows together. A race has four steps, a free sail three:
   it at its place; a venue without a course for the boat is never a block in free sail: the line reads
   `Course  None, open water` and the boat sails on empty water as before.
 - **Start step.** Left: the **summary**, label and value lines in the briefing's style (muted sentence-case
-  labels, navy values): `Boat  Windmark 7 Sportsboat · 7 Kestrel`, `Venue  Practice Waters`,
+  labels, navy values): `Boat  Windmark 7 Sportsboat` (the class alone), `Venue  Practice Waters`,
   `Course  Windward-leeward, 2 laps`, `Fleet  10 boats · Easy`, `Weather  Typical` (`Custom · 14 kn from the NE ·
   Shifty · Moderate gusts`, `Surprise`), `Light  14:30, fair` (the hour and sky the session will have; no Light
   line in a Surprise). Right: the preview column (the chart and the briefing). The primary action is
@@ -192,7 +185,7 @@ the venue and the race rows together. A race has four steps, a free sail three:
   reach every row, Back and the primary action on every step.
 - **Preview states** (`tests/menu_preview_dump.gd`, §4): `main`, `race_boat`, `race_venue`, `race_venue_garda` (a venue with a shore), `race_race` (Local),
   `race_race_random`, `race_race_custom`, `race_start`, `free_boat`, `free_venue`, `free_sail`, `settings`,
-  `settings_controls`, `bindings`, `pause`, `welcome`, `race_end`, `race_end_portrait`.
+  `settings_controls`, `settings_advanced`, `bindings`, `pause`, `welcome`, `race_end`, `race_end_portrait`.
 
 #### 1.1.1 The chart
 
@@ -268,7 +261,7 @@ Tip      The stream runs hardest mid-channel; cheat it along the shore.
 
 Layout: plain lines on the cloth under the chart, no box: the labels in one column (muted) and the values beside
 them (navy, SemiBold), one line each; the Tip may wrap to two lines. No header on the page: the venue picker
-names the venue and its character line says what it is like (the header line of the table below is kept for
+names the venue (the header line of the table below is kept for
 other uses of the briefing, `VenueWeather.header`). No Light line: the Time of day and Sky rows and the summary
 show the light (§1.1). No em dashes anywhere in it. In Random it is the one line `Weather  Unknown: read it on
 the water`.
@@ -369,20 +362,25 @@ player's settings still apply to the scene at its start.
 
 ## 3. Settings
 
-Six short sections: **Controls**, **Keys** (the bindings), **Cameras**, **HUD**, **Graphics**, **Audio**. No
-section is more than a handful of options, or it is one list: the bindings have their own section so that
-Controls is five rows and not five rows over a table of fifty (owner, 2026-11-10: the settings were crowded). A change applies at once where the
+Six sections: **Controls**, **Cameras**, **HUD**, **Graphics**, **Audio**, each a handful of everyday options,
+and **Advanced**, which holds what few players touch: the fine controls and graphics options and the key bindings
+(owner, 2026-11-10: the settings were crowded; the advanced things go in a part of their own). A change applies at once where the
 game has the setting and is saved when the settings screen closes, to one file per player
 (`user://settings.cfg`, a Godot ConfigFile with a `version`); the capture preset alone is for the session only (below).
 
 | section | settings |
 | --- | --- |
-| Controls | **Steering**, the helm key mode (Set and hold, Hold to steer; the name of the first-launch screen too, §1), stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), vibration (off, 10 % to 100 %) |
-| Keys | the bindings: a row per action (rebinding, below) |
-| Cameras | camera speed (0.25 to 3), invert left and right, invert up and down (each on the orbit of the chase and aerial cameras and the look of the onboard and free cameras alike), onboard heel follow (level horizon, 10 % to 100 %), reduced motion |
-| HUD | assist preset (Full, Standard, Minimal; online lobbies may force a lower one), instruments (Auto, Glance, Race, Data: the density of `hud.md` §16.1; Auto picks the device default, the `hud_density` key stores its choice here), UI scale (80 % to 130 %, `hud.md` §16.2.2), colour-blind palette (standard, deuteranopia, protanopia, tritanopia: `hud.md` §16.2.1) |
-| Graphics | quality (Low, Medium, High: the tiers of `water_render.md` §7, default Medium or the device default, below), render scale (Auto, 50 %, 67 %, 75 %, 85 %, 100 %; default Auto or the device default; below), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), display (windowed, fullscreen), vsync, frame rate limit (off, 30, 60, 90, 120, 144), capture preset (Off, Portrait 9:16; below) |
+| Controls | **Steering**, the helm key mode (Set and hold, Hold to steer; the name of the first-launch screen too, §1), weather helm, vibration (off, 10 % to 100 %) |
+| Cameras | camera speed (0.25 to 3), invert left and right, invert up and down (each on the orbit of the chase and aerial cameras and the look of the onboard and free cameras alike), reduced motion |
+| HUD | assist preset (Full, Standard, Minimal; online lobbies may force a lower one), instruments (Auto, Glance, Race, Data: the density of `hud.md` §16.1; Auto picks the device default, the `hud_density` key stores its choice here) |
+| Graphics | quality (Low, Medium, High: the tiers of `water_render.md` §7, default Medium or the device default, below), display (windowed, fullscreen) |
 | Audio | master, effects, signals (the race signals; the hails too once online play has them, `controls.md` §2), ambience, interface volumes, 0 to 100 % (default 100 %, master 80 %) |
+| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144), capture preset (Off, Portrait 9:16; below); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
+
+**No row** (owner, 2026-11-10: a player should not have to know what they are): the **render scale** stays on
+Auto (below; the device default at the first start, Reset section in Advanced puts that back) and the **onboard
+heel follow** on its default (`cameras.md` §6; reduced motion gives the level horizon). Both stay in the settings
+file and the code.
 
 Only settings the game reads and that a player would look for are offered: the audit of 2026-11-07
 (`docs/design/settings_audit_2026-11-07.md`) dropped the stick curve, the sheet key rate, sheeting turning the auto
@@ -394,21 +392,12 @@ next save drops them (unknown keys are ignored on load).
 
 **Window mode.** The display setting is the player's: the game sets the window mode at its start (from the settings file) and when the display or capture setting changes, never when a race, free sail or the menu opens. Entering or leaving fullscreen through the system (the window's green button on macOS, a system shortcut) becomes the new display setting and is saved at once, so the game never puts the old mode back. A new windowed game opens at 1280 × 800 (the Steam Deck's size; the system may cap it to the screen). While the engine loads, the boot splash shows the logo on navy (`game/branding/boot_splash.png`, background #1A2A3A).
 
-**Reset section** restores the section's defaults (in Keys, every action's default bindings; in Graphics, the device defaults below, and the display stays as it is: windowed or fullscreen is the player's,
-see Window mode). Its help line says what it puts back in the section shown:
-
-| section | Reset section's help line |
-| --- | --- |
-| Controls | `Back to the default steering, dead zone, held keys, weather helm and vibration.` |
-| Keys | `Every action back to its default keys and buttons.` |
-| Cameras | `Back to the default camera speed, inversions, heel follow and motion.` |
-| HUD | `Back to the default assists, instruments, interface scale and palette.` |
-| Graphics | `Back to this computer's quality, render scale and anti-aliasing, vsync on, no frame limit. The display stays.` |
-| Audio | `Every volume back to 100 %, the master to 80 %.` |
+**Reset section** restores the defaults of the rows the section shows (in Advanced, the bindings too; in Graphics and Advanced, the device defaults below, and the display stays as it is: windowed or fullscreen is the player's,
+see Window mode). Its help line is `Back to the defaults.` (Advanced: `Back to the defaults, the key bindings too.`; Graphics: `Back to this computer's defaults. The display stays.`).
 
 **Device defaults** (WM-101, `PERFORMANCE.md` G1 and G5). At the first start (no settings file) the game picks
 quality, render scale and anti-aliasing from the graphics adapter, so a cheap laptop starts on a frame rate it can
-hold; the player can change all three at once. The adapter's name and vendor (`RenderingServer.get_video_adapter_name()` and `_vendor()`) and the
+hold; the player can change quality and anti-aliasing at once (the render scale has no row, above). The adapter's name and vendor (`RenderingServer.get_video_adapter_name()` and `_vendor()`) and the
 RenderingDevice's device type (integrated, discrete, CPU; none on the Compatibility renderer) are read once:
 
 | adapter | examples | quality | render scale | anti-aliasing |
@@ -430,10 +419,11 @@ integrated signal.
 A settings file that exists keeps the player's values; the device defaults are not applied again (Reset section in
 Graphics and Skip on the first-launch screen use them).
 
-**Help line.** Under the rows, one line of help for whatever has the focus, only where the name does not say it
-all: what the setting does, what its values mean, and for a binding how to change it or which action it conflicts
-with. Self-explanatory rows (the master and interface volumes, display, frame rate limit, interface scale, the
-inversions, camera speed) and the footer buttons but Reset section (above) have none; the line stays empty.
+**Help line.** Under the rows, one short line (at most 95 characters, one sentence or two short ones) for
+whatever has the focus, only where the name does not say it: what its values mean, and for a binding how to
+change it or which action it conflicts with. Most rows have none (the volumes but Signals, quality, display,
+frame rate limit, interface scale, the inversions, camera speed, vibration), nor do the footer buttons but
+Reset section (above); the line stays empty.
 
 **Footer.** **Reset section** on the left and **Done** (the primary action, saves and goes back, footer-action
 sized, §4) on the right. Reset section is quiet at rest, small muted caps (18 px), so the footer reads as Done;
@@ -450,7 +440,7 @@ density and the colour-blind palette to the HUD (`hud.md` §16.2.1); interface s
 anti-aliasing and the capture preset to the window; quality to the sea and sky; the volumes to the audio buses
 (signals to the `race` and `voice` buses).
 
-**Rebinding** (the Keys section, `controls.md` §3 and §6). Under the column heads, one row per
+**Rebinding** (the Advanced section, under its options; `controls.md` §3 and §6). Under the column heads, one row per
 action of `controls.md` §3 (not the online-only `hail` and `protest` until online play exists, `controls.md` §2),
 each with three slots, **Key 1**, **Key 2** (keyboard or mouse) and **Pad** (a
 gamepad button, or a stick or trigger direction). (Actions whose defaults have three keyboard or mouse bindings, the zoom keys with the wheel, get a **Key 3**.) The slots are 104 px wide on a wide page and
@@ -564,7 +554,7 @@ command line (`--resolution 1080x1920`).
 - **Rhythm**, the same on every screen (`MenuTheme`): 40 px of room between the window's edge and anything but the
   version line; cloth panels padded 28 px at the sides and 26 px top and bottom; a heading in Bold caps 30 px with
   12 px under it (the settings' section tabs sit there, SemiBold caps 18 px, the shown one navy on a yellow
-  underline, the others muted); the rows or items of a list 2 px apart; a **sub-heading** inside a page (Your race) in small navy SemiBold caps, lined up with what it heads; the **help line** under the
+  underline, the others muted); the rows or items of a list 2 px apart; a **sub-heading** inside a page (Key bindings, Your race) in small navy SemiBold caps, lined up with what it heads; the **help line** under the
   rows (§3) small, muted, at least 40 px tall so the screen does not jump when it empties; 12 px above the
   **footer**, whose actions are 12 px apart with the way back or the lesser actions on the left (Back, Skip,
   Reset section) and the primary action on the right (Next, Start race, Set sail, Let's sail, Done). The results
@@ -718,6 +708,5 @@ profile: that comes with networking.
   history (the next record writes a fresh file of the current version); an entry of the wrong shape is dropped and
   the rest kept; a file with more than 50 results keeps the last 50. The file is written whole to a temporary file
   and then moved over the old one, so a crash mid-write leaves the old file.
-- Shown only on the results screen (§5 Best line). The main menu's Continue hint stays as it is: the best time does
-  not fit its one line. No stats page for now.
+- Shown only on the results screen (§5 Best line). No stats page for now.
 

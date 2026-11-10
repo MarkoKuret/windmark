@@ -15,11 +15,9 @@ const SAIL_SCENE := "res://scenes/sail_test.tscn"
 const WORDMARK_SCENE := "res://scenes/menu/wordmark.tscn"
 ## the space round the menu, px (menus.md §4)
 const MARGIN := MenuTheme.MARGIN
-## the items and their hints (menus.md §1); Continue's hint is what it starts
-const ITEMS := [["continue", "Continue", ""], ["quick", "Race", "Pick a boat and a venue, race the fleet"],
-	["free", "Free sail", "Sail on your own: no fleet, no clock"],
-	["settings", "Settings", "Controls, cameras, HUD, graphics, audio"], ["quit", "Quit", ""]]
-const KEY_LINE := "Arrows choose · Enter or A select · Esc or B back"
+## the items (menus.md §1): [id, name]; nothing under them, the names say it
+const ITEMS := [["continue", "Continue"], ["quick", "Race"], ["free", "Free sail"], ["settings", "Settings"],
+	["quit", "Quit"]]
 
 ## the page to open when the menu starts next ("quick": the race card), cleared when it has; "" none
 static var open_on := ""
@@ -43,7 +41,6 @@ var stage: MenuStage
 var backdrop: MenuBackdrop
 
 ## the line under Continue: what it starts
-var continue_line: Label
 ## the first-launch screen while it shows (menus.md §1), else null
 var welcome: WelcomePanel
 var sounds: MenuSounds
@@ -121,27 +118,6 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: _pressed(id))
 		list.add_child(b)
 		buttons[id] = b
-		if e[2] != "" or id == "continue":
-			# the hint under the item (menus.md §1): what it does, or what Continue starts
-			var hint := MenuTheme.label(e[2], MenuTheme.SMALL_SIZE, MenuTheme.MUTED, 500)
-			hint.name = "Hint_" + id
-			var pad := MarginContainer.new()
-			pad.name = "HintPad_" + id
-			pad.add_theme_constant_override("margin_left", int(MenuTheme.ITEM_PAD.x))
-			pad.add_theme_constant_override("margin_top", -8)
-			pad.add_theme_constant_override("margin_bottom", 4)
-			pad.add_child(hint)
-			list.add_child(pad)
-			if id == "continue":
-				continue_line = hint
-	var keys := MenuTheme.label(KEY_LINE, MenuTheme.SMALL_SIZE - 2, Color(MenuTheme.MUTED, 0.8), 500)
-	keys.name = "KeyLine"
-	var kpad := MarginContainer.new()
-	kpad.name = "KeyLinePad"
-	kpad.add_theme_constant_override("margin_left", int(MenuTheme.ITEM_PAD.x))
-	kpad.add_theme_constant_override("margin_top", 6)
-	kpad.add_child(keys)
-	list.add_child(kpad)
 	_refresh_continue()
 	var spacer2 := Control.new()
 	spacer2.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -227,13 +203,9 @@ func _show_welcome() -> void:
 	welcome.first_row().grab_focus.call_deferred()
 
 
-## Continue shows when the remembered setup can start again (menus.md §1), with what it starts under it.
+## Continue shows when the remembered setup can start again (menus.md §1).
 func _refresh_continue() -> void:
-	var ok := can_continue()
-	buttons["continue"].visible = ok
-	continue_line.get_parent().visible = ok
-	if ok:
-		continue_line.text = continue_text()
+	buttons["continue"].visible = can_continue()
 	if _mark != null and _panel != null:
 		_fit()
 
@@ -249,15 +221,6 @@ func can_continue() -> bool:
 	if not MenuData.ids(MenuData.classes()).has(cls) or not MenuData.ids(MenuData.venues()).has(ven):
 		return false
 	return mode == "free" or MenuData.ids(MenuData.courses(ven, cls)).has(str(last.get("course", "")))
-
-
-## "Race · Practice Waters · 10 boats" or "Free sail · Practice Waters"
-func continue_text() -> String:
-	var last := settings.last_setup
-	var ven := MenuData.name_of(MenuData.venues(), str(last.get("venue", "")))
-	if str(last.get("mode", "")) == "race":
-		return "Race · %s · %d boats" % [ven, int(last.get("fleet_size", 10))]
-	return "Free sail · %s" % ven
 
 
 ## Starts the last remembered setup again with a new seed (menus.md §1).
@@ -312,7 +275,6 @@ func _fit() -> void:
 		if beside >= mark.natural_size(roundi(0.9 * Wordmark.SIZE)).x:
 			room = minf(room, beside)
 	mark.fit_width(room)
-	_fit_card(s.y - 2 * MARGIN - mark.natural_size(mark.title_px).y - 3 * 4)
 	# the page: its width beside the logo (the left column, the logo's width, takes the rest while a page is
 	# open, so the page sits at the right edge), full width in portrait
 	var narrow := page_narrow()
@@ -329,25 +291,6 @@ func _fit() -> void:
 	_panel.size_flags_horizontal = Control.SIZE_FILL
 	_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if narrow else Control.SIZE_EXPAND_FILL
 	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL if page != "" else Control.SIZE_FILL
-
-
-## The hints and the key line show when the card fits under the logo (menus.md §1); on a short window (1280 x 800
-## at 130 %) the items alone.
-func _fit_card(avail: float) -> void:
-	_hints_visible(true)
-	if _card.get_combined_minimum_size().y > avail:
-		_hints_visible(false)
-
-
-func _hints_visible(on: bool) -> void:
-	for c in _card.get_child(0).get_children():
-		if String(c.name).begins_with("HintPad_") or c.name == "KeyLinePad":
-			c.visible = on and (c.name != "HintPad_continue" or buttons["continue"].visible)
-
-
-## Whether the hints show (tests).
-func hints_shown() -> bool:
-	return (_card.get_child(0).find_child("KeyLinePad", false, false) as Control).visible
 
 
 ## Whether the page shown is narrow (the Boat step, menus.md §1).

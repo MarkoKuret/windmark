@@ -25,7 +25,7 @@ func build(s: Settings, _screen: Vector2i) -> void:
 	steer.help = SettingsPanel.HELP["helm_mode"]
 	_add(list, steer)
 	_add(list, MenuRow.choice("Quality", "quality", [0, 1, 2], ["Low", "Medium", "High"], s.quality))
-	rows["quality"].help = "The detail of the sea, the sky and the shadows. Preselected for this computer's graphics."
+	rows["quality"].help = "Preselected for this computer."
 	var help := MenuTheme.help_label(steer.help)
 	help.name = "Help"
 	add_child(help)

@@ -148,27 +148,6 @@ static func name_of(list: Array, id: String) -> String:
 	return id
 
 
-## One hand-written character line per shipped class (menus.md §1.1, the Boat step); a class without one gets
-## class_line()'s generic line.
-const CLASS_LINES := {
-	"wm7": "Modern sportsboat: light, quick to plane, asymmetric kite, tiller.",
-	"wm9": "Classic keelboat: narrow and long, symmetric kite on a pole, tiller.",
-	"wm10": "Shorthanded offshore racer: chined hull, twin rudders, code zero and asymmetric kite, tiller.",
-	"wm12": "Fast one-design keelboat for a crew of eight: code zero and asymmetric kite, wheel.",
-	"wm16": "Grand prix racer: a powerful rig, a big asymmetric kite, a crew of thirteen, twin wheels.",
-	"wm21": "Classic yacht: long and elegant, genoa and symmetric kite, a crew of eleven, wheel.",
-	"wmc": "Sport catamaran: two light hulls, trapezes, a gennaker on a bowsprit, tiller bar.",
-}
-
-## One character line per shipped venue (menus.md §1.1, the Venue step); a venue without one gets its briefing tag.
-const VENUE_LINES := {
-	"practice_waters": "Open water and one island: a steady breeze and a light current. Learn the boat and the rules.",
-	"garda": "The north end of Lake Garda: the afternoon Ora between the mountains, stronger along one shore, no current.",
-	"solent": "The Solent off Cowes: a moderate south-westerly over a strong tide, hardest in mid-channel.",
-	"fremantle": "Gage Roads off Fremantle: the Doctor sea breeze, strong and swinging left all afternoon, ocean swell.",
-	"trieste": "The Gulf of Trieste in a bora: gusty offshore wind off the Karst, big fast shifts, flat water inshore.",
-}
-
 ## the classes' files read once, by id
 static var _class_docs := {}
 
@@ -210,23 +189,6 @@ static func tallest_mast() -> float:
 	for c in classes():
 		out = maxf(out, float(class_facts(c["id"])["mast_height"]))
 	return out
-
-
-## The class's character line: the hand-written one, else `<crew> crew, <kite> kite, <tiller|wheel>` from its file.
-static func class_line(id: String) -> String:
-	if CLASS_LINES.has(id):
-		return CLASS_LINES[id]
-	var f := class_facts(id)
-	var kite := "no kite" if f["kite"] == "" else ("asymmetric kite" if f["kite"] == "asym" else "symmetric kite")
-	return "%d crew, %s, %s." % [f["crew"], kite, f["steering"]]
-
-
-## The venue's character line: the hand-written one, else its briefing tag.
-static func venue_line(id: String) -> String:
-	if VENUE_LINES.has(id):
-		return VENUE_LINES[id]
-	var vi := venue_info(id)
-	return str(vi.get("tag", ""))
 
 
 ## the venues' bounds and land read once, by id

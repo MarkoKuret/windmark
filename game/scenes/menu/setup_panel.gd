@@ -62,11 +62,9 @@ var briefing_grid: GridContainer
 ## the race card's preview: the course map (the venue chart on the Venue step) with its caption (laps and legs)
 var course_map: CourseMap
 ## the Boat step's character line and key numbers, the Venue step's character line, the Start step's summary
-var class_line: Label
 ## the fleet line-up (menus.md §1.1): every class at one scale, the chosen one marked
 var lineup: ClassLineup
 var facts: GridContainer
-var venue_line: Label
 var summary: GridContainer
 var body: BoxContainer
 var scroll: ScrollContainer
@@ -120,11 +118,6 @@ func build(race: bool, last: Dictionary) -> void:
 	# the Boat step: the class picker, its character and key numbers, the sail number (menus.md §1.1)
 	_add(MenuRow.picker("class_id", MenuData.ids(_classes), MenuData.names(_classes),
 		_pick(MenuData.ids(_classes), cls)))
-	class_line = MenuTheme.label("", MenuTheme.ROW_SIZE - 2, MenuTheme.INK, 500)
-	class_line.name = "ClassLine"
-	class_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	class_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rows_box.add_child(_padded(class_line, 6, 6))
 	lineup = ClassLineup.new()
 	lineup.name = "Lineup"
 	lineup.set_classes(MenuData.ids(_classes), str(rows["class_id"].value))
@@ -153,11 +146,6 @@ func build(race: bool, last: Dictionary) -> void:
 		_pick(MenuData.ids(lv), str(last.get("livery", g.livery)))))
 	# the Venue step: the venue picker, its character, the course (menus.md §1.1)
 	_add(MenuRow.picker("venue", MenuData.ids(_venues), MenuData.names(_venues), _pick(MenuData.ids(_venues), ven)))
-	venue_line = MenuTheme.label("", MenuTheme.ROW_SIZE - 2, MenuTheme.INK, 500)
-	venue_line.name = "VenueLine"
-	venue_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	venue_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rows_box.add_child(_padded(venue_line, 6, 14))
 	if race:
 		# the Course row: its name as a small heading over it, so a long course name has the row's whole width
 		_course_head = MenuTheme.subheading("Course", MenuTheme.ROW_PAD.x)
@@ -241,7 +229,6 @@ func build(race: bool, last: Dictionary) -> void:
 	back_button.focus_neighbor_bottom = back_button.get_path_to(back_button)
 	back_button.focus_neighbor_left = back_button.get_path_to(back_button)
 	_refresh_class()
-	venue_line.text = MenuData.venue_line(str(rows["venue"].value))
 	_refresh_weather()
 	_refresh_courses()
 	resized.connect(_layout)
@@ -314,10 +301,8 @@ func go(i: int) -> void:
 	var shown: Array = STEP_ROWS[id]
 	for k in rows:
 		rows[k].visible = shown.has(k)
-	class_line.get_parent().visible = id == "boat"
 	lineup.get_parent().visible = id == "boat"
 	facts.get_parent().visible = id == "boat"
-	venue_line.get_parent().visible = id == "venue"
 	if _course_head != null:
 		_course_head.visible = id == "venue"
 	summary.get_parent().visible = id in ["start", "sail"]
@@ -661,9 +646,7 @@ func free_course() -> String:
 ## The Start step's summary lines (menus.md §1.1), [label, value].
 func summary_lines() -> Array:
 	var out := []
-	var cls := MenuData.name_of(_classes, str(rows["class_id"].value))
-	var boat := str(rows["livery"].value_text()).strip_edges() if rows["livery"].value != null else ""
-	out.append(["Boat", "%s · %s" % [cls, boat] if boat != "" else cls])
+	out.append(["Boat", MenuData.name_of(_classes, str(rows["class_id"].value))])
 	out.append(["Venue", MenuData.name_of(_venues, str(rows["venue"].value))])
 	if mode == "race":
 		out.append(["Course", rows["course"].value_text() if not _course_doc().is_empty() else "None"])
@@ -754,7 +737,6 @@ func _class_changed() -> void:
 ## The Boat step's character line and key numbers (menus.md §1.1) for the chosen class.
 func _refresh_class() -> void:
 	var id := str(rows["class_id"].value)
-	class_line.text = MenuData.class_line(id)
 	lineup.set_chosen(id)
 	var f := MenuData.class_facts(id)
 	_fact_values["length"].text = "%.1f m" % f["loa"]
@@ -770,7 +752,6 @@ func _refresh_class() -> void:
 ## A new venue: its character, its weather modes, and the Custom rows on its defaults (menus.md §1).
 func _venue_changed() -> void:
 	var vi := MenuData.venue_info(str(rows["venue"].value))
-	venue_line.text = MenuData.venue_line(str(rows["venue"].value))
 	var modes := VenueWeather.modes(vi)
 	rows["weather"].set_choices(modes, _mode_names(modes))
 	var cd := VenueWeather.custom_defaults(vi)
@@ -863,7 +844,6 @@ func load_from(last: Dictionary) -> void:
 			if r.kind != MenuRow.Kind.CHOICE or r.choices.has(last[k]):
 				r.set_value(last[k])
 	_refresh_class()
-	venue_line.text = MenuData.venue_line(str(rows["venue"].value))
 	_refresh_liveries()
 	if last.has("livery") and rows["livery"].choices.has(last["livery"]):
 		rows["livery"].set_value(last["livery"])

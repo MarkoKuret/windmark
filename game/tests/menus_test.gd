@@ -614,8 +614,8 @@ func test_rebinding() -> void:
 	root.add_child(p)
 	await process_frame
 	p.show_section("controls", false)
-	t.ok(p.binding_rows.is_empty() and p.rows.size() == 5, "Controls: five options, no bindings under them")
-	p.show_section("bindings", false)
+	t.ok(p.binding_rows.is_empty() and p.rows.size() == 3, "Controls: three options, no bindings under them")
+	p.show_section("advanced", false)
 	var row: BindingRow = p.binding_rows.get("let_fly")
 	t.ok(row != null and p.binding_rows.size() == Bindings.actions().size(), "a row per action (%d)"
 		% p.binding_rows.size())
@@ -877,11 +877,12 @@ func test_main_menu() -> void:
 	for e in MainMenu.ITEMS:
 		names.append(m.buttons[e[0]].text)
 	t.ok(names == ["CONTINUE", "RACE", "FREE SAIL", "SETTINGS", "QUIT"], "items: %s" % [names])
-	for id in ["quick", "free", "settings"]:
-		var hint := m.find_child("Hint_" + id, true, false) as Label
-		t.ok(hint != null and hint.text != "" and hint.is_visible_in_tree(), "%s has its hint: %s" % [id, hint.text if hint else ""])
-	t.ok(m.find_child("Hint_quit", true, false) == null, "Quit has no hint")
-	t.ok((m.find_child("KeyLine", true, false) as Label).text == MainMenu.KEY_LINE, "the key line")
+	# nothing under the items: no hints, no key line (menus.md §1)
+	var extra := []
+	for c in m._card.get_child(0).get_children():
+		if not c is Button:
+			extra.append(c.name)
+	t.ok(extra.is_empty(), "the menu card holds the items alone (else: %s)" % [extra])
 	var q := m.quick
 	t.ok(q.steps == SetupPanel.STEPS_RACE and m.free_sail.steps == SetupPanel.STEPS_FREE, "four race steps, three free sail steps")
 	t.ok(q.rows["class_id"].choices == MenuData.ids(MenuData.classes()), "race: classes from disk")
@@ -902,7 +903,8 @@ func test_main_menu() -> void:
 	t.ok(root.gui_get_focus_owner() == q.rows["class_id"], "focus on the class picker")
 	t.ok(q.narrow_page() and absf(m.page_width() - (SetupPanel.NARROW_W + 56.0)) < 1.0,
 		"the Boat step's page is narrow: %d px" % m.page_width())
-	t.ok(q.class_line.text == MenuData.class_line("wm7") and q.class_line.is_visible_in_tree(), "the class's character line")
+	t.ok(q.find_child("ClassLine", true, false) == null and q.find_child("VenueLine", true, false) == null,
+		"no sentence describing the class or the venue: the names and the numbers say it")
 	t.ok(q._fact_values["length"].text == "7.2 m" and q._fact_values["sail_area"].text == "37 m²"
 		and q._fact_values["crew"].text == "4" and q._fact_values["kite"].text == "Asymmetric 54 m²",
 		"the key numbers: %s %s %s %s" % [q._fact_values["length"].text, q._fact_values["sail_area"].text,
@@ -916,8 +918,7 @@ func test_main_menu() -> void:
 	t.ok(cls1 != cls0 and cls1 == q.rows["class_id"].choices[(q.rows["class_id"].choices.find(cls0) + 1)
 		% q.rows["class_id"].choices.size()], "right cycles the class: %s -> %s" % [cls0, cls1])
 	t.ok(boats.size() == 1 and boats[0][0] == cls1, "the showcase boat follows: %s" % [boats])
-	t.ok(q.class_line.text == MenuData.class_line(cls1) and q.rows["livery"].choices == MenuData.ids(MenuData.liveries(cls1)),
-		"the character line and the sail numbers follow the class")
+	t.ok(q.rows["livery"].choices == MenuData.ids(MenuData.liveries(cls1)), "the sail numbers follow the class")
 	_key("ui_left")
 	await process_frame
 	t.ok(str(q.rows["class_id"].value) == cls0, "left cycles back")
@@ -948,15 +949,15 @@ func test_main_menu() -> void:
 	for pt in q.course_map.points.values():
 		framed = framed and frame0.has_point(pt)
 	t.ok(framed and not q.course_map.points.is_empty(), "every mark is inside the chart's frame")
-	t.ok(q.venue_line.text == MenuData.venue_line("practice_waters") and q.rows["course"].visible, "the venue's line and the Course row")
+	t.ok(q.rows["course"].visible and q._course_head.is_visible_in_tree(), "the Course row under its heading")
 	var ven0 := str(q.rows["venue"].value)
 	_key("ui_right")
 	await process_frame
 	var ven1 := str(q.rows["venue"].value)
-	t.ok(ven1 != ven0 and q.venue_line.text == MenuData.venue_line(ven1)
+	t.ok(ven1 != ven0
 		and q.briefing_text() == VenueWeather.text(MenuData.venue_info(ven1), "local", {}, q._timing(
 		MenuData.venue_info(ven1))).split("\n", true, 1)[1],
-		"right cycles the venue, the line and the briefing follow: %s" % ven1)
+		"right cycles the venue, the briefing follows: %s" % ven1)
 	t.ok(q.course_map.extent != frame0 and MenuData.venue_shapes(ven1)["bounds"].intersects(q.course_map.extent),
 		"the chart shows the new venue")
 	_key("ui_left")
@@ -982,7 +983,7 @@ func test_main_menu() -> void:
 	await process_frame
 	t.ok(q.step_id() == "start" and root.gui_get_focus_owner() == q.start_button, "the Start step, focus on Start race")
 	var sl := q.summary_lines()
-	t.ok(sl.size() == 6 and sl[0][0] == "Boat" and sl[3][1] == "%d boats · Easy" % (fleet + 2)
+	t.ok(sl.size() == 6 and sl[0] == ["Boat", "Windmark 7 Sportsboat"] and sl[3][1] == "%d boats · Easy" % (fleet + 2)
 		and sl[4][1] == "Typical" and sl[5] == ["Light", "14:30, fair"], "the summary: %s" % [sl])
 	# Esc goes back one step, from the first step to the menu
 	_key("ui_cancel")
@@ -1086,7 +1087,7 @@ func test_main_menu() -> void:
 	m.open_page("settings")
 	await process_frame
 	t.ok(not m._card.visible, "the menu card hides for the settings too")
-	m.settings_panel.show_section("graphics")
+	m.settings_panel.show_section("advanced")
 	m.settings_panel.rows["fps_limit"].set_value(60, true)
 	t.ok(Engine.max_fps == 60, "frame rate limit applied at once")
 	m.settings_panel.close()
@@ -1097,17 +1098,30 @@ func test_main_menu() -> void:
 	m.open_page("settings")
 	await process_frame
 	m.settings_panel.show_section("graphics")
-	var rs_row: MenuRow = m.settings_panel.rows.get("render_scale")
-	t.ok(rs_row != null and rs_row.choices == Settings.RENDER_SCALES, "graphics: render scale row with its choices")
-	if rs_row != null:
-		t.ok(String(rs_row.names[0]).begins_with("Auto ("), "the Auto choice shows its pick: %s" % rs_row.names[0])
-		rs_row.set_value(0.67, true)
-		t.near(root.scaling_3d_scale, 0.67, 1e-6, "render scale 67 % applied to the viewport at once")
-		m.settings_panel.close()
-		saved.load_file(TEST_PATH)
-		t.near(saved.render_scale, 0.67, 1e-9, "render scale saved on close")
-		m.settings.render_scale = 0.0
-		m.settings.apply_display(root)
+	t.ok(m.settings_panel.rows.keys() == ["quality", "fullscreen"], "Graphics: Quality and Display alone")
+	m.settings_panel.show_section("advanced")
+	var adv: Array = m.settings_panel.rows.keys()
+	t.ok(adv == ["stick_dead_zone", "keys_toggle", "ui_scale", "palette", "aa", "vsync", "fps_limit", "capture_preset"],
+		"Advanced: %s" % [adv])
+	# no row for the render scale or the onboard heel follow (menus.md §3): Auto and the default stay
+	var offered := []
+	for sec in SettingsPanel.SECTIONS:
+		m.settings_panel.show_section(sec)
+		offered.append_array(m.settings_panel.rows.keys())
+	t.ok(not offered.has("render_scale") and not offered.has("heel_follow"), "no render scale or heel follow row")
+	m.settings.render_scale = 0.67
+	m.settings.heel_follow = 0.2
+	m.settings_panel.show_section("advanced")
+	m.settings_panel.reset_shown()
+	m.settings_panel.show_section("cameras")
+	m.settings_panel.reset_shown()
+	t.ok(m.settings.render_scale == Settings.device_defaults().render_scale
+		and m.settings.heel_follow == Settings.new().heel_follow, "Reset section still puts the two back")
+	var pal: MenuRow
+	m.settings_panel.show_section("advanced")
+	pal = m.settings_panel.rows["palette"]
+	t.ok(pal._name.text == "Colour-blind mode" and pal.names[0] == "Off", "the palette row: Colour-blind mode, Off first")
+	m.settings_panel.close()
 	# every section builds its rows, the bindings are shown
 	for sec in SettingsPanel.SECTIONS:
 		m.settings_panel.show_section(sec)
@@ -1127,8 +1141,6 @@ func test_main_menu() -> void:
 			var vis := root.get_visible_rect().grow(1)
 			t.ok(vis.encloses(m._card.get_global_rect()) and vis.encloses(m.buttons["quit"].get_global_rect()),
 				"the menu card within %s at %d %%: %s" % [scr, roundi(sc * 100), m._card.get_global_rect()])
-			t.ok(m.hints_shown() == (scr != Vector2i(1280, 800) or sc < 1.3),
-				"the hints show when the card fits (%s at %d %%: %s)" % [scr, roundi(sc * 100), m.hints_shown()])
 			for p in ["quick", "free", "settings"]:
 				m.open_page(p)
 				await process_frame
@@ -1837,8 +1849,7 @@ func test_touches() -> void:
 	m.quick.rows["wind_kn"].set_value(9.0, true)
 	m.quick.start_button.pressed.emit()
 	m.close_page()
-	t.ok(m.buttons["continue"].visible and m.continue_line.text.begins_with("Race ·") and
-		m.continue_line.text.contains("6 boats"), "Continue after a race: %s" % m.continue_line.text)
+	t.ok(m.buttons["continue"].visible, "Continue shows after a race")
 	GameSetup.next = null
 	m.buttons["continue"].pressed.emit()
 	var g := GameSetup.current()
@@ -1848,7 +1859,7 @@ func test_touches() -> void:
 	await process_frame
 	m.free_sail.start_button.pressed.emit()
 	m.close_page()
-	t.ok(m.continue_text().begins_with("Free sail"), "then a free sail: %s" % m.continue_text())
+	t.ok(m.settings.last_setup.get("mode") == "free", "then a free sail is the one remembered")
 	m.settings.last_setup["mode"] = "race"
 	m.settings.last_setup["course"] = "practice_waters/no_such_course"
 	m._refresh_continue()
@@ -1882,19 +1893,25 @@ func test_touches() -> void:
 		for k in sp.rows:
 			shown.append(k)
 			if (sp.rows[k] as MenuRow).help == "" and k in ["helm_mode", "stick_dead_zone", "keys_toggle",
-					"heel_follow", "assist", "hud_density", "palette", "quality", "render_scale", "capture_preset"]:
+					"assist", "hud_density", "palette", "capture_preset"]:
 				missing.append(k)
 	t.ok(missing.is_empty(), "the rows that need it have a help line (missing: %s)" % [missing])
+	var long := []
+	for k in SettingsPanel.HELP:
+		if str(SettingsPanel.HELP[k]).length() > 95:
+			long.append(k)
+	t.ok(long.is_empty(), "every help line is one short line (too long: %s)" % [long])
 	t.ok(not "captions" in shown and not "voice_volume" in shown, "no captions or voice rows")
+	sp.show_section("audio")
 	t.ok((sp.rows["master_volume"] as MenuRow).help == "", "self-explanatory rows have no help line")
-	sp.show_section("graphics")
+	sp.show_section("advanced")
 	await process_frame
 	sp.rows["vsync"].grab_focus()
 	await process_frame
 	await process_frame
 	t.ok(sp.help_label.text == SettingsPanel.HELP["vsync"] and sp.help_label.is_visible_in_tree(),
 		"help line follows the focus: %s" % sp.help_label.text)
-	sp.show_section("bindings")
+	sp.show_section("advanced")
 	await process_frame
 	sp.binding_rows["let_fly"].grab_focus()
 	await process_frame
@@ -1944,6 +1961,7 @@ func test_words_keys_ambience() -> void:
 	var sr: MenuRow = sp.rows["helm_mode"]
 	t.ok(w_name == sr._name.text and sr._name.text.to_lower() == "steering" and w_help == sr.help,
 		"one name for the helm key mode: %s / %s" % [w_name, sr._name.text])
+	sp.show_section("advanced", false)
 	t.ok((sp.rows["stick_dead_zone"] as MenuRow).value_text() == "10 %", "dead zone as %%: %s"
 		% (sp.rows["stick_dead_zone"] as MenuRow).value_text())
 	# the bindings in plain words (menus.md §3 Action names)
@@ -1956,7 +1974,7 @@ func test_words_keys_ambience() -> void:
 	t.ok(SettingsPanel.action_name("camera_orbit_drag") == "Turn the camera (drag)"
 		and SettingsPanel.action_name("sail_1") == "Jib or genoa"
 		and SettingsPanel.action_name("drop_front") == "Drop the front sail", "camera drag, sail 1, drop front")
-	sp.show_section("bindings", false)
+	sp.show_section("advanced", false)
 	var br: BindingRow = sp.binding_rows["camera_orbit_drag"]
 	t.ok(br._name.text == "Turn the camera (drag)", "the row shows the name: %s" % br._name.text)
 	# an empty slot is blank until the row has the focus, then a dash to pick (menus.md §3)
@@ -1978,13 +1996,20 @@ func test_words_keys_ambience() -> void:
 		sp.show_section(sec, false)
 		t.ok(sp.help_for(reset_btn) == SettingsPanel.RESET_HELP[sec] and sp.help_for(reset_btn) != "",
 			"Reset section's help in %s" % sec)
-	sp.show_section("graphics", false)
 	var st := Settings.current()
+	var q0: int = Settings.device_defaults().quality
 	st.fullscreen = true
+	st.quality = (q0 + 1) % 3
 	st.vsync = false
 	st.fps_limit = 60
+	sp.show_section("graphics", false, true)
 	reset_btn.pressed.emit()
-	t.ok(st.fullscreen and st.vsync and st.fps_limit == 0, "Reset section in Graphics: the rest back, fullscreen kept")
+	t.ok(st.fullscreen and st.quality == q0, "Reset section in Graphics: quality back, fullscreen kept")
+	t.ok(not st.vsync and st.fps_limit == 60, "Reset section resets the rows it shows, not the Advanced ones")
+	sp.show_section("advanced", false)
+	reset_btn.pressed.emit()
+	t.ok(st.vsync and st.fps_limit == 0 and sp.rows["vsync"].value == true,
+		"Reset section in Advanced: its options back, the rows showing them")
 	st.reset("")
 	t.ok(not st.fullscreen, "a full reset still puts the display back")
 	# a held arrow sweeps a value with quiet ticks (menus.md §4)
@@ -2119,7 +2144,7 @@ func test_pause_menu() -> void:
 	await process_frame
 	pm.buttons["settings"].pressed.emit()
 	# menus.md §2: a change applies at once, as on the main menu (WM-211), not only when the settings close
-	pm.settings_panel.show_section("controls")
+	pm.settings_panel.show_section("advanced")
 	pm.settings_panel.rows["stick_dead_zone"].set_value(0.25, true)
 	t.near(sc.controls.stick_dead_zone, 0.25, 1e-9, "dead zone applied to the running scene at once")
 	pm.settings_panel.show_section("hud")

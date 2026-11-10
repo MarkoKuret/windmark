@@ -85,7 +85,7 @@ There is no action for penalty turns (they are sailed), tacking or gybing (steer
 **Online only.** `hail` and `protest` work only in online races, which do not exist yet: offline the core does not
 use the hail flags and the race has no protest mode (`rules.md` §10). Until online play exists the two actions keep
 their keys and their code (the controls still latch them, the input frame still carries the flags) but they are
-not in the settings' Keys section, take no part in its conflict checks, have no gamepad binding, and the HUD shows
+not in the settings' key bindings (Advanced), take no part in its conflict checks, have no gamepad binding, and the HUD shows
 no hail or protest prompt (`hud.md` §11). A wind shadow view (drawing every boat's blanket on the water) is a
 later assist and has no action yet; the `Bad air` readout (`hud.md` §3.1) is the shadow cue meanwhile.
 
@@ -149,7 +149,7 @@ for 0.25 s (its glide after the fingers lift counts as the same gesture), so a v
 orbit and a horizontal one never zooms. The scales are in §4. Orbit also works without a right button: a
 one-finger press-and-drag is the left-button drag above, a two-finger click (the system's secondary click) or
 Ctrl + click drags as the right button, and I/J/K/L orbit from the keys. The zoom keys O / U are on every
-keyboard (numpad 9 / 7 are the second binding); the settings' Keys section shows them. A mouse wheel is unchanged:
+keyboard (numpad 9 / 7 are the second binding); the settings' key bindings (Advanced) shows them. A mouse wheel is unchanged:
 one notch per click.
 
 **Prompts name the device in use.** Every key the HUD names (the course map's `M  CLOSE`, the auto trim note of

@@ -146,9 +146,8 @@ func _style() -> void:
 
 func _help() -> String:
 	if listening:
-		return "Press the new %s for %s. Esc cancels." % ["button or stick" if slot == pad_slot() else "key or mouse button",
-			SettingsPanel.action_name(action)]
-	var t := "Enter or A: change this binding. Delete or X: clear it. Left and right: pick the slot."
+		return "Press the new %s. Esc cancels." % ("button or stick" if slot == pad_slot() else "key or mouse button")
+	var t := "Enter or A changes it. Delete or X clears it."
 	if conflicts.has(slot):
 		var names: Array = (conflicts[slot] as Array).map(func(a: String) -> String: return SettingsPanel.action_name(a))
 		t = "Conflict: %s also has this binding." % ", ".join(names)

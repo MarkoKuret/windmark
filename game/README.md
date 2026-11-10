@@ -647,13 +647,13 @@ window/stretch/mode="viewport"
 ## Menus
 
 `scenes/menu/main_menu.tscn` is the main scene (`docs/specs/menus.md`): the wordmark, the live backdrop and the
-menu card with Continue, Race, Free sail, Settings and Quit, each with a one-line hint. Race and Free sail open
+menu card with Continue, Race, Free sail, Settings and Quit, the items alone. Race and Free sail open
 the stepped setup (`setup_panel.gd`, `SetupPanel`): 1 Boat, 2 Venue, 3 Race, 4 Start (free sail: Boat, Venue, Set
 sail), one page with a step bar, Back and Next (or Start race / Set sail) and Esc or B one step back. On the Boat
 step the page is narrow and the live backdrop (`menu_stage.gd`, `MenuStage`) shows the chosen class as a showcase
 boat the camera circles; the class and the venue are pickers (`MenuRow.picker`: left and right cycle, Enter or A is
 Next); the Venue, Race and Start steps show one preview column, the chart (`course_map.gd`: the course in its
-surroundings with the venue's land, the same shape and framing on every step) over the briefing as plain lines. The class facts, the character lines and the
+surroundings with the venue's land, the same shape and framing on every step) over the briefing as plain lines. The class facts and the
 venue shapes come from `menu_data.gd`. Start writes `GameSetup.current()` and changes to `scenes/sail_test.tscn`.
 The pause menu is a scene of its own that the sail scene instances as a child; it follows the scene's pause,
 holds the boat's controls while open and applies each setting to the scene as it changes (`Settings.apply_live`).

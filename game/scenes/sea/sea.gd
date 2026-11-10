@@ -15,9 +15,10 @@ extends Node3D
 signal quality_changed(tier: int)
 
 ## water_render.md §4.1: the detail layers (the tier uses the first 2 to 4), then the fine glint layer (index 4)
-const DETAIL_SCALE := [1.0 / 13.0, 1.0 / 22.0, 1.0 / 48.0, 1.0 / 70.0, 1.0 / 3.2]
-const DETAIL_DRIFT := [1.4, 1.0, 0.9, 0.6, 1.6]
-const DETAIL_ANGLE := [0.0, 0.35, -0.6, 0.95, 1.25]
+## and the breakup field (index 5, the foam noise)
+const DETAIL_SCALE := [1.0 / 13.0, 1.0 / 22.0, 1.0 / 48.0, 1.0 / 70.0, 1.0 / 3.2, 1.0 / 173.0]
+const DETAIL_DRIFT := [1.4, 1.0, 0.9, 0.6, 1.6, 0.5]
+const DETAIL_ANGLE := [0.0, 0.35, -0.6, 0.95, 1.25, 0.5]
 
 @export var quality: SeaQuality.Tier = SeaQuality.Tier.M:
 	set = set_quality

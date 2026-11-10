@@ -74,21 +74,21 @@ func test_keys() -> void:
 	# anchors: midday fair is WM-080's fair, the afternoon 17 deg sun the former late preset
 	var mid := Daylight.light(pw, Daylight.solar_noon(pw) + 1.3, "fair")
 	t.ok(mid["sun_elevation_deg"] >= 38.0, "early afternoon sun above 38 deg (%.0f)" % mid["sun_elevation_deg"])
-	t.ok(mid["sun_color"] == Color(1.0, 0.92, 0.80) and is_equal_approx(mid["sun_energy"], 3.6)
-		and is_equal_approx(mid["exposure"], 0.5) and mid["horizon"] == Color(0.50, 0.74, 1.10)
+	t.ok(mid["sun_color"] == Color(1.0, 0.92, 0.80) and is_equal_approx(mid["sun_energy"], 3.2)
+		and is_equal_approx(mid["exposure"], 0.46) and mid["horizon"] == Color(0.50, 0.74, 1.10)
 		and mid["zenith"] == Color(0.05, 0.18, 0.62) and is_equal_approx(mid["cloud_cover"], 0.4)
 		and is_equal_approx(mid["haze_max"], 0.6) and is_equal_approx(mid["haze_begin"], 200.0),
-		"midday fair: sun 3.6, exposure 0.50, the fair sky, cumulus 0.4, haze 0.60")
+		"midday fair: sun 3.2, exposure 0.46, the fair sky, cumulus 0.4, haze 0.60")
 	var late := Daylight.light(pw, Daylight.hour_for_sun(pw, 17.0), "fair")
-	t.ok(late["sun_color"].is_equal_approx(Color(1.0, 0.72, 0.44)) and is_equal_approx(late["sun_energy"], 3.8)
-		and is_equal_approx(late["exposure"], 0.60) and late["horizon"].is_equal_approx(Color(0.60, 0.70, 0.94))
+	t.ok(late["sun_color"].is_equal_approx(Color(1.0, 0.72, 0.44)) and is_equal_approx(late["sun_energy"], 2.75)
+		and is_equal_approx(late["exposure"], 0.49) and late["horizon"].is_equal_approx(Color(0.60, 0.70, 0.94))
 		and is_equal_approx(late["haze_max"], 0.65) and is_equal_approx(late["cloud_cover"], 0.30),
-		"afternoon 17 deg fair: the former late preset (sun 3.8, exposure 0.60, haze 0.65, clouds 0.30)")
+		"afternoon 17 deg fair: the late key (sun 2.75, exposure 0.49, haze 0.65, clouds 0.30)")
 	var hz := Daylight.light(pw, Daylight.solar_noon(pw) + 1.3, "hazy")
 	t.ok(hz["horizon"].is_equal_approx(Color(0.80, 0.88, 1.00)) and hz["zenith"].is_equal_approx(Color(0.24, 0.40, 0.74))
-		and hz["sun_color"].is_equal_approx(Color(1.0, 0.95, 0.88)) and is_equal_approx(hz["sun_energy"], 2.8)
-		and is_equal_approx(hz["exposure"], 0.55) and is_equal_approx(hz["haze_max"], 0.8),
-		"midday hazy: the former hazy preset")
+		and hz["sun_color"].is_equal_approx(Color(1.0, 0.95, 0.88)) and is_equal_approx(hz["sun_energy"], 3.2 * 2.8 / 3.6)
+		and is_equal_approx(hz["exposure"], 0.506) and is_equal_approx(hz["haze_max"], 0.8),
+		"midday hazy: 0.78 of the sun, exposure x 1.10, its own sky")
 	# morning cooler than afternoon at the same elevation
 	var am := Daylight.light(pw, Daylight.hour_for_sun(pw, 17.0, false), "fair")
 	t.ok(am["sun_color"].b > late["sun_color"].b and (am["grade"]["warm"] as Vector3).x < (late["grade"]["warm"] as Vector3).x,
@@ -228,7 +228,7 @@ func test_sky(sky: SkyRig) -> void:
 	t.ok(sky.set_preset_name("late"), "late is an old preset name")
 	t.near(sky.sun_elevation_deg, 17.0, 0.02, "late: afternoon sun 17 deg (%.2f)" % sky.sun_elevation_deg)
 	t.ok(sky.conditions == "fair" and sky.preset_name() == "late", "late: fair, and it reads back as late")
-	t.near(sky.exposure, 0.60, 1e-4, "late exposure 0.60")
+	t.near(sky.exposure, 0.49, 1e-4, "late exposure 0.49")
 	t.ok(sky.set_preset_name("hazy") and sky.conditions == "hazy" and absf(sky.sun_elevation_deg - 38.0) < 0.05,
 		"hazy: hazy at the 38 deg afternoon sun")
 	t.ok(not sky.set_preset_name("dusk") and sky.conditions == "hazy", "unknown names refused")

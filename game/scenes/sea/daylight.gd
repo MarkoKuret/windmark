@@ -23,48 +23,50 @@ const DEFAULT_SITE := {"lat": 45.5, "lon": 13.6, "utc_offset_h": 2.0, "day": 237
 
 ## water_render.md §4.5 hour keys over the sun's elevation (deg), per branch: sun colour and energy, sky horizon and
 ## zenith (linear), exposure, factors on the conditions' haze max and cloud cover, and the grade (contrast, warm and
-## cool tints, saturation, white keep). Linear between keys, held beyond the first and last.
+## cool tints, saturation, white keep). Linear between keys, held beyond the first and last. A low sun is weaker
+## (more air in its way) and the exposure rises only a little, so a white sail square to the sun is never brighter
+## than a white deck at midday: 0.8 * sun_energy * exposure stays under the midday 1.18.
 const MIDDAY := {
-	"sun_color": Color(1.0, 0.92, 0.80), "sun_energy": 3.6, "horizon": Color(0.50, 0.74, 1.10),
-	"zenith": Color(0.05, 0.18, 0.62), "exposure": 0.50, "haze_k": 1.0, "cloud_k": 1.0,
+	"sun_color": Color(1.0, 0.92, 0.80), "sun_energy": 3.2, "horizon": Color(0.50, 0.74, 1.10),
+	"zenith": Color(0.05, 0.18, 0.62), "exposure": 0.46, "haze_k": 1.0, "cloud_k": 1.0,
 	"contrast": 0.30, "warm": Vector3(0.040, 0.014, -0.036), "cool": Vector3(-0.030, 0.004, 0.044),
 	"saturation": 1.07, "white_keep": 1.0,
 }
 const AFTERNOON := [
-	[6.0, {"sun_color": Color(1.0, 0.54, 0.24), "sun_energy": 3.3, "horizon": Color(0.86, 0.72, 0.58),
-		"zenith": Color(0.09, 0.19, 0.50), "exposure": 0.78, "haze_k": 1.25, "cloud_k": 0.70,
+	[6.0, {"sun_color": Color(1.0, 0.54, 0.24), "sun_energy": 2.3, "horizon": Color(0.86, 0.72, 0.58),
+		"zenith": Color(0.09, 0.19, 0.50), "exposure": 0.53, "haze_k": 1.25, "cloud_k": 0.70,
 		"contrast": 0.26, "warm": Vector3(0.084, 0.030, -0.060), "cool": Vector3(-0.036, 0.0, 0.052),
 		"saturation": 1.10, "white_keep": 0.3}],
-	[12.0, {"sun_color": Color(1.0, 0.64, 0.34), "sun_energy": 3.7, "horizon": Color(0.74, 0.72, 0.76),
-		"zenith": Color(0.07, 0.18, 0.54), "exposure": 0.66, "haze_k": 1.13, "cloud_k": 0.72,
+	[12.0, {"sun_color": Color(1.0, 0.64, 0.34), "sun_energy": 2.6, "horizon": Color(0.74, 0.72, 0.76),
+		"zenith": Color(0.07, 0.18, 0.54), "exposure": 0.51, "haze_k": 1.13, "cloud_k": 0.72,
 		"contrast": 0.27, "warm": Vector3(0.076, 0.028, -0.056), "cool": Vector3(-0.034, 0.0, 0.050),
 		"saturation": 1.10, "white_keep": 0.4}],
-	# the former late-afternoon preset
-	[17.0, {"sun_color": Color(1.0, 0.72, 0.44), "sun_energy": 3.8, "horizon": Color(0.60, 0.70, 0.94),
-		"zenith": Color(0.05, 0.17, 0.58), "exposure": 0.60, "haze_k": 0.65 / 0.60, "cloud_k": 0.75,
+	# the late-afternoon preset's colours
+	[17.0, {"sun_color": Color(1.0, 0.72, 0.44), "sun_energy": 2.75, "horizon": Color(0.60, 0.70, 0.94),
+		"zenith": Color(0.05, 0.17, 0.58), "exposure": 0.49, "haze_k": 0.65 / 0.60, "cloud_k": 0.75,
 		"contrast": 0.28, "warm": Vector3(0.066, 0.024, -0.052), "cool": Vector3(-0.032, 0.0, 0.048),
 		"saturation": 1.09, "white_keep": 0.6}],
-	[26.0, {"sun_color": Color(1.0, 0.86, 0.68), "sun_energy": 3.7, "horizon": Color(0.55, 0.72, 1.02),
-		"zenith": Color(0.05, 0.175, 0.60), "exposure": 0.55, "haze_k": 1.04, "cloud_k": 0.88,
+	[26.0, {"sun_color": Color(1.0, 0.86, 0.68), "sun_energy": 2.95, "horizon": Color(0.55, 0.72, 1.02),
+		"zenith": Color(0.05, 0.175, 0.60), "exposure": 0.48, "haze_k": 1.04, "cloud_k": 0.88,
 		"contrast": 0.30, "warm": Vector3(0.052, 0.018, -0.044), "cool": Vector3(-0.030, 0.002, 0.046),
 		"saturation": 1.08, "white_keep": 0.9}],
 	[38.0, MIDDAY],
 ]
 const MORNING := [
-	[6.0, {"sun_color": Color(1.0, 0.70, 0.46), "sun_energy": 3.2, "horizon": Color(0.72, 0.72, 0.86),
-		"zenith": Color(0.06, 0.155, 0.50), "exposure": 0.76, "haze_k": 1.40, "cloud_k": 0.40,
+	[6.0, {"sun_color": Color(1.0, 0.70, 0.46), "sun_energy": 2.3, "horizon": Color(0.72, 0.72, 0.86),
+		"zenith": Color(0.06, 0.155, 0.50), "exposure": 0.53, "haze_k": 1.40, "cloud_k": 0.40,
 		"contrast": 0.26, "warm": Vector3(0.044, 0.018, -0.012), "cool": Vector3(-0.040, 0.008, 0.058),
 		"saturation": 1.04, "white_keep": 0.6}],
-	[12.0, {"sun_color": Color(1.0, 0.80, 0.58), "sun_energy": 3.5, "horizon": Color(0.62, 0.72, 0.95),
-		"zenith": Color(0.055, 0.17, 0.57), "exposure": 0.65, "haze_k": 1.28, "cloud_k": 0.45,
+	[12.0, {"sun_color": Color(1.0, 0.80, 0.58), "sun_energy": 2.6, "horizon": Color(0.62, 0.72, 0.95),
+		"zenith": Color(0.055, 0.17, 0.57), "exposure": 0.51, "haze_k": 1.28, "cloud_k": 0.45,
 		"contrast": 0.27, "warm": Vector3(0.036, 0.016, -0.014), "cool": Vector3(-0.038, 0.008, 0.056),
 		"saturation": 1.04, "white_keep": 0.8}],
-	[17.0, {"sun_color": Color(1.0, 0.84, 0.66), "sun_energy": 3.6, "horizon": Color(0.56, 0.70, 1.00),
-		"zenith": Color(0.055, 0.175, 0.60), "exposure": 0.60, "haze_k": 1.20, "cloud_k": 0.50,
+	[17.0, {"sun_color": Color(1.0, 0.84, 0.66), "sun_energy": 2.75, "horizon": Color(0.56, 0.70, 1.00),
+		"zenith": Color(0.055, 0.175, 0.60), "exposure": 0.49, "haze_k": 1.20, "cloud_k": 0.50,
 		"contrast": 0.27, "warm": Vector3(0.030, 0.014, -0.016), "cool": Vector3(-0.036, 0.008, 0.054),
 		"saturation": 1.04, "white_keep": 1.0}],
-	[26.0, {"sun_color": Color(1.0, 0.90, 0.78), "sun_energy": 3.6, "horizon": Color(0.50, 0.72, 1.08),
-		"zenith": Color(0.05, 0.18, 0.63), "exposure": 0.54, "haze_k": 1.10, "cloud_k": 0.70,
+	[26.0, {"sun_color": Color(1.0, 0.90, 0.78), "sun_energy": 2.95, "horizon": Color(0.50, 0.72, 1.08),
+		"zenith": Color(0.05, 0.18, 0.63), "exposure": 0.48, "haze_k": 1.10, "cloud_k": 0.70,
 		"contrast": 0.28, "warm": Vector3(0.026, 0.012, -0.020), "cool": Vector3(-0.034, 0.006, 0.050),
 		"saturation": 1.05, "white_keep": 1.0}],
 	[38.0, MIDDAY],

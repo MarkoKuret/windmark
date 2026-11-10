@@ -38,7 +38,7 @@ uniform float land_tw = 0.0;
 
 // §4.1 detail normals: per layer (scale*cos, scale*sin, offset u, offset v) in the detail frame (downwind, across)
 uniform vec2 detail_dir = vec2(0.0, 1.0);   // world (east, north) unit vector the median wind blows toward
-uniform vec4 detail_layer[5];               // [0..3] detail layers, [4] the fine glint layer (§4.1)
+uniform vec4 detail_layer[6];               // [0..3] detail layers, [4] the fine glint layer, [5] the breakup (§4.1)
 uniform float wake_extent = 400.0;          // m, side of the camera-centred wake normal buffer
 uniform float wake_strength = 0.0;          // 0 when the buffer is off (tier L)
 // §4.1.1 wind roughness: the slope variance the sea's waves carry, sum (2 pi a / lam)^2 / 2, and the normal map's
@@ -192,14 +192,24 @@ vec3 wm_scene(vec2 world_dir) {
 	return vec3(world_dir.x, 0.0, -world_dir.y);
 }
 
-// Detail normal disturbance in the water plane (downwind, across) from the tiling normal map layers.
-vec2 wm_detail(vec2 xl) {
-	vec2 q = vec2(dot(xl, detail_dir), dot(xl, vec2(-detail_dir.y, detail_dir.x)));
+// §4.1 breakup of the tiling layers: a slow noise field (the foam noise at a 173 m tile, two channels) makes the
+// ripples stronger in some patches and weaker in others, the even and the odd layers by different channels, so the
+// layer that leads changes from patch to patch and the map's own regular grain and its repeats do not show as a
+// lattice. Returns the two patch strengths (mean square 1 each) at a point q of the detail frame.
+vec2 wm_detail_breakup(vec2 q) {
+	vec4 B = detail_layer[5];
+	vec2 bk = texture(foam_tex, vec2(B.x * q.x - B.y * q.y, B.y * q.x + B.x * q.y) + B.zw).rg;
+	return vec2(0.94, 0.96) * clamp(1.0 + vec2(2.2, 2.6) * (bk.yx - vec2(0.5, 0.48)), 0.45, 1.6);
+}
+
+// Detail normal disturbance in the water plane (downwind, across) from the tiling normal map layers, at a point q
+// of the detail frame, the even layers at the patch strength amp.x and the odd ones at amp.y.
+vec2 wm_detail(vec2 q, vec2 amp) {
 	vec2 n = vec2(0.0);
 	for (int k = 0; k < WM_DETAIL_LAYERS; k++) {
 		vec4 L = detail_layer[k];
 		vec2 uv = vec2(L.x * q.x - L.y * q.y, L.y * q.x + L.x * q.y) + L.zw;
-		n += texture(detail_tex, uv).rg * 2.0 - 1.0;
+		n += ((k & 1) == 0 ? amp.x : amp.y) * (texture(detail_tex, uv).rg * 2.0 - 1.0);
 	}
 	return n * (1.0 / float(WM_DETAIL_LAYERS));
 }
@@ -253,11 +263,13 @@ WmSurface wm_surface(vec2 xl, float eta, vec3 n_geo, vec3 view, float dist, floa
 	float gz3 = gz * gz * gz;
 	float rough = clamp(sqrt(sqrt(sig_r)) * (1.0 - 0.6 * gz3 * gz3), 0.035, 0.6);
 
-	// §4.1 normal: the detail layers, and the fine glint layer near the camera (the sun's glitter)
-	vec2 dn = wm_detail(xl);
+	// §4.1 normal: the detail layers, and the fine glint layer near the camera (the sun's glitter), at the breakup's
+	// patch strengths
+	vec2 amp = wm_detail_breakup(q);
+	vec2 dn = wm_detail(q, amp);
 	vec4 G = detail_layer[4];
 	vec2 gn = texture(detail_tex, vec2(G.x * q.x - G.y * q.y, G.y * q.x + G.x * q.y) + G.zw).rg * 2.0 - 1.0;
-	vec3 n = n_geo + k_detail * (dn.x * along + dn.y * across) + k_glint * (gn.x * along + gn.y * across);
+	vec3 n = n_geo + k_detail * (dn.x * along + dn.y * across) + k_glint * amp.x * (gn.x * along + gn.y * across);
 	n += wake_strength * vec3(wake.x, 0.0, -wake.y);
 	n = normalize(n);
 	S.normal = n;

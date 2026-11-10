@@ -834,7 +834,7 @@ def glow_texture(ctx, resolved, sc, w, h):
     hdr = np.frombuffer(resolved.read(), dtype="f2").astype("f4").reshape(h, w, 4)[:, :, :3]
     lum = hdr.max(axis=2, keepdims=True)
     bright = hdr * (np.clip(lum - float(g["threshold"]), 0.0, None) * float(g.get("scale", 2.0)) / np.maximum(lum, 1e-4))
-    bright = np.minimum(bright, 12.0)
+    bright = np.minimum(bright, float(g.get("cap", 12.0)))
     s = w / 1280.0
     glow = (_blur(bright, 6 * s) + _blur(bright, 14 * s) + _blur(bright, 30 * s)) * (float(g["intensity"]) / 3.0)
     t = ctx.texture((w, h), 4, np.dstack([glow, np.ones((h, w, 1))]).astype("f2").tobytes(), dtype="f2")

@@ -27,7 +27,12 @@ const SKY_SHADER_L := "res://shaders/sky_l.gdshader"
 ## Linear radiance before the exposure above which a pixel blooms: over the sunlit white hulls and sails (about 2.5)
 ## and the clouds, under the sun disc and the glints.
 const GLOW_THRESHOLD := 4.0
-const GLOW_INTENSITY := 0.5
+const GLOW_INTENSITY := 0.2
+## The sun's mirror highlight (the glitter on the water, the gloss on hulls) as a share of the physical one.
+const SUN_SPECULAR := 0.6
+## What blooms counts as at most this bright, so a wide glitter path toward a low sun sparkles without a white veil
+## over the boats in it.
+const GLOW_CAP := 6.0
 
 ## Time of day: the local clock hour (clamped to the hours with the sun at least Daylight.MIN_SUN high).
 @export_range(0.0, 24.0, 0.25) var hour := VenueLook.DEFAULT_TIME:
@@ -292,7 +297,7 @@ static func apply_glow(env: Environment, tier: int) -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.glow_hdr_threshold = GLOW_THRESHOLD
 	env.glow_hdr_scale = 2.0
-	env.glow_hdr_luminance_cap = 12.0
+	env.glow_hdr_luminance_cap = GLOW_CAP
 
 
 ## The tier's sky shader on the environment's sky material (SKY_SHADER_L on L, SKY_SHADER elsewhere); a material
@@ -324,6 +329,7 @@ func _apply() -> void:
 		sun.global_basis = Basis.looking_at(-d, up)
 		sun.light_color = sun_color
 		sun.light_energy = sun_energy
+		sun.light_specular = SUN_SPECULAR
 		sun.shadow_blur = SeaQuality.SHADOW_BLUR * shadow_blur_k
 	var env := environment()
 	if env == null:

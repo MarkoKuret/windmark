@@ -108,12 +108,21 @@ detail   = 2 to 4 layers of a tiling normal map, sampled in a wind-aligned frame
            dir = the median wind's downwind direction (base_from + π), so the pattern does not swirl in shifts
            scales 1/13 m, 1/22 m, 1/48 m, 1/70 m; drifts 1.4, 1.0, 0.9, 0.6 m/s; angles 0, 0.35, -0.6, 0.95 rad
            break the tiling; the layers are averaged
+breakup  = one tap of the foam noise (R, G) in the same frame: scale 1/173 m, drift 0.5 m/s, angle 0.5 rad
+           amp = (0.94, 0.96) * clamp(1 + (2.2, 2.6) * ((G, R) - (0.5, 0.48)), 0.45, 1.6)    // mean square 1 each
+           the even detail layers and the glint layer times amp.x, the odd detail layers times amp.y
 glint    = one more tap of the same normal map in the same frame: scale 1/3.2 m, drift 1.6 m/s, angle 1.25 rad
 near     = 1 - smoothstep(30 m, 200 m, dist)
 k_detail, k_glint = the strengths of §4.1.1 (wind roughness)
 n        = normalize(n_geo + k_detail * detail + k_glint * glint, each as (x * wind_to + y * perp(wind_to)) in the
            water plane)
 ```
+The breakup (WM-226) makes the ripples stronger in some patches and weaker in others (patches of about 15 and 35 m),
+and since the even and odd layers follow different channels the layer that leads changes from patch to patch: without
+it one band-limited layer led everywhere at a given distance and its even grain, and the repeats of the map, showed
+as a regular lattice, most of all in the sun's reflection. The mean slope variance of §4.1.1 is unchanged. One
+texture tap on every tier.
+
 The glint layer is the ripples a few metres long that break the sun's reflection into glitter near the boats;
 beyond 200 m the mip-mapped detail layers and a rougher surface (§4.2) carry it. It is the only texture tap the
 daylight pass (WM-080) added, on every tier.
@@ -515,24 +524,29 @@ lets the clock run. There is no night: the hour is clamped to the hours with the
   and afternoon (warmer), each a table over the elevation, linear between its keys and held beyond them; around
   solar noon the two blend over three hours (`w_pm = smoothstep(−1.5 h, +1.5 h, solar time − 12 h)`), so the light
   is continuous through the day even where the sun never reaches 38°. At 38° and above both branches are the
-  WM-080 midday: ACES, exposure 0.50 with sun 3.6, glow, cumulus.
+  WM-080 midday, a step down (WM-226: the owner found the light too strong): ACES, exposure 0.46 with sun 3.2,
+  glow, cumulus. The sun's mirror highlight (the glitter on the water, the gloss on hulls) is drawn at 0.6 of the
+  physical one (`SkyRig.SUN_SPECULAR`, the light's specular factor).
 
   | branch, sun | sun colour | energy | sky horizon | sky zenith | exposure | haze × | clouds × |
   | --- | --- | --- | --- | --- | --- | --- | --- |
-  | midday, ≥ 38° | (1.0, 0.92, 0.80) | 3.6 | (0.50, 0.74, 1.10) | (0.05, 0.18, 0.62) | 0.50 | 1.0 | 1.0 |
-  | afternoon, 26° | (1.0, 0.86, 0.68) | 3.7 | (0.55, 0.72, 1.02) | (0.05, 0.175, 0.60) | 0.55 | 1.04 | 0.88 |
-  | afternoon, 17° (late) | (1.0, 0.72, 0.44) | 3.8 | (0.60, 0.70, 0.94) | (0.05, 0.17, 0.58) | 0.60 | 1.083 | 0.75 |
-  | afternoon, 12° (golden) | (1.0, 0.64, 0.34) | 3.7 | (0.74, 0.72, 0.76) | (0.07, 0.18, 0.54) | 0.66 | 1.13 | 0.72 |
-  | afternoon, 6° | (1.0, 0.54, 0.24) | 3.3 | (0.86, 0.72, 0.58) | (0.09, 0.19, 0.50) | 0.78 | 1.25 | 0.70 |
-  | morning, 26° | (1.0, 0.90, 0.78) | 3.6 | (0.50, 0.72, 1.08) | (0.05, 0.18, 0.63) | 0.54 | 1.10 | 0.70 |
-  | morning, 17° | (1.0, 0.84, 0.66) | 3.6 | (0.56, 0.70, 1.00) | (0.055, 0.175, 0.60) | 0.60 | 1.20 | 0.50 |
-  | morning, 12° | (1.0, 0.80, 0.58) | 3.5 | (0.62, 0.72, 0.95) | (0.055, 0.17, 0.57) | 0.65 | 1.28 | 0.45 |
-  | morning, 6° | (1.0, 0.70, 0.46) | 3.2 | (0.72, 0.72, 0.86) | (0.06, 0.155, 0.50) | 0.76 | 1.40 | 0.40 |
+  | midday, ≥ 38° | (1.0, 0.92, 0.80) | 3.2 | (0.50, 0.74, 1.10) | (0.05, 0.18, 0.62) | 0.46 | 1.0 | 1.0 |
+  | afternoon, 26° | (1.0, 0.86, 0.68) | 2.95 | (0.55, 0.72, 1.02) | (0.05, 0.175, 0.60) | 0.48 | 1.04 | 0.88 |
+  | afternoon, 17° (late) | (1.0, 0.72, 0.44) | 2.75 | (0.60, 0.70, 0.94) | (0.05, 0.17, 0.58) | 0.49 | 1.083 | 0.75 |
+  | afternoon, 12° (golden) | (1.0, 0.64, 0.34) | 2.6 | (0.74, 0.72, 0.76) | (0.07, 0.18, 0.54) | 0.51 | 1.13 | 0.72 |
+  | afternoon, 6° | (1.0, 0.54, 0.24) | 2.3 | (0.86, 0.72, 0.58) | (0.09, 0.19, 0.50) | 0.53 | 1.25 | 0.70 |
+  | morning, 26° | (1.0, 0.90, 0.78) | 2.95 | (0.50, 0.72, 1.08) | (0.05, 0.18, 0.63) | 0.48 | 1.10 | 0.70 |
+  | morning, 17° | (1.0, 0.84, 0.66) | 2.75 | (0.56, 0.70, 1.00) | (0.055, 0.175, 0.60) | 0.49 | 1.20 | 0.50 |
+  | morning, 12° | (1.0, 0.80, 0.58) | 2.6 | (0.62, 0.72, 0.95) | (0.055, 0.17, 0.57) | 0.51 | 1.28 | 0.45 |
+  | morning, 6° | (1.0, 0.70, 0.46) | 2.3 | (0.72, 0.72, 0.86) | (0.06, 0.155, 0.50) | 0.53 | 1.40 | 0.40 |
 
-  The afternoon 17° key is the former late-afternoon preset (a 20 m mast throws a 65 m shadow, the sails take the
-  light across their faces, the sun's glitter is a path toward a camera that faces it); the exposure rises as the
-  sun drops because a level surface gets less of it, so a low sun stays a little darker and warmer than midday,
-  never dim. The haze and cloud columns are factors on the conditions' `haze max` and cloud cover.
+  The afternoon 17° key has the colours of the former late-afternoon preset (a 20 m mast throws a 65 m shadow, the
+  sails take the light across their faces, the sun's glitter is a path toward a camera that faces it). A low sun is
+  weaker (more air in its way) and the exposure rises only a little as it drops (WM-226): a low sun lights the
+  sails square on, so the exposure is held by them, not by the level deck. `0.8 · energy · exposure` (a white
+  surface square to the sun) falls from 1.18 at midday to 0.98 at 6°; with the old keys (midday 3.6 and 0.50,
+  then energy 3.3 to 3.8 and exposure up to 0.78) it rose from 1.44 to 2.06, which burnt sails and coloured kites to flat white and washed the sky and
+  the sea out. A low sun stays a little darker and warmer than midday, never dim. The haze and cloud columns are factors on the conditions' `haze max` and cloud cover.
 - **Conditions** (`Daylight.CONDITIONS`), over the hour: the distance haze (WM-084's numbers), the cloud cover, a
   factor on the sun's energy, the sky and sun colours as a per-channel ratio to fair (the conditions' midday colours
   over fair's, so hazy midday is exactly the former hazy preset and a hazy evening a pale, warm one), a factor on the
@@ -630,8 +644,9 @@ light blue, not grey.
   hazed far sea meets the sky without a seam. No height fog, no aerial perspective from the radiance map. The
   offline previews (`tests/water_preview.py`, `course_preview.py`) draw the same curve.
 - **Glow** on the brightest highlights only: additive, threshold 4.0 (linear radiance before the exposure: above
-  the sunlit hulls, sails and clouds, below the sun disc and the glints on the water), HDR scale 2, intensity 0.5,
-  normalized levels. Off on tier L, levels 3 to 5 on M, 2 to 5 on H (`SkyRig.apply_quality`).
+  the sunlit hulls, sails and clouds, below the sun disc and the glints on the water), HDR scale 2, intensity 0.2,
+  luminance cap 6 (WM-226; they were 0.5 and 12: a wide glitter path toward a low sun put a white veil over the
+  boats in it), normalized levels. Off on tier L, levels 3 to 5 on M, 2 to 5 on H (`SkyRig.apply_quality`).
 - Boats cap their linear albedo at 0.8 and take their baked AO on the ambient and reflected light only; the sails
   keep their cloth (`sail_visuals.md` §11.1), which reads in this light without change.
 

@@ -391,7 +391,7 @@ func _dump(name: String, light := false) -> void:
 			"sun_scatter": env.fog_sun_scatter},
 		"tonemap": {"mode": env.tonemap_mode, "exposure": env.tonemap_exposure, "white": env.tonemap_white},
 		"glow": {"enabled": env.glow_enabled, "threshold": env.glow_hdr_threshold, "scale": env.glow_hdr_scale,
-			"intensity": env.glow_intensity},
+			"intensity": env.glow_intensity, "cap": env.glow_hdr_luminance_cap},
 		"ambient_energy": env.ambient_light_energy,
 	}
 	var surf: MeshInstance3D = sea.get_node("Surface")

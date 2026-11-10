@@ -468,8 +468,8 @@ static func _align(l: Label, j: int) -> Label:
 	return l
 
 
-func _line_box(fill: Color, edge := 0) -> StyleBoxFlat:
-	return MenuTheme.box(fill, edge, 2, Vector2(10, 3))
+func _line_box(fill: Color) -> StyleBoxFlat:
+	return MenuTheme.box(fill, 0, 2, Vector2(10, 3))
 
 
 func _build_table(rows: Array, own: int) -> void:
@@ -492,7 +492,7 @@ func _build_table(rows: Array, own: int) -> void:
 		p.name = "Row%d" % i
 		var mine := i == own
 		var fill := MenuTheme.ACCENT if mine else (Color(MenuTheme.NAVY, 0.045) if i % 2 == 1 else Color(0, 0, 0, 0))
-		p.add_theme_stylebox_override("panel", _line_box(fill, MenuTheme.FOCUS_EDGE if mine else 0))
+		p.add_theme_stylebox_override("panel", _line_box(fill))
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 6)
 		p.add_child(h)

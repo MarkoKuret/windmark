@@ -119,8 +119,21 @@ func test_look() -> void:
 	quit.free()
 	var r := MenuRow.range_row("Wind speed", "wind_kn", 4, 25, 1, 12.0, func(v: float) -> String: return "%d kn" % v)
 	var vf := r._value.get_theme_font("font") as FontVariation
-	t.ok(r._name.text == "WIND SPEED" and vf != null and vf.opentype_features.size() > 0,
-		"rows: caps names, tabular values")
+	t.ok(r._name.text == "Wind speed" and vf != null and vf.opentype_features.size() > 0,
+		"rows: sentence-case names, tabular values")
+	# the arrows show on the focused row only and keep their room (menus.md §4)
+	t.ok(r._value.text == "12 kn" and r._arrows.size() == 1
+		and r._arrows[0].get_theme_color("font_color").a == 0.0, "rows: the value alone, no arrows without the focus")
+	t.ok(r._name.clip_text == false and r._value.clip_text, "the name shows whole, a long value is trimmed")
+	r._focused = true
+	r._style()
+	t.ok(r._value.text == "‹  12 kn" and r._arrows[0].get_theme_color("font_color") == MenuTheme.NAVY
+		and (r.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left == 0,
+		"the focused row: the arrows, a plain yellow bar with no edge")
+	var pk := MenuRow.picker("venue", ["a", "b"], ["A", "B"], "a")
+	t.ok(pk._arrows.size() == 2 and pk._arrows[0].get_theme_color("font_color") == MenuTheme.NAVY
+		and pk._value.text == "A", "a picker always shows its two arrows")
+	pk.free()
 	r.free()
 
 
@@ -601,6 +614,8 @@ func test_rebinding() -> void:
 	root.add_child(p)
 	await process_frame
 	p.show_section("controls", false)
+	t.ok(p.binding_rows.is_empty() and p.rows.size() == 5, "Controls: five options, no bindings under them")
+	p.show_section("bindings", false)
 	var row: BindingRow = p.binding_rows.get("let_fly")
 	t.ok(row != null and p.binding_rows.size() == Bindings.actions().size(), "a row per action (%d)"
 		% p.binding_rows.size())
@@ -925,17 +940,25 @@ func test_main_menu() -> void:
 	await process_frame
 	t.ok(q.step_id() == "venue" and root.gui_get_focus_owner() == q.rows["venue"], "Next: the Venue step, focus on the venue picker")
 	t.ok(not q.narrow_page() and m.page_width() > SetupPanel.NARROW_W + 100.0, "the Venue step's page is wide: %d px" % m.page_width())
-	t.ok(q._preview.visible and q.course_map.extent.has_area() and not q.course_map.land.is_empty(),
-		"the venue chart: the venue's bounds and land")
+	var frame0: Rect2 = q.course_map.extent
+	t.ok(q._preview.visible and frame0.has_area() and not q.course_map.land.is_empty()
+		and is_equal_approx(frame0.size.x, frame0.size.y) and frame0.size.x >= CourseMap.FRAME_MIN,
+		"the chart: the course in its surroundings, with the land (%d m across)" % frame0.size.x)
+	var framed := true
+	for pt in q.course_map.points.values():
+		framed = framed and frame0.has_point(pt)
+	t.ok(framed and not q.course_map.points.is_empty(), "every mark is inside the chart's frame")
 	t.ok(q.venue_line.text == MenuData.venue_line("practice_waters") and q.rows["course"].visible, "the venue's line and the Course row")
 	var ven0 := str(q.rows["venue"].value)
 	_key("ui_right")
 	await process_frame
 	var ven1 := str(q.rows["venue"].value)
 	t.ok(ven1 != ven0 and q.venue_line.text == MenuData.venue_line(ven1)
-		and q.briefing_header.text.begins_with(MenuData.name_of(MenuData.venues(), ven1).to_upper()),
+		and q.briefing_text() == VenueWeather.text(MenuData.venue_info(ven1), "local", {}, q._timing(
+		MenuData.venue_info(ven1))).split("\n", true, 1)[1],
 		"right cycles the venue, the line and the briefing follow: %s" % ven1)
-	t.ok(q.course_map.extent == MenuData.venue_shapes(ven1)["bounds"], "the chart shows the new venue")
+	t.ok(q.course_map.extent != frame0 and MenuData.venue_shapes(ven1)["bounds"].intersects(q.course_map.extent),
+		"the chart shows the new venue")
 	_key("ui_left")
 	await process_frame
 	t.ok(str(q.rows["venue"].value) == ven0, "left cycles back")
@@ -944,7 +967,7 @@ func test_main_menu() -> void:
 	await process_frame
 	await process_frame
 	t.ok(q.step_id() == "race" and root.gui_get_focus_owner() == q.rows["fleet_size"], "Enter on the picker: the Race step, focus on Fleet")
-	t.ok(not q.course_map.extent.has_area(), "the Race step's map is the course's")
+	t.ok(q.course_map.extent == frame0, "the Race step's chart is framed as the Venue step's")
 	var fleet := int(q.rows["fleet_size"].value)
 	_key("ui_right")
 	_key("ui_right")
@@ -960,7 +983,7 @@ func test_main_menu() -> void:
 	t.ok(q.step_id() == "start" and root.gui_get_focus_owner() == q.start_button, "the Start step, focus on Start race")
 	var sl := q.summary_lines()
 	t.ok(sl.size() == 6 and sl[0][0] == "Boat" and sl[3][1] == "%d boats · Easy" % (fleet + 2)
-		and sl[4][1] == "Local", "the summary: %s" % [sl])
+		and sl[4][1] == "Typical" and sl[5] == ["Light", "14:30, fair"], "the summary: %s" % [sl])
 	# Esc goes back one step, from the first step to the menu
 	_key("ui_cancel")
 	await process_frame
@@ -1088,7 +1111,7 @@ func test_main_menu() -> void:
 	# every section builds its rows, the bindings are shown
 	for sec in SettingsPanel.SECTIONS:
 		m.settings_panel.show_section(sec)
-		t.ok(m.settings_panel.rows.size() > 0, "section %s has rows" % sec)
+		t.ok(m.settings_panel.rows.size() + m.settings_panel.binding_rows.size() > 0, "section %s has rows" % sec)
 	m.settings_panel.show_section("controls")
 	t.ok(SettingsPanel.binding_text("let_fly").contains("Space") and SettingsPanel.binding_text("let_fly").contains("A"),
 		"bindings shown: let fly = %s" % SettingsPanel.binding_text("let_fly"))
@@ -1478,20 +1501,23 @@ func test_weather_card() -> void:
 	q.rows["venue"].set_value("practice_waters", true)
 	t.ok(q.rows["weather"].choices == ["local", "random", "custom"] and q.rows["weather"].value == "local",
 		"Weather row: Local, Random, Custom; Local by default")
-	t.ok(q.rows["weather"].names == ["Local", "Random", "Custom"], "mode names: %s" % [q.rows["weather"].names])
+	t.ok(q.rows["weather"].names == ["Typical", "Surprise", "Custom"], "mode names: %s" % [q.rows["weather"].names])
 	for k in SetupPanel.CUSTOM_ROWS:
 		t.ok(not q.rows[k].visible, "Local: %s hidden" % k)
-	t.ok(q.briefing_header.visible and q.briefing_header.text == "PRACTICE WATERS · Practice",
-		"Local: the header %s" % q.briefing_header.text)
-	t.ok(q.briefing_grid.get_child_count() == 14, "Local: seven lines with Light and the Tip (%d cells)"
+	t.ok(q.briefing_grid.get_child_count() == 12, "Local: six lines, the Tip last, no header (%d cells)"
 		% q.briefing_grid.get_child_count())
-	t.ok(q.briefing_text().contains("Light\t14:30, fair\nTip\t"), "Local: the Light line before the Tip")
+	var bst := q.briefing.get_theme_stylebox("panel") as StyleBoxFlat
+	t.ok(bst.bg_color.a == 0.0 and (q.briefing_grid.get_child(1) as Label).get_theme_color("font_color") == MenuTheme.NAVY,
+		"the briefing is plain navy text on the cloth, no box")
+	t.ok(q.briefing_text().begins_with("Wind\t") and not q.briefing_text().contains("Light\t"),
+		"Local: starts at the Wind line, no Light line (the rows show the light)")
 	t.ok(q.briefing_text().contains("Tip\t"), "Local: the Tip")
+	t.ok(q.preview_order() == ["CourseMap", "Briefing"], "the chart over the briefing")
 	t.ok(q.course_map.wind_shown and absf(q.course_map.wind_kn - 12.0) < 0.01 and q.course_map.wind_from_deg == 0.0,
 		"Local: the map's wind is the typical direction and the middle of the range")
 	# Random: nothing but the Unknown line, no wind on the map
 	q.rows["weather"].set_value("random", true)
-	t.ok(not q.briefing_header.visible and q.briefing_grid.get_child_count() == 2
+	t.ok(q.briefing_grid.get_child_count() == 2
 		and (q.briefing_grid.get_child(1) as Label).text == "Unknown: read it on the water",
 		"Random: only the Unknown line")
 	t.ok(not q.course_map.wind_shown, "Random: no wind arrow or numbers on the map")
@@ -1512,7 +1538,6 @@ func test_weather_card() -> void:
 	t.ok(bt.contains("Wind\t18 kn from the SW") and bt.contains("Shifts\tShifty: large, regular (15°)")
 		and bt.contains("Gusts\tModerate: to +25 %, frequent") and not bt.contains("Tip"),
 		"Custom: the briefing follows the rows, no Tip: %s" % bt.replace("\n", " / "))
-	t.ok(q.briefing_header.text == "PRACTICE WATERS · Practice", "Custom: the header keeps the tag")
 	t.ok(q.course_map.wind_shown and absf(q.course_map.wind_kn - 18.0) < 1e-6, "Custom: the map's wind is the pick")
 	q.start_button.pressed.emit()
 	var g := GameSetup.current()
@@ -1559,7 +1584,7 @@ func test_weather_card() -> void:
 		var want := "local" if vi.get("has_conditions", false) else "custom"
 		q.rows["weather"].set_value(want, true)
 		var ls := q.briefing_lines()
-		t.ok(ls.size() >= 5 and q.briefing_header.text.begins_with(str(vi["name"]).to_upper()),
+		t.ok(ls.size() >= 5 and ls[0][0] == "Wind" and q.briefing_grid.get_child_count() == 2 * ls.size(),
 			"%s: a %s briefing of %d lines" % [vid, want, ls.size()])
 	# a venue without conditions (data_format.md §6.9): Custom only, on 12 kn, 0°, Shifty, Moderate, no Tip
 	var old := {"id": "old_bay", "name": "Old Bay", "fetch": 10000.0}
@@ -1572,8 +1597,8 @@ func test_weather_card() -> void:
 	t.ok(q.rows["wind_kn"].value == 12.0 and q.rows["wind_from_deg"].value == 0.0 and q.rows["shift"].value == "shifty"
 		and q.rows["gusts"].value == "standard", "no conditions: 12 kn, 0°, Shifty, Moderate")
 	var ob := q.briefing_text()
-	t.ok(ob == "OLD BAY\nWind\t12 kn from the N\nShifts\tShifty: large, regular (15°)\n"
-		+ "Gusts\tModerate: to +25 %, frequent\nCurrent\tNone\nSea\tChop\nLight\t14:30, fair", "no conditions: %s" % ob.replace("\n", " / "))
+	t.ok(ob == "Wind\t12 kn from the N\nShifts\tShifty: large, regular (15°)\n"
+		+ "Gusts\tModerate: to +25 %, frequent\nCurrent\tNone\nSea\tChop", "no conditions: %s" % ob.replace("\n", " / "))
 	MenuData._venue_info.erase(BoatClassData.repo_path("data/venues/old_bay.venue.json"))
 	q.rows["venue"].set_value("practice_waters", true)
 	t.ok(q.rows["weather"].choices.size() == 3, "back on Practice Waters: three modes")
@@ -1619,8 +1644,9 @@ func test_weather_card() -> void:
 	Settings.reset_current()
 
 
-## menus.md §1: the Time and Sky rows: Venue default or a pick, Surprise with Random weather, the venue's window,
-## GameSetup.light_time and light_conditions, the briefing's Light line, remembered and given to Continue.
+## menus.md §1: the Time of day and Sky rows: always a real value (the venue's own until the player picks), hidden
+## in a Surprise, the venue's window, GameSetup.light_time and light_conditions, the summary's Light line, remembered
+## and given to Continue.
 func test_light_rows() -> void:
 	t.begin("quick race: Time and Sky rows")
 	Settings.reset_current()
@@ -1637,38 +1663,47 @@ func test_light_rows() -> void:
 	q.rows["weather"].set_value("local", true)
 	var tr: MenuRow = q.rows["light_time"]
 	var sr: MenuRow = q.rows["light_conditions"]
-	t.ok(tr.visible and sr.visible and tr.value == -1.0 and sr.value == "", "Time and Sky shown, Venue default")
-	t.ok(tr.value_text() == "Venue default" and sr.value_text() == "Venue default", "both read Venue default")
-	t.ok(tr.choices[1] == 10.0 and tr.choices[-1] == 18.5 and tr.choices.size() == 19,
+	t.ok(tr.visible and sr.visible and tr.value == 14.5 and sr.value == "fair",
+		"Time and Sky shown on the venue's own hour and sky")
+	t.ok(tr.value_text() == "14:30" and sr.value_text() == "Fair" and q.rows["light_time"]._name.text == "Time of day",
+		"both read a real value: %s, %s" % [tr.value_text(), sr.value_text()])
+	t.ok(tr.choices[0] == 10.0 and tr.choices[-1] == 18.5 and tr.choices.size() == 18,
 		"Time: 10:00 to 18:30 in 30 min steps (%d values)" % tr.choices.size())
-	t.ok(tr.names[1] == "10:00" and tr.names[-1] == "18:30", "Time names: %s .. %s" % [tr.names[1], tr.names[-1]])
-	t.ok(sr.names == ["Venue default", "Clear", "Fair", "Hazy", "Overcast"], "Sky names: %s" % [sr.names])
+	t.ok(tr.names[0] == "10:00" and tr.names[-1] == "18:30", "Time names: %s .. %s" % [tr.names[0], tr.names[-1]])
+	t.ok(sr.names == ["Clear", "Fair", "Hazy", "Overcast"], "Sky names: %s" % [sr.names])
 	for n in sr.names + tr.names:
-		t.ok(not str(n).contains("—"), "no em dash in %s" % n)
+		t.ok(not str(n).contains("—") and str(n) != "Venue default", "a plain value: %s" % n)
+	t.ok(q.summary_lines()[-1] == ["Light", "14:30, fair"], "the summary's Light line: %s" % [q.summary_lines()[-1]])
 	q.start_button.pressed.emit()
 	var g := GameSetup.current()
-	t.ok(g.light_time == -1.0 and g.light_conditions == "", "Venue default: GameSetup light_time -1, conditions empty")
+	t.ok(g.light_time == -1.0 and g.light_conditions == "", "untouched rows: GameSetup light_time -1, conditions empty")
 	m.open_page("quick")
 	await process_frame
+	q.go(2)
 	tr.set_value(16.5, true)
 	sr.set_value("overcast", true)
 	t.ok(tr.value_text() == "16:30" and sr.value_text() == "Overcast", "picked 16:30, Overcast")
-	t.ok(q.briefing_text().contains("Light\t16:30, overcast"), "the briefing's Light line follows the rows")
-	# Random: both Surprise and fixed; the picks come back after it
+	t.ok(q.summary_lines()[-1] == ["Light", "16:30, overcast"], "the summary's Light line follows the rows")
+	# stepping back on to the venue's own hour is the venue's again
+	tr.set_value(14.5, true)
+	t.ok(q._light_keep["light_time"] == -1.0, "the venue's own hour is kept as the venue's")
+	tr.set_value(16.5, true)
+	# a Surprise: both rows hidden, the summary does not say; the picks come back after it
 	q.rows["weather"].set_value("random", true)
-	t.ok(tr.value_text() == "Surprise" and sr.value_text() == "Surprise", "Random: Surprise")
-	tr.step_value(1)
-	t.ok(tr.value_text() == "Surprise", "Random: the row does not step")
-	t.ok(not q.briefing_text().contains("Light"), "Random: no Light line")
+	t.ok(not tr.visible and not sr.visible, "Surprise: the Time and Sky rows are hidden")
+	t.ok(q.summary_lines()[-1][0] == "Weather" and q.summary_lines()[-1][1] == "Surprise",
+		"Surprise: no Light line in the summary")
+	t.ok(q.last_row() == q.rows["weather"], "Surprise: Weather is the last row")
 	q.start_button.pressed.emit()
 	g = GameSetup.current()
-	t.ok(g.light_time == -1.0 and g.light_conditions == "", "Random: the seed decides (-1, empty)")
+	t.ok(g.light_time == -1.0 and g.light_conditions == "", "Surprise: the seed decides (-1, empty)")
 	t.ok(m.settings.last_setup.get("light_time") == 16.5 and m.settings.last_setup.get("light_conditions") == "overcast",
-		"the picks are remembered, not Surprise")
+		"the picks are remembered through a Surprise")
 	m.open_page("quick")
 	await process_frame
+	q.go(2)
 	q.rows["weather"].set_value("custom", true)
-	t.ok(tr.value == 16.5 and sr.value == "overcast", "leaving Random gives the picks back")
+	t.ok(tr.visible and sr.visible and tr.value == 16.5 and sr.value == "overcast", "leaving a Surprise gives the picks back")
 	q.start_button.pressed.emit()
 	g = GameSetup.current()
 	t.ok(g.light_time == 16.5 and g.light_conditions == "overcast", "GameSetup: 16.5 h, overcast")
@@ -1677,17 +1712,25 @@ func test_light_rows() -> void:
 		"Continue keeps the light")
 	m.open_page("quick")
 	await process_frame
-	# another venue: its window; a time it lacks falls back to Venue default
+	# another venue: its window; a time it lacks falls back to the venue's own
 	if MenuData.ids(MenuData.venues()).has("garda"):
 		tr.set_value(10.0, true)
 		q.rows["venue"].set_value("garda", true)
-		var w := VenueLook.load_venue("garda").race_window
-		t.ok(tr.choices[1] == w.x and tr.choices[-1] == w.y, "Garda: Time over %s to %s" % [tr.names[1], tr.names[-1]])
-		t.ok(tr.value == -1.0, "10:00 is outside Garda's window: Venue default")
+		var gl := VenueLook.load_venue("garda")
+		t.ok(tr.choices[0] == gl.race_window.x and tr.choices[-1] == gl.race_window.y,
+			"Garda: Time over %s to %s" % [tr.names[0], tr.names[-1]])
+		t.ok(tr.value == gl.time and q._light_keep["light_time"] == -1.0, "10:00 is outside Garda's window: Garda's own hour")
 		t.ok(sr.value == "overcast", "the Sky pick stays")
-		tr.set_value(14.0, true)
+		tr.set_value(16.0, true)
 		q.rows["venue"].set_value("practice_waters", true)
-		t.ok(tr.value == 14.0, "back on Practice Waters 14:00 stays")
+		t.ok(tr.value == 16.0, "back on Practice Waters 16:00 stays")
+	if MenuData.ids(MenuData.venues()).has("solent"):
+		# a venue's own hour and sky show on its rows
+		q._light_keep = {"light_time": -1.0, "light_conditions": ""}
+		q.rows["venue"].set_value("solent", true)
+		var sl := VenueLook.load_venue("solent")
+		t.ok(tr.value == sl.time and sr.value == sl.conditions, "Solent: its own %s, %s" % [tr.value_text(), sr.value_text()])
+		q.rows["venue"].set_value("practice_waters", true)
 	t.ok(SetupPanel.light_from({"light_time": 3.0, "light_conditions": "foggy"}, "practice_waters", "local")
 		== {"light_time": -1.0, "light_conditions": ""}, "a remembered time outside the window and unknown sky: defaults")
 	m.queue_free()
@@ -1851,7 +1894,7 @@ func test_touches() -> void:
 	await process_frame
 	t.ok(sp.help_label.text == SettingsPanel.HELP["vsync"] and sp.help_label.is_visible_in_tree(),
 		"help line follows the focus: %s" % sp.help_label.text)
-	sp.show_section("controls")
+	sp.show_section("bindings")
 	await process_frame
 	sp.binding_rows["let_fly"].grab_focus()
 	await process_frame
@@ -1913,8 +1956,22 @@ func test_words_keys_ambience() -> void:
 	t.ok(SettingsPanel.action_name("camera_orbit_drag") == "Turn the camera (drag)"
 		and SettingsPanel.action_name("sail_1") == "Jib or genoa"
 		and SettingsPanel.action_name("drop_front") == "Drop the front sail", "camera drag, sail 1, drop front")
+	sp.show_section("bindings", false)
 	var br: BindingRow = sp.binding_rows["camera_orbit_drag"]
-	t.ok(br._name.text.to_lower() == "turn the camera (drag)", "the row shows the name: %s" % br._name.text)
+	t.ok(br._name.text == "Turn the camera (drag)", "the row shows the name: %s" % br._name.text)
+	# an empty slot is blank until the row has the focus, then a dash to pick (menus.md §3)
+	var hl: BindingRow = sp.binding_rows["helm_left"]
+	t.ok(hl._slots[hl.pad_slot()].text == "", "an empty slot is blank")
+	hl.grab_focus()
+	await process_frame
+	t.ok(hl._slots[hl.pad_slot()].text == "-", "the focused row shows a dash in its empty slot")
+	# Reset section in Bindings puts the defaults back
+	Bindings.set_slot("let_fly", 0, ["key", int(KEY_J), ""])
+	sp._rebound()
+	t.ok(not sp.settings.bindings.is_empty(), "a changed binding is the player's")
+	sp._reset.pressed.emit()
+	t.ok(sp.settings.bindings.is_empty() and Bindings.slots("let_fly") == Bindings.default_slots("let_fly")
+		and sp.binding_rows.has("let_fly"), "Reset section in Bindings: every action back to its defaults")
 	# Reset section: what it resets in the help line; Graphics keeps the display (menus.md §3)
 	var reset_btn: Button = sp._reset
 	for sec in SettingsPanel.SECTIONS:

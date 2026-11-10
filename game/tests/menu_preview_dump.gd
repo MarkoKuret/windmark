@@ -54,6 +54,12 @@ func _init() -> void:
 	m.quick.next()
 	await _frames(3)
 	_dump("race_venue")
+	# a venue with a shore round the course
+	m.quick.rows["venue"].set_value("garda", true)
+	await _frames(3)
+	_dump("race_venue_garda")
+	m.quick.rows["venue"].set_value("practice_waters", true)
+	await _frames(2)
 	m.quick.next()
 	await _frames(3)
 	m.quick.rows["fleet_size"].grab_focus()
@@ -88,6 +94,9 @@ func _init() -> void:
 	await _frames(3)
 	_dump("settings")
 	m.settings_panel.show_section("controls")
+	await _frames(3)
+	_dump("settings_controls")
+	m.settings_panel.show_section("bindings")
 	await _frames(2)
 	var r: BindingRow = m.settings_panel.binding_rows["let_fly"]
 	r.grab_focus()
@@ -206,7 +215,7 @@ func _box(sb: StyleBox, r: Rect2, clip: Rect2) -> Dictionary:
 	if f == null:
 		return {}
 	return {"k": "box", "r": _rect(r), "clip": _rect(clip), "bg": _col(f.bg_color), "draw_center": f.draw_center,
-		"bl": f.border_width_left, "bb": f.border_width_bottom, "bc": _col(f.border_color),
+		"bl": f.border_width_left, "bb": f.border_width_bottom, "bt": f.border_width_top, "bc": _col(f.border_color),
 		"radius": f.corner_radius_top_left, "shadow": f.shadow_size, "shadow_col": _col(f.shadow_color),
 		"shadow_off": [f.shadow_offset.x, f.shadow_offset.y]}
 

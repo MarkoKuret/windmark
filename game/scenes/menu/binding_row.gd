@@ -26,6 +26,8 @@ var help := ""
 
 var _name: Label
 var _slots: Array[Label] = []
+## slot index -> its binding's text, "" for an empty slot
+var _bound := {}
 var _focused := false
 var _listen_t := 0.0
 var _mod_down := KEY_NONE
@@ -46,7 +48,7 @@ func _build() -> void:
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", COL_GAP)
 	add_child(h)
-	_name = MenuTheme.caps(SettingsPanel.action_name(action), MenuTheme.SMALL_SIZE, MenuTheme.INK)
+	_name = MenuTheme.label(SettingsPanel.action_name(action), MenuTheme.SMALL_SIZE + 1, MenuTheme.INK, 500)
 	name_column(_name)
 	h.add_child(_name)
 	for i in Bindings.kbm_count(action) + 1:
@@ -112,7 +114,7 @@ func refresh(snap := {}) -> void:
 		var c := Bindings.conflicts(action, i, snap)
 		if not c.is_empty():
 			conflicts[i] = c
-		_slots[i].text = "-" if b.is_empty() else Bindings.text(b)
+		_bound[i] = Bindings.text(b) if not b.is_empty() else ""
 	_style()
 
 
@@ -125,6 +127,10 @@ func _style() -> void:
 		var l := _slots[i]
 		var bad := conflicts.has(i)
 		var picked := _focused and i == slot
+		# an empty slot is blank; on the focused row it shows as a dash, so there is something to pick
+		l.text = str(_bound.get(i, ""))
+		if l.text == "" and _focused:
+			l.text = "-"
 		if picked and listening:
 			l.text = "Press a button" if i == pad_slot() else "Press a key"
 		var bg := Color(0, 0, 0, 0)

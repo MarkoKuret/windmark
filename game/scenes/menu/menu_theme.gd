@@ -16,8 +16,8 @@ const ACCENT := Color("ffd23f")
 const SIGNAL := Color("b8361c")
 const FOCUS_FILL := ACCENT
 const HOVER_FILL := Color(0.10, 0.16, 0.23, 0.05)
-## the navy edge on the left of a focused row or button, px
-const FOCUS_EDGE := 5
+## the navy outline round the focused primary action, px (it is yellow at rest, so the fill alone cannot show it)
+const FOCUS_RING := 2
 
 const SKY_TOP := Color("7fa9c4")
 const SKY_HORIZON := Color("e4ece9")
@@ -92,11 +92,17 @@ static func box(fill: Color, left := 0, radius := 2, pad := ITEM_PAD, edge := NA
 	return s
 
 
-## The focused look: a yellow bar with the navy edge on its left; `danger`: a red bar (menus.md §4).
+## The focused look: a plain yellow bar; `danger`: a red bar (menus.md §4).
 static func focus_box(pad := ITEM_PAD, danger := false) -> StyleBoxFlat:
-	if danger:
-		return box(SIGNAL, 0, 2, pad)
-	return box(FOCUS_FILL, FOCUS_EDGE, 2, pad)
+	return box(SIGNAL if danger else FOCUS_FILL, 0, 2, pad)
+
+
+## The focused primary action: the yellow bar with a thin navy outline all round (menus.md §4).
+static func ring_box(pad := ITEM_PAD) -> StyleBoxFlat:
+	var s := box(ACCENT, 0, 2, pad)
+	s.set_border_width_all(FOCUS_RING)
+	s.border_color = NAVY
+	return s
 
 
 ## A cloth panel: flat, no edge, no shadow (menus.md §4).
@@ -240,8 +246,9 @@ static func footer(left: Array, right: Array) -> HBoxContainer:
 	return h
 
 
-## The primary action (Start): a yellow bar with navy text at all times, the navy edge added when focused.
+## The primary action (Start): a yellow bar with navy text at all times, a navy outline added when focused.
 static func set_primary(b: Button, pad := ITEM_PAD) -> void:
 	b.add_theme_stylebox_override("normal", box(ACCENT, 0, 2, pad))
-	b.add_theme_stylebox_override("hover", box(ACCENT, FOCUS_EDGE, 2, pad))
+	for st in ["hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, ring_box(pad))
 	b.add_theme_stylebox_override("disabled", box(Color(NAVY, 0.08), 0, 2, pad))

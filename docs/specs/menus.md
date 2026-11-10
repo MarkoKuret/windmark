@@ -62,11 +62,13 @@ does, so a first-time player sees at once what to press:
   `DNF` for being slow in a race nobody waits for; the time limit still closes it) and the **P flag** (`race.md`
   §3.3: a boat over early dips back behind the line, nobody rounds an end in her first race; the course files keep
   their own flag for events).
-- **Weather**: **Local** (default), **Random** or **Custom** (`race.md` §2.1).
+- **Weather**: three modes, `local` (default), `random` and `custom` (`race.md` §2.1), shown to the player as
+  **Typical**, **Surprise** and **Custom** (owner, 2026-11-10: Local and Random did not say what they do). This
+  spec calls them Local, Random and Custom, as `race.md` does.
   - **Local**: the venue's own conditions, drawn within its ranges from the seed. Nothing to adjust; the briefing
     is the full one with the Tip.
   - **Random**: a surprise day from everything the venue can produce. Nothing to adjust and **no briefing**, ever:
-    the briefing box shows only `Weather  Unknown: read it on the water` (key `briefing.unknown`), and nothing
+    the briefing shows only `Weather  Unknown: read it on the water` (key `briefing.unknown`), and nothing
     before the start or in the race tells the conditions; the player reads them from the instruments and the
     water. After the finish the results screen reveals them (§5, `Today:` line).
   - **Custom**: four more rows. **Wind speed** 4 to 25 kn in 1 kn steps and **wind direction** 0° to 355° in 5°
@@ -79,17 +81,21 @@ does, so a first-time player sees at once what to press:
   - A venue without `conditions` (`data_format.md` §6.9) offers Custom only, at 12 kn, 0°, Shifty, Moderate.
   - Choosing another venue sets the Custom rows to that venue's defaults and offers its modes (a mode it lacks
     falls back to its first, Custom for a venue without `conditions`).
-- **Time** and **Sky**: the light of the session (`water_render.md` §4.5), two rows after the weather rows.
-  - **Time**: `Venue default` (the venue look file's hour, `data_format.md` §6.11) or a clock time in 30 min steps
-    across the venue's race window (`VenueLook.race_window`: at Practice Waters 10:00 to 18:30), shown as `14:30`.
-  - **Sky**: `Venue default` (the look file's conditions), `Clear`, `Fair`, `Hazy` or `Overcast`.
-  - With **Random** weather both rows show `Surprise` and do not step: the race seed draws the hour and the
-    conditions (`water_render.md` §4.5). Leaving Random gives back the earlier picks.
-  - Choosing another venue rebuilds the Time list for its window and keeps the time when the window has it, else
-    `Venue default`. Both are remembered like the other rows (a remembered time the venue's window lacks falls back
-    to `Venue default`).
-  - Start writes `GameSetup.light_time` (the hour, or −1 for `Venue default` and in Random) and
-    `GameSetup.light_conditions` (the conditions, or `""` for `Venue default` and in Random).
+- **Time of day** and **Sky**: the light of the session (`water_render.md` §4.5), two rows after the weather rows.
+  Both always show a real value, never a word standing for one (owner, 2026-11-10: `Venue default` hid what the
+  player would get): until the player picks, the venue's own hour and sky.
+  - **Time of day**: a clock time in 30 min steps across the venue's race window (`VenueLook.race_window`: at
+    Practice Waters 10:00 to 18:30), shown as `14:30`; it starts on the venue look file's hour
+    (`data_format.md` §6.11), which is in the list also when it is off the 30 min steps.
+  - **Sky**: `Clear`, `Fair`, `Hazy` or `Overcast`; it starts on the look file's conditions.
+  - With **Random** weather both rows are hidden, as the Custom rows are outside Custom: the race seed draws the
+    hour and the conditions (`water_render.md` §4.5). Leaving Random gives back the earlier picks.
+  - A row left on the venue's own value follows the venue: choosing another venue shows that venue's hour and
+    sky. A picked time stays when the new venue's window has it, else the row goes to the venue's own hour; a
+    picked sky stays. Both are remembered like the other rows (a remembered time the venue's window lacks falls
+    back to the venue's own). Stepping a row back on to the venue's own value is the venue's again.
+  - Start writes `GameSetup.light_time` (the picked hour, or −1 for the venue's own and in Random) and
+    `GameSetup.light_conditions` (the picked conditions, or `""` for the venue's own and in Random).
 - **Start** fills `GameSetup.current()` (mode `race` or `free`, the weather mode and the Custom picks, and the
   setup's race seed) and changes to the sail scene, which reads it and resolves the weather once (`race.md` §2.1).
   The last choices are remembered in the settings file (§3) for the next visit; a remembered choice that is no
@@ -109,12 +115,12 @@ the venue and the race rows together. A race has four steps, a free sail three:
 | step | Race | Free sail |
 | --- | --- | --- |
 | 1 | **Boat** (narrow page): the class picker, the class shown on the stage, the Sail number | the same |
-| 2 | **Venue**: the venue picker, the venue chart, the briefing, the Course row | the same without the Course row |
-| 3 | **Race**: Fleet, AI level, Weather and its Custom rows, Time, Sky; the race card beside them | **Set sail**: Weather and its Custom rows, Time, Sky; the summary (with the course laid) and the venue chart; **Set sail** |
-| 4 | **Start**: the summary, the race card and **Start race** | |
+| 2 | **Venue**: the venue picker, the Course row; the chart and the briefing beside them | the same without the Course row and the briefing |
+| 3 | **Race**: Fleet, AI level, Weather and its Custom rows, Time of day, Sky; the chart and the briefing beside them | **Set sail**: Weather and its Custom rows, Time of day, Sky; the summary (with the course laid) and the chart; **Set sail** |
+| 4 | **Start**: the summary, the chart and the briefing, and **Start race** | |
 
 - **Step bar**, the page's header, the same on every step: the steps in order as `1 BOAT  2 VENUE  3 RACE  4 START`
-  (free sail `1 BOAT  2 VENUE  3 SET SAIL`), caps in the setting-name style (§4); the current step navy on a
+  (free sail `1 BOAT  2 VENUE  3 SET SAIL`), SemiBold caps (§4); the current step navy on a
   yellow bar (the accent as a fill, §4), the steps done navy, the steps ahead muted. A click on a step done goes
   back to it. There is no other heading: the bar says where the player is.
 - **Footer**, the same on every step: **Back** on the left and the step's one primary action on the right: **Next**
@@ -131,7 +137,8 @@ the venue and the race rows together. A race has four steps, a free sail three:
 - **Boat step.** The page is narrow (§1) so the stage shows the boat: the chosen class as a **showcase boat** on
   the live backdrop (§4.1), heeled and trimmed on the water, the camera circling it slowly at a three-quarter view;
   changing the class swaps the boat at once, changing the sail number repaints it. On the page: the **class
-  picker**, `‹  WINDMARK 7 SPORTSBOAT  ›` (menu-item sized caps, centred, the focus when the step opens); under
+  picker**, `‹  WINDMARK 7 SPORTSBOAT  ›` (menu-item sized caps, centred, an arrow at each end of the row, the
+  focus when the step opens); under
   it the class's one-line **character** in sentence case (`Modern sportsboat: light, quick to plane, asymmetric
   kite, tiller.`; one hand-written line per shipped class in the menu's data, a class without one gets
   `<crew> crew, <kite> kite, <tiller|wheel>` from its file); then the **fleet line-up**: every class as a small
@@ -148,30 +155,33 @@ the venue and the race rows together. A race has four steps, a free sail three:
   picker, the focus when the step opens), the venue's one-line character (`Open water and one island: a steady
   breeze and a light current. Learn the boat and the rules.`; one line per shipped venue in the menu's data, a
   venue without one gets its briefing tag) and, in a race, the **Course** row (the courses of the venue for the
-  class). Right: the **briefing** of §1.3 in its box (the weather mode chosen on the Race step, Local at first: the
-  full briefing with the Tip; Random: the one Unknown line; a race only) over the **venue chart**: the course map
-  of §1.1.1 drawn at the venue's extent (its `bounds`) with the venue's **land** (the venue file's land polygons,
-  `data_format.md` §6.5) filled in a muted sand on the dark chart, the course's marks and lines at their place in
-  the venue, a scale bar and N, and the course's laps and legs in its corner; the chart takes the column's height.
-  Changing the venue redraws the chart, the briefing and the Course row at once; changing the course redraws the
-  chart.
-- **Race step.** Left: the rows **Fleet**, **AI level**, **Weather** (Local, Random, Custom), the Custom rows when
-  Custom (**Wind speed**, **Wind from**, **Shifts**, **Gusts**), **Time**, **Sky** (§1). Right: the **race card**:
-  the briefing box (§1.3) and the **course map** at the course's extent (§1.1.1) with its caption, following the
-  rows as they change. Free sail's **Set sail** step has the Weather, Custom, Time and Sky rows on the left, and on
-  the right the summary lines (below) and the venue chart; its primary action is **Set sail**.
+  class; its name is a small heading over the row, so a long course name has the row's width). Right, the **preview column**, the same on every wide step: the **chart** of §1.1.1 (the course in its
+  surroundings, with the venue's land, a scale bar and N) and under it, in a race, the **briefing** of §1.3 as
+  plain lines on the cloth (the weather mode chosen on the Race step, Local at first: the full briefing with the
+  Tip; Random: the one Unknown line). Changing the venue redraws the chart, the briefing and the Course row at
+  once; changing the course redraws the chart.
+- **Race step.** Left: the rows **Fleet**, **AI level**, **Weather** (Typical, Surprise, Custom), the Custom rows
+  when Custom (**Wind speed**, **Wind from**, **Shifts**, **Gusts**), and **Time of day** and **Sky** unless the
+  weather is a Surprise (§1). Right: the preview column, following the rows as they change. Free sail's
+  **Set sail** step has the Weather, Custom, Time of day and Sky rows and the summary lines (below) on the left,
+  and the chart on the right; its primary action is **Set sail**.
+- **One preview, one size** (owner, 2026-11-10: the venue displays were unclear and changed shape from step to
+  step). The chart has one shape (its height 80 % of its width) and one framing on every step, so nothing jumps
+  or rescales as the player walks the steps, and it is the page's only dark surface: the briefing under it has
+  no box and no header of its own (the picker already names the venue).
 - **Free sail's course.** Free sail lays the venue's **first course for the class** (the first of the list the
   race's Course row offers for that venue and class) so starts and roundings can be practised: its marks, start
   and finish lines, committee and mark boats, with no start sequence, no clock, no results and no fleet
   (`courses.md` §6.4; on the water `hud.md` §7.2). The player does not choose it (the setup stays three steps). The
-  Set sail summary names it, `Course  Windward-leeward, 2 laps`, after the Venue line, and the venue chart draws
+  Set sail summary names it, `Course  Windward-leeward, 2 laps`, after the Venue line, and the chart draws
   it at its place; a venue without a course for the boat is never a block in free sail: the line reads
   `Course  None, open water` and the boat sails on empty water as before.
-- **Start step.** Left: the **summary**, label and value lines in the briefing's style: `Boat  Windmark 7
-  Sportsboat · 7 Kestrel`, `Venue  Practice Waters`, `Course  Windward-leeward, 2 laps`, `Fleet  10 boats ·
-  Easy`, `Weather  Local` (`Custom · 14 kn from the NE · Shifty · Moderate gusts`, `Random`), `Light  Venue
-  default` (`14:30, fair`, `Surprise`). Right: the race card (the briefing and the course map). The primary action
-  is **Start race**, menu-item sized.
+- **Start step.** Left: the **summary**, label and value lines in the briefing's style (muted sentence-case
+  labels, navy values): `Boat  Windmark 7 Sportsboat · 7 Kestrel`, `Venue  Practice Waters`,
+  `Course  Windward-leeward, 2 laps`, `Fleet  10 boats · Easy`, `Weather  Typical` (`Custom · 14 kn from the NE ·
+  Shifty · Moderate gusts`, `Surprise`), `Light  14:30, fair` (the hour and sky the session will have; no Light
+  line in a Surprise). Right: the preview column (the chart and the briefing). The primary action is
+  **Start race**, menu-item sized.
 - **Narrow pages** (a portrait capture window, a large UI scale): when a wide page is narrower than 760 px
   (logical, after the UI scale), its right column goes under the left one. The body scrolls with the focus when
   it does not fit; the step bar and the footer never scroll.
@@ -180,13 +190,13 @@ the venue and the race rows together. A race has four steps, a free sail three:
   walks the same steps again; Race again does not come here.
 - Fits 1280 × 800 at every UI scale (80 % to 130 %) and the portrait capture window; the keyboard and the gamepad
   reach every row, Back and the primary action on every step.
-- **Preview states** (`tests/menu_preview_dump.gd`, §4): `main`, `race_boat`, `race_venue`, `race_race` (Local),
+- **Preview states** (`tests/menu_preview_dump.gd`, §4): `main`, `race_boat`, `race_venue`, `race_venue_garda` (a venue with a shore), `race_race` (Local),
   `race_race_random`, `race_race_custom`, `race_start`, `free_boat`, `free_venue`, `free_sail`, `settings`,
-  `bindings`, `pause`, `welcome`, `race_end`, `race_end_portrait`.
+  `settings_controls`, `bindings`, `pause`, `welcome`, `race_end`, `race_end_portrait`.
 
-#### 1.1.1 Course map and venue chart
+#### 1.1.1 The chart
 
-The course map is drawn from the course file (`courses.md`) on a dark chart (the HUD's `ink`), north up: the marks
+The chart is drawn from the course file (`courses.md`) on a dark chart (the HUD's `ink`), north up: the marks
 resolved as `courses.md` §3 resolves them with the course axis on the chosen wind direction, at the file's
 distances (the preview skips the scaling of §6.3, so it shows the course's shape, not its exact size); rounding
 marks as yellow diamonds (the HUD's `mark`, the course colour), other buoys as small paper dots, the committee and
@@ -196,11 +206,17 @@ the wind as an arrow in the top-right corner, blowing the way the wind goes, wit
 it (`12 KN  000°`), and a small N. In the map's bottom-right corner: the laps and legs (`2 laps, 6 legs`), muted; when the course's name already says
 its laps (`Windward-leeward, 2 laps`) the legs alone (`6 legs`), so the two lines never repeat each other.
 
-- **Extent**: the marks' box with a margin (the race card), or the venue's `bounds` (the venue chart, the Venue
-  step); the venue's land polygons inside the extent are filled in a muted sand (`#5e5a4c`) with a paper shore
-  line, under the course. At the venue's extent the marks keep their size, so a short course on a wide venue is a
-  small yellow shape where the racing is, and a **scale bar** in the bottom-left corner shows a round length
-  (`1 km`, `2 km`, `500 m`: the largest under a third of the width).
+- **Frame**, the same on every step (`CourseMap.course_frame`): a square of world round the course, centred on
+  the box of its marks and 2.6 times as wide as that box's diagonal (at least 1500 m), so the course fills about a
+  third of the chart and reads at a glance, with the shore round it in view. The venue's land polygons
+  (`data_format.md` §6.5) inside the frame are filled in a muted sand (`#5e5a4c`) with a paper shore line, under
+  the course. A **scale bar** in the bottom-left corner shows a round length (`500 m`, `1 km`, `2 km`: the
+  largest under a third of the width). Without a course (free sail on a venue with none for the boat) the frame
+  is the venue's `bounds`.
+- **Size**: the preview column is the wider one, 1.35 times the rows' column (owner, 2026-11-10: the venue
+  bigger), so on a 1280 × 800 window the chart is about 430 px wide.
+- **Shape**: the chart's height is 80 % of its width, whatever column it sits in; it never stretches to fill a
+  tall page.
 - **Wind**: in Local the arrow shows the venue's typical direction and the middle of its speed range; in Custom the
   chosen values; in Random the course is drawn on the venue's typical direction with no wind arrow and no numbers.
 
@@ -242,20 +258,20 @@ Computed in the menu when a row changes; it reads exactly the settings the race 
 every line stays true for the race that starts.
 
 ```
-SOLENT · Strong tide
 Wind     10-16 kn from the SW
 Shifts   Stable: small, slow (4°)
 Gusts    Light: to +15 %, frequent
 Current  Strong, 1.5 kn, flooding (sets E)
 Sea      Flat to chop
-Light    13:00, fair
 Tip      The stream runs hardest mid-channel; cheat it along the shore.
 ```
 
-Layout: a box on the course map's dark chart colour (the HUD's `ink`): the header line in the page's heading
-style, then the labels in one column (dim) and the values beside them (paper), one line each; the Tip may wrap to
-two lines. No em dashes anywhere in it. In Random the box holds the one line `Weather  Unknown: read it on the
-water`.
+Layout: plain lines on the cloth under the chart, no box: the labels in one column (muted) and the values beside
+them (navy, SemiBold), one line each; the Tip may wrap to two lines. No header on the page: the venue picker
+names the venue and its character line says what it is like (the header line of the table below is kept for
+other uses of the briefing, `VenueWeather.header`). No Light line: the Time of day and Sky rows and the summary
+show the light (§1.1). No em dashes anywhere in it. In Random it is the one line `Weather  Unknown: read it on
+the water`.
 
 **Inputs.** `S = [s0, s1]` the wind speed (Local: the venue's range; Custom: `[v, v]`), `θ` the direction (Local:
 the venue's `from`; Custom: the chosen one), the shift and puff values (Local: the venue's after presets; Custom: the
@@ -269,13 +285,12 @@ Ranges join with a hyphen (`10-16 kn`); equal ends show one value.
 
 | Line | Text | Source and rule |
 | --- | --- | --- |
-| header | `<NAME> · <tag>` | venue `name` in capitals, a middle dot, `briefing.tag` (`data_format.md` §6.8) |
+| header (not shown in the setup) | `<NAME> · <tag>` | venue `name` in capitals, a middle dot, `briefing.tag` (`data_format.md` §6.8) |
 | Wind | `<s0>-<s1> kn from the <point>` | `S` and `θ`; e.g. `14 kn from the NE` with an explicit speed |
 | Shifts | `<word>: <size>, <pace> (<A>°)` and, with a trend, `, veers <N>°` or `, backs <N>°` | `A` = `shift_amplitude`, `H` = `shift_hold_max`; `steady` alone when `A < 1.5°`; trend below |
 | Gusts | `<word>: to +<g> %, <spread>`, or `None` | `g = min(puff_cap_up, puff_strength_max)`; `None` when puffs are off |
 | Current | `<word>, <c> kn` and `, flooding (sets <point>)` or `, ebbing (sets <point>)` (a tide), or `, sets <point>` (a uniform current only); `Slack, turning` (a tide near slack); or `None` | `c` below |
 | Sea | `<word>` or `<word> to <word>`, and `, swell <hs> m from the <point>` for each swell with `hs ≥ 0.3 m` | wind-sea `Hs` at `s0` and `s1` (below) |
-| Light | `<HH:MM>, <conditions>` | the hour and the conditions the race will have: the Time and Sky rows, or the venue's defaults for `Venue default` (§1); the conditions word in lower case |
 | Tip | `briefing.tip` | Local only (a tip is written for the venue's own weather); never in Custom, and none for a venue without `briefing` |
 
 **Shifts.** Word by `A`: Steady `< 1.5°`, Stable `< 5.5°`, Oscillating `< 11.5°`, Shifty `< 20°`, Unstable
@@ -321,9 +336,9 @@ so a language can reorder them: `briefing.header` (`{name} · {tag}`), `briefing
 `briefing.line.gusts`, `briefing.line.current`, `briefing.line.current_tide` (`{line}, {state} (sets {point})`),
 `briefing.line.current_tide_noset` (`{line}, {state}`), `briefing.line.current_slack` (`Slack, turning`),
 `briefing.line.current_sets`,
-`briefing.line.sea_range`, `briefing.line.swell`, `briefing.label.light`, `briefing.line.light` (`{time}, {sky}`)
-and `briefing.sky.<clear|fair|hazy|overcast>`; the Time and Sky rows' `light.time`, `light.sky`,
-`light.venue_default`, `light.surprise` and `light.sky.<clear|fair|hazy|overcast>`; the results' `results.today` (`Today: {wind} · {shifts} ·
+`briefing.line.sea_range` and `briefing.line.swell`; the Time of day and Sky rows' `light.time`, `light.sky` and
+`light.sky.<clear|fair|hazy|overcast>`, and the summary's Light line, `light.label`, `light.line`
+(`{time}, {sky}`) and `light.sky_word.<clear|fair|hazy|overcast>`; the results' `results.today` (`Today: {wind} · {shifts} ·
 {gusts}`), `results.today.gusts` (`{word} gusts`) and `results.today.no_gusts`, and the best line's
 `results.best` (`Your best here: {time}`), `results.new_best` (`New best: {time}, was {old}`),
 `results.first_race` and `results.first_finish` (§5). The table is
@@ -354,13 +369,16 @@ player's settings still apply to the scene at its start.
 
 ## 3. Settings
 
-Five sections: **Controls**, **Cameras**, **HUD**, **Graphics**, **Audio**. A change applies at once where the
+Six short sections: **Controls**, **Keys** (the bindings), **Cameras**, **HUD**, **Graphics**, **Audio**. No
+section is more than a handful of options, or it is one list: the bindings have their own section so that
+Controls is five rows and not five rows over a table of fifty (owner, 2026-11-10: the settings were crowded). A change applies at once where the
 game has the setting and is saved when the settings screen closes, to one file per player
 (`user://settings.cfg`, a Godot ConfigFile with a `version`); the capture preset alone is for the session only (below).
 
 | section | settings |
 | --- | --- |
-| Controls | **Steering**, the helm key mode (Set and hold, Hold to steer; the name of the first-launch screen too, §1), stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), vibration (off, 10 % to 100 %), the bindings (rebinding, below) |
+| Controls | **Steering**, the helm key mode (Set and hold, Hold to steer; the name of the first-launch screen too, §1), stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), vibration (off, 10 % to 100 %) |
+| Keys | the bindings: a row per action (rebinding, below) |
 | Cameras | camera speed (0.25 to 3), invert left and right, invert up and down (each on the orbit of the chase and aerial cameras and the look of the onboard and free cameras alike), onboard heel follow (level horizon, 10 % to 100 %), reduced motion |
 | HUD | assist preset (Full, Standard, Minimal; online lobbies may force a lower one), instruments (Auto, Glance, Race, Data: the density of `hud.md` §16.1; Auto picks the device default, the `hud_density` key stores its choice here), UI scale (80 % to 130 %, `hud.md` §16.2.2), colour-blind palette (standard, deuteranopia, protanopia, tritanopia: `hud.md` §16.2.1) |
 | Graphics | quality (Low, Medium, High: the tiers of `water_render.md` §7, default Medium or the device default, below), render scale (Auto, 50 %, 67 %, 75 %, 85 %, 100 %; default Auto or the device default; below), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), display (windowed, fullscreen), vsync, frame rate limit (off, 30, 60, 90, 120, 144), capture preset (Off, Portrait 9:16; below) |
@@ -376,13 +394,13 @@ next save drops them (unknown keys are ignored on load).
 
 **Window mode.** The display setting is the player's: the game sets the window mode at its start (from the settings file) and when the display or capture setting changes, never when a race, free sail or the menu opens. Entering or leaving fullscreen through the system (the window's green button on macOS, a system shortcut) becomes the new display setting and is saved at once, so the game never puts the old mode back. A new windowed game opens at 1280 × 800 (the Steam Deck's size; the system may cap it to the screen). While the engine loads, the boot splash shows the logo on navy (`game/branding/boot_splash.png`, background #1A2A3A).
 
-**Reset section** restores the section's defaults (in Controls, the options; the bindings have their own reset;
-in Graphics, the device defaults below, and the display stays as it is: windowed or fullscreen is the player's,
+**Reset section** restores the section's defaults (in Keys, every action's default bindings; in Graphics, the device defaults below, and the display stays as it is: windowed or fullscreen is the player's,
 see Window mode). Its help line says what it puts back in the section shown:
 
 | section | Reset section's help line |
 | --- | --- |
-| Controls | `Back to the default steering, dead zone, held keys, weather helm and vibration. Bindings have their own reset.` |
+| Controls | `Back to the default steering, dead zone, held keys, weather helm and vibration.` |
+| Keys | `Every action back to its default keys and buttons.` |
 | Cameras | `Back to the default camera speed, inversions, heel follow and motion.` |
 | HUD | `Back to the default assists, instruments, interface scale and palette.` |
 | Graphics | `Back to this computer's quality, render scale and anti-aliasing, vsync on, no frame limit. The display stays.` |
@@ -417,8 +435,9 @@ all: what the setting does, what its values mean, and for a binding how to chang
 with. Self-explanatory rows (the master and interface volumes, display, frame rate limit, interface scale, the
 inversions, camera speed) and the footer buttons but Reset section (above) have none; the line stays empty.
 
-**Footer.** **Reset section** (red) on the left and **Done** (the primary action, saves and goes back) on the
-right, both footer-action sized (§4).
+**Footer.** **Reset section** on the left and **Done** (the primary action, saves and goes back, footer-action
+sized, §4) on the right. Reset section is quiet at rest, small muted caps (18 px), so the footer reads as Done;
+it is a red bar once it has the focus or the pointer (§4).
 
 **Where each setting goes.** Every setting is applied where the game has it: the helm key mode and the stick dead
 zone to the boat's controls (`PlayerControls`); **Held keys** to the four held actions at once: let fly and fine
@@ -431,13 +450,13 @@ density and the colour-blind palette to the HUD (`hud.md` §16.2.1); interface s
 anti-aliasing and the capture preset to the window; quality to the sea and sky; the volumes to the audio buses
 (signals to the `race` and `voice` buses).
 
-**Rebinding** (the Controls section, `controls.md` §3 and §6). Under the options, a **Bindings** list under a
-sub-heading (§4): one row per
+**Rebinding** (the Keys section, `controls.md` §3 and §6). Under the column heads, one row per
 action of `controls.md` §3 (not the online-only `hail` and `protest` until online play exists, `controls.md` §2),
 each with three slots, **Key 1**, **Key 2** (keyboard or mouse) and **Pad** (a
 gamepad button, or a stick or trigger direction). (Actions whose defaults have three keyboard or mouse bindings, the zoom keys with the wheel, get a **Key 3**.) The slots are 104 px wide on a wide page and
 narrow, down to 64 px, on a narrow one (a 1280 × 800 window at 130 % UI scale), the action's name keeping 42 % of
-the row; a name or a binding that does not fit is trimmed with an ellipsis. On a
+the row; a name or a binding that does not fit is trimmed with an ellipsis. An empty slot is blank, so the list
+reads as the bindings there are; on the focused row it shows a dash, so there is something to pick. On a
 row, left and right pick the slot; Enter or A listens for
 the new binding (the slot reads `Press a key` or `Press a button`): the next key (with Shift, Ctrl or Alt held, the
 combination; a modifier pressed and released alone is that key), mouse button, gamepad button or stick or
@@ -447,8 +466,8 @@ selected slot. A keyboard or mouse input goes to the picked Key slot (Key 1 when
 to the Pad slot. **Conflicts**: a binding that another action also has is shown in red on both rows, with the other
 action's name in the help line, unless the defaults already give both actions that input (the context pairs of
 `controls.md` §3, such as Shift for fine helm and camera boost, or LB for fine helm, camera boost and spectate
-previous); the binding is kept, and the player resolves it by rebinding one of them. **Reset bindings** (red, at
-the top of the list) puts every action back to the defaults of `controls.md` §3. The bindings apply to the input
+previous); the binding is kept, and the player resolves it by rebinding one of them. **Reset section** in the
+footer puts every action back to the defaults of `controls.md` §3. The bindings apply to the input
 map at once and are saved with the other settings when the screen closes, as the actions that differ from the
 defaults (section `bindings` of the settings file); at start-up the defaults are put in and the saved ones over
 them.
@@ -534,18 +553,18 @@ command line (`--resolution 1080x1920`).
   wordmark and the menu legible.
 - **One accent across the game**: the HUD's `mark` yellow (`#FFD23F`, `hud.md` §16.2). Yellow on the cream cloth
   fails as text (1.3:1), so the menus use it as a **fill** with navy text on it (navy `#1A2A3A` on yellow is
-  10:1): the focused row or button is a yellow bar with a 5 px navy edge on its left (the edge keeps the focus
-  visible against the cloth); each screen's one primary action (Next, Start race, Set sail, Race again, Let's sail, Done)
-  is a yellow bar at all times; the current step of the step bar (§1.1) is a yellow bar too; the selected settings section's underline and the scroll grabber are yellow bars.
+  10:1): the focused row or button is a plain yellow bar, with **no edge bar down its side** (owner, 2026-11-10;
+  the fill alone shows the focus on the cloth, and the HUD's chips have none either, `hud.md` §16.7); each
+  screen's one primary action (Next, Start race, Set sail, Race again, Let's sail, Done)
+  is a yellow bar at all times, with a 2 px navy outline all round when it has the focus or the pointer; the current step of the step bar (§1.1) is a yellow bar too; the selected settings section's underline and the scroll grabber are yellow bars.
   Navy text on the cloth is 13:1, the muted grey `#56646E` 5.4:1.
 - **Red** (`#B8361C`, 5.2:1 on the cloth) only for warnings, actions that throw something away (**Retire**,
-  **Reset section**, reset bindings) and penalties; Quit and Main menu are plain items. A focused red button is a
+  **Reset section**) and penalties; Quit and Main menu are plain items. A focused red button is a
   red bar with cloth-coloured text (5.2:1).
 - **Rhythm**, the same on every screen (`MenuTheme`): 40 px of room between the window's edge and anything but the
   version line; cloth panels padded 28 px at the sides and 26 px top and bottom; a heading in Bold caps 30 px with
   12 px under it (the settings' section tabs sit there, SemiBold caps 18 px, the shown one navy on a yellow
-  underline, the others muted); the rows or items of a list 2 px apart; a **sub-heading** inside a page (Bindings,
-  Your race) in small navy caps, the setting-name style, lined up with what it heads; the **help line** under the
+  underline, the others muted); the rows or items of a list 2 px apart; a **sub-heading** inside a page (Your race) in small navy SemiBold caps, lined up with what it heads; the **help line** under the
   rows (§3) small, muted, at least 40 px tall so the screen does not jump when it empties; 12 px above the
   **footer**, whose actions are 12 px apart with the way back or the lesser actions on the left (Back, Skip,
   Reset section) and the primary action on the right (Next, Start race, Set sail, Let's sail, Done). The results
@@ -559,8 +578,12 @@ command line (`--resolution 1080x1920`).
   sail, Skip) 24 px, at least 54 px tall; setting rows at least 46 px tall with 18 px side padding; sentence text (help, notes)
   at least 16 px.
 - **Type**: Barlow Semi Condensed, the HUD's family (`docs/design/hud_direction.md` §2). Menu items and buttons:
-  Bold, all caps, tracking +6 %. Setting names and section tabs: SemiBold, all caps, tracking +8 %. Values:
-  SemiBold with tabular figures, as the HUD numerals. Headings: Bold caps; sentence text (sub-lines, notes, help)
+  Bold, all caps, tracking +6 %. Section tabs, step names and small headings: SemiBold, all caps, tracking +8 %.
+  **Setting names and action names: Medium, sentence case** (`Stick dead zone`, `Steer left`), 20 px: a page of
+  rows reads as text, not as a wall of capitals (owner, 2026-11-10). Values: SemiBold with tabular figures, as
+  the HUD numerals; a name always shows whole and a value too long for the rest of the row is trimmed with an
+  ellipsis; the `‹` and `›` round a value show **on the focused row only** (always on a picker) and keep
+  their room when hidden, so the values do not move as the focus passes. Headings: Bold caps; sentence text (sub-lines, notes, help)
   Medium in sentence case.
 - Every screen works with the mouse, the keyboard (arrows, Enter, Esc) and the gamepad (D-pad or left stick, A,
   B), through Godot's built-in `ui_*` navigation actions; the engine's defaults bind no pad button to `ui_accept`

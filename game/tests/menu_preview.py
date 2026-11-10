@@ -135,6 +135,10 @@ def draw_box(layer, it):
         d = ImageDraw.Draw(layer)
     if it["bg"][3] > 0 and it.get("draw_center", True):
         d.rounded_rectangle([x, y, x + w - 1, y + h - 1], radius=S(it["radius"]), fill=c255(it["bg"]))
+    if it.get("bt", 0) > 0 and it["bl"] > 0 and it["bb"] > 0:  # an outline all round (the focused primary action)
+        d.rounded_rectangle([x, y, x + w - 1, y + h - 1], radius=S(it["radius"]), outline=c255(it["bc"]),
+                            width=int(S(it["bt"])))
+        return
     if it["bl"] > 0:
         d.rectangle([x, y, x + S(it["bl"]) - 1, y + h - 1], fill=c255(it["bc"]))
     if it["bb"] > 0:

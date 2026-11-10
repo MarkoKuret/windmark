@@ -1,7 +1,8 @@
 class_name MenuRow
 extends PanelContainer
-## One setting on a menu (menus.md §4): its name on the left in caps, its value on the right between ‹ and ›
-## (tabular figures, as the HUD numerals); focused, a yellow bar with a navy edge.
+## One setting on a menu (menus.md §4): its name on the left in sentence case, its value on the right (tabular
+## figures, as the HUD numerals); focused, a yellow bar with ‹ and › round the value (the arrows show on the
+## focused row only, so a page of rows reads as names and values).
 ## Left and right (keys, D-pad, stick) step the value; Enter or A steps it forward; the mouse clicks the left or
 ## right half of the value. INFO rows only show a value (the bindings). A PICKER (menus.md §1.1: the class and the
 ## venue) is a CHOICE without a name, its value large and centred; on it Enter or A emits `accepted` (Next) instead
@@ -30,6 +31,8 @@ var format: Callable = func(v: float) -> String: return "%.2f" % v
 
 var _name: Label
 var _value: Label
+## the arrow labels: ‹ and › on a picker (always shown), › on a row (shown when focused; its ‹ is in the value's text)
+var _arrows: Array[Label] = []
 var _focused := false
 
 
@@ -91,10 +94,8 @@ func _init_row(text: String, v: Variant) -> void:
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(h)
-	_name = MenuTheme.caps(text, MenuTheme.ROW_SIZE - 2, MenuTheme.INK)
-	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name.clip_text = true
-	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_name = MenuTheme.label(text, MenuTheme.ROW_SIZE, MenuTheme.INK, 500)
+	# the name always shows whole; a value too long for what is left is trimmed (a long course name)
 	_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_name.visible = not is_picker
 	h.add_child(_name)
@@ -108,9 +109,25 @@ func _init_row(text: String, v: Variant) -> void:
 	else:
 		_value = MenuTheme.label("", MenuTheme.ROW_SIZE, MenuTheme.NAVY, 600)
 		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_value.custom_minimum_size = Vector2(170 if kind != Kind.INFO else 0, 0)
+		_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_value.clip_text = true
+		_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_value.custom_minimum_size = Vector2(60, 0)
 	_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(_value)
+	if kind == Kind.INFO:
+		h.add_child(_value)
+	else:
+		h.add_theme_constant_override("separation", 12)
+		# a picker has an arrow at each end; a row has › after its value and, when focused, ‹ written before the
+		# value in its own label (the value is right-aligned and fills the row, so it does not move)
+		for t in (["‹", "›"] if is_picker else ["›"]):
+			var a := MenuTheme.label(t, MenuTheme.ITEM_SIZE if is_picker else MenuTheme.ROW_SIZE, MenuTheme.NAVY, 600)
+			a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_arrows.append(a)
+		if is_picker:
+			h.add_child(_arrows[0])
+		h.add_child(_value)
+		h.add_child(_arrows[-1])
 	focus_entered.connect(func() -> void: _focused = true; _style())
 	focus_exited.connect(func() -> void: _focused = false; _style())
 	mouse_entered.connect(grab_focus)
@@ -126,6 +143,11 @@ func _style() -> void:
 	_name.add_theme_color_override("font_color", MenuTheme.NAVY if _focused else MenuTheme.INK)
 	if kind == Kind.INFO:
 		_value.add_theme_color_override("font_color", MenuTheme.NAVY if _focused else MenuTheme.MUTED)
+	if kind != Kind.INFO and not is_picker and _value.text.begins_with("‹  ") != _focused:
+		_show()
+	# the hidden arrow keeps its room, so the value does not move as the focus passes
+	for a in _arrows:
+		a.add_theme_color_override("font_color", MenuTheme.NAVY if (_focused or is_picker) else Color(0, 0, 0, 0))
 
 
 func value_text() -> String:
@@ -144,7 +166,7 @@ func _show() -> void:
 	if kind == Kind.INFO:
 		_value.text = str(value)
 	else:
-		_value.text = "‹   %s   ›" % value_text()
+		_value.text = ("‹  " if _focused and not is_picker else "") + value_text()
 
 
 ## Replace the choices (a list that depends on another row); keeps the value when it is still there.

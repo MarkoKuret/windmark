@@ -1,12 +1,13 @@
 class_name SettingsPanel
 extends VBoxContainer
-## The settings screen (menus.md §3): five sections of rows over a Settings object. A change is written into the
+## The settings screen (menus.md §3): six short sections of rows over a Settings object (the bindings have their
+## own, so no section is a long list under a few options). A change is written into the
 ## Settings at once and announced with `changed` (the owner applies it); close() saves the file.
 
 signal changed(key: String)
 signal closed
 
-const SECTIONS := ["controls", "cameras", "hud", "graphics", "audio"]
+const SECTIONS := ["controls", "bindings", "cameras", "hud", "graphics", "audio"]
 ## the help line of the rows whose name does not say it all (menus.md §3); the others show none
 const HELP := {
 	"helm_mode": "How the steering keys move the helm. Set and hold: a tap moves it and it stays. Hold to steer: it comes back when you let go.",
@@ -29,19 +30,23 @@ const HELP := {
 	"ambience_volume": "The sea, the gulls and the venue.",
 	"tab": "LB and RB, or Page Up and Page Down, change the section.",
 }
-const TITLES := ["Controls", "Cameras", "HUD", "Graphics", "Audio"]
+## the tabs' names; the bindings section is `Keys` (short, and what a player looks for)
+const TITLES := ["Controls", "Keys", "Cameras", "HUD", "Graphics", "Audio"]
 ## the Reset section button's help line, by section (menus.md §3): what it puts back
 const RESET_HELP := {
-	"controls": "Back to the default steering, dead zone, held keys, weather helm and vibration. Bindings have their own reset.",
+	"controls": "Back to the default steering, dead zone, held keys, weather helm and vibration.",
+	"bindings": "Every action back to its default keys and buttons.",
 	"cameras": "Back to the default camera speed, inversions, heel follow and motion.",
 	"hud": "Back to the default assists, instruments, interface scale and palette.",
 	"graphics": "Back to this computer's quality, render scale and anti-aliasing, vsync on, no frame limit. The display stays.",
 	"audio": "Every volume back to 100 %, the master to 80 %.",
 }
-## the section tabs: the setting-name style at this size with this side padding, so the five fit a page at 130 %
+## the section tabs: SemiBold caps at this size with this side padding, so the six fit a page at 130 %
 ## UI scale in a 1280 x 800 window (menus.md §3)
 const TAB_SIZE := MenuTheme.SMALL_SIZE + 2
 const TAB_PAD := 8
+## the Reset section button: small, so the footer reads as Done with a quiet way to undo beside it
+const RESET_SIZE := MenuTheme.SMALL_SIZE + 2
 
 var settings: Settings
 ## inside the pause menu Esc is `pause_menu` (it resumes, menus.md §4); B still goes back
@@ -95,13 +100,18 @@ func build(s: Settings) -> void:
 	help_label = MenuTheme.help_label()
 	help_label.name = "Help"
 	add_child(help_label)
-	_reset = MenuTheme.button("Reset section", MenuTheme.ACTION_SIZE, true)
+	# quiet at rest (small, muted): it throws something away, so it is red only once it has the focus (menus.md §4)
+	_reset = MenuTheme.button("Reset section", RESET_SIZE, true, MenuTheme.ACTION_H)
 	_reset.name = "Reset"
+	_reset.add_theme_color_override("font_color", MenuTheme.MUTED)
 	_reset.pressed.connect(func() -> void:
-		settings.reset(section)
-		for k in rows:
-			changed.emit(k)
-		show_section(section, false)
+		if section == "bindings":
+			reset_bindings()
+		else:
+			settings.reset(section)
+			for k in rows:
+				changed.emit(k)
+		show_section(section, false, true)  # the rows again, on the values the reset put back
 		_reset.grab_focus())
 	_done = MenuTheme.button("Done", MenuTheme.ACTION_SIZE)
 	MenuTheme.set_primary(_done)
@@ -115,9 +125,10 @@ func first_row() -> Control:
 	return tabs[section]
 
 
-## Shows a section's rows; `focus`: move the focus to its first row.
-func show_section(sec: String, focus := true) -> void:
-	if sec == section and _body.get_child_count() > 0 and not focus:
+## Shows a section's rows; `focus`: move the focus to its first row; `rebuild`: build the rows again even when the
+## section already shows (after a reset).
+func show_section(sec: String, focus := true, rebuild := false) -> void:
+	if sec == section and _body.get_child_count() > 0 and not focus and not rebuild:
 		_tab_style()
 		return
 	section = sec
@@ -129,6 +140,8 @@ func show_section(sec: String, focus := true) -> void:
 	match sec:
 		"controls":
 			_controls()
+		"bindings":
+			_bindings()
 		"cameras":
 			_cameras()
 		"hud":
@@ -175,8 +188,8 @@ static func pct(v: float) -> String:
 	return "%d %%" % roundi(v * 100.0)
 
 
-## The Controls section (menus.md §3): the steering keys, the stick, the held keys, the vibration, then the bindings.
-## A realism option (the weather helm) belongs after Vibration, before the bindings.
+## The Controls section (menus.md §3): the steering keys, the stick, the held keys, the weather helm (a realism
+## option) and the vibration. The bindings are their own section.
 func _controls() -> void:
 	var s := settings
 	_row(MenuRow.choice("Steering", "helm_mode", [0, 1], ["Set and hold", "Hold to steer"], s.helm_mode))
@@ -185,20 +198,11 @@ func _controls() -> void:
 	_row(MenuRow.toggle("Weather helm", "weather_helm", s.weather_helm))
 	_row(MenuRow.range_row("Vibration", "vibration", 0.0, 1.0, 0.1, s.vibration,
 		func(v: float) -> String: return "Off" if v <= 0.0 else pct(v)))
-	_bindings()
 
 
-## The Bindings list (menus.md §3 Rebinding): Reset bindings, then a row per action of controls.md §3.
+## The Bindings section (menus.md §3 Rebinding): the column heads, then a row per action of controls.md §3. Reset
+## section in the footer puts them back.
 func _bindings() -> void:
-	_body.add_child(MenuTheme.subheading("Bindings", BindingRow.PAD.x))
-	var reset := MenuTheme.button("Reset bindings", MenuTheme.SMALL_SIZE + 2)
-	reset.name = "ResetBindings"
-	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var rpad := Vector2(BindingRow.PAD.x, MenuTheme.ROW_PAD.y)  # in line with the binding rows under it
-	reset.add_theme_stylebox_override("normal", MenuTheme.box(Color(0, 0, 0, 0), 0, 2, rpad))
-	MenuTheme.set_danger(reset, rpad)
-	reset.pressed.connect(reset_bindings)
-	_body.add_child(reset)
 	# the column heads, laid out as a row's columns (the rows with a Key 3 are a little off, menus.md §3)
 	var head := PanelContainer.new()
 	head.name = "BindingHeads"

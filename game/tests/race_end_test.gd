@@ -405,8 +405,8 @@ func test_screen() -> void:
 	t.ok(rs.own_row == 1 and rs.shown_rows[1][2] == "Kestrel" and rs.shown_rows[1][3] == "You"
 		and rs.shown_rows[1][1] == "7", "the player's row: %s" % str(rs.shown_rows[1]))
 	var own_box := (rs.table.get_child(rs.own_row + 1) as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
-	t.ok(own_box.bg_color == MenuTheme.ACCENT and own_box.border_width_left == MenuTheme.FOCUS_EDGE,
-		"the player's row in the accent with the navy edge")
+	t.ok(own_box.bg_color == MenuTheme.ACCENT and own_box.border_width_left == 0,
+		"the player's row in the accent, no edge bar")
 	t.ok(rs.shown_rows[0][3] == "AI · Expert" and rs.shown_rows[2][6] == "Racing", "AI badge, live status: %s" % str(rs.shown_rows[2]))
 	# hud.md §10: the HUD's ranking list names every boat as the results do (sail, boat, skipper)
 	var by_boat := {}

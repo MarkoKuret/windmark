@@ -3,8 +3,8 @@ extends Control
 ## The race card's course map and the venue chart (menus.md §1.1.1): a course file drawn north up on a dark chart,
 ## its marks resolved as courses.md §3 resolves them with the course axis on the chosen wind (at the file's
 ## distances, without the scaling of courses.md §6.3), the start and finish lines, the course through the sequence,
-## and the wind arrow; at a venue's extent (`extent`, its bounds) with the venue's land polygons filled under the
-## course and a scale bar.
+## and the wind arrow; framed on the course in its surroundings (`extent`, course_frame()) with the venue's land
+## polygons filled under the course and a scale bar.
 
 const INK := Color("06121b")
 const PAPER := Color("f5f8fa")
@@ -14,6 +14,9 @@ const MARK := Color("ffd23f")
 ## the land on the chart: a muted sand, with a paper shore line
 const LAND := Color("5e5a4c")
 const SHORE := Color(0.961, 0.973, 0.98, 0.45)
+## the chart's frame (course_frame): this many times the course's span across, and never less than this, m
+const FRAME_SPANS := 2.6
+const FRAME_MIN := 1500.0
 ## the scale bar's round lengths, m
 const SCALES := [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0]
 
@@ -51,6 +54,21 @@ func show_course(c: Dictionary, from_deg: float, kn: float, shown := true, land_
 	extent = ext
 	points = resolve(c, deg_to_rad(from_deg))
 	queue_redraw()
+
+
+## The world box the setup's chart shows (menus.md §1.1.1): a square round the course's marks (`pts`, resolve()),
+## FRAME_SPANS times as wide as the course is long, so the course reads and the shore round it shows; the venue's
+## `bounds` when there is no course.
+static func course_frame(pts: Dictionary, bounds: Rect2) -> Rect2:
+	if pts.is_empty():
+		return bounds
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in pts.values():
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var side := maxf(FRAME_SPANS * (hi - lo).length(), FRAME_MIN)
+	return Rect2((lo + hi) * 0.5 - Vector2(side, side) * 0.5, Vector2(side, side))
 
 
 ## The scale bar's length (m) for the chart's scale `k` (px per m): the largest round length under a third of the

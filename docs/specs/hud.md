@@ -970,8 +970,9 @@ liveries); a field with no value is left out, never guessed. Numbers refresh at 
 - **Dropped** (owner, 2026-10-17: too many numbers): the cells of her distance, bearing, speed and heading, and the
   rule's text under the rules line. Her distance still shows on her edge pointer when she is off screen (§16.4),
   and the radar has her position; her speed and heading are hers to know.
-- **Look**: an ink chip at 86 %, 340 design px wide, a hairline along the top edge and a 4 px bar down the left
-  side in her tag colour (`hair` with no relation); labels in `label`, values in `paper`, numbers tabular. The
+- **Look**: an ink chip at 86 %, 340 design px wide, a hairline along the top edge and no bar down its side
+  (no HUD chip has one: the race bug, the alert lines, the ranking table, the instruments toast and this card are
+  plain ink chips, owner 2026-11-10; her relation shows in the rules line's colour); labels in `label`, values in `paper`, numbers tabular. The
   header's caption 13 design px, the name 26, the standing 16, the rules and penalty lines 15 caps. Text no
   smaller than the 11 px floor (§16.2.2): a line too long for the card is set smaller down to the floor, then cut
   with an ellipsis.

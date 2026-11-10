@@ -652,8 +652,8 @@ the stepped setup (`setup_panel.gd`, `SetupPanel`): 1 Boat, 2 Venue, 3 Race, 4 S
 sail), one page with a step bar, Back and Next (or Start race / Set sail) and Esc or B one step back. On the Boat
 step the page is narrow and the live backdrop (`menu_stage.gd`, `MenuStage`) shows the chosen class as a showcase
 boat the camera circles; the class and the venue are pickers (`MenuRow.picker`: left and right cycle, Enter or A is
-Next); the Venue step draws the venue chart (`course_map.gd` at the venue's bounds with its land); the Race and
-Start steps show the race card (the briefing and the course map). The class facts, the character lines and the
+Next); the Venue, Race and Start steps show one preview column, the chart (`course_map.gd`: the course in its
+surroundings with the venue's land, the same shape and framing on every step) over the briefing as plain lines. The class facts, the character lines and the
 venue shapes come from `menu_data.gd`. Start writes `GameSetup.current()` and changes to `scenes/sail_test.tscn`.
 The pause menu is a scene of its own that the sail scene instances as a child; it follows the scene's pause,
 holds the boat's controls while open and applies each setting to the scene as it changes (`Settings.apply_live`).
@@ -668,7 +668,7 @@ game/tests/run_menus_test.sh
 
 checks that the lists match the files on disk, that the race setup's steps and the free sail write `GameSetup`
 and ask for the sail scene (walked with the keyboard and the gamepad: the pickers cycle the classes and the
-venues, Next, Back, Esc and B), the venue chart, the showcase boat on the live backdrop, the settings file round
+venues, Next, Back, Esc and B), the chart, the showcase boat on the live backdrop, the settings file round
 trip, the apply calls (the render scale on the root viewport's 3D scale and upscaler, Auto's rule), the layout of
 every step at 1280 × 800 and in portrait at every UI scale, the settings' names, the menu keys and sounds, the
 menu ambience, and the pause menu over the sail scene on FakeSim (settings applied at once, Restart's seed);

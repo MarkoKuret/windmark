@@ -290,7 +290,6 @@ static func toast(b: HudCanvas, h: Hud) -> void:
 	var lvl: String = Hud.DENSITY_NAMES[h.density]
 	var w := 124.0 + HudCanvas.text_width(lvl, int(roundf(13 * k)), 700, 0.1) / k + 16.0
 	b._rect(Rect2(Vector2.ZERO, Vector2(w, 32) * k), Color(HudStyle.INK, 0.86))
-	b._rect(Rect2(Vector2.ZERO, Vector2(4, 32) * k), HudStyle.MARK)
 	b._s(Vector2(16, 21) * k, "INSTRUMENTS", int(roundf(13 * k)), HudStyle.LABEL, 600, TRACK)
 	b._s(Vector2(124, 21) * k, lvl, int(roundf(13 * k)), HudStyle.PAPER, 700, 0.1)
 
@@ -304,7 +303,6 @@ static func bug(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
 	var r := h.race
 	b._rect(Rect2(Vector2.ZERO, Vector2(BUG_W, 72) * k), Color(HudStyle.INK, 0.86))
-	b._rect(Rect2(Vector2.ZERO, Vector2(6, 72) * k), HudStyle.MARK)
 	var clock := h.text_of("clock")
 	var cap := "RACE"
 	var val := h.value_of("clock")
@@ -589,8 +587,7 @@ static func alerts(b: HudCanvas, h: Hud) -> void:
 		var hgt := size + 16.0
 		var rr := Rect2(Vector2(cx - tw * 0.5, y), Vector2(tw, hgt))
 		b._rect(Rect2(rr.position * k, rr.size * k), Color(HudStyle.INK, 0.86))
-		b._rect(Rect2(rr.position * k, Vector2(6, hgt) * k), col)
-		b._s(Vector2(cx + 3.0, y + hgt * 0.5 + size * 0.36) * k, t, int(roundf(size * k)), col, 700, 0.04,
+		b._s(Vector2(cx, y + hgt * 0.5 + size * 0.36) * k, t, int(roundf(size * k)), col, 700, 0.04,
 			HORIZONTAL_ALIGNMENT_CENTER)
 		y += 56.0 if full else 44.0
 
@@ -752,7 +749,6 @@ static func table(b: HudCanvas, title: String, header: Array, rows: Array, width
 	var hgt := 96.0 + 38.0 * rows.size() + 16.0
 	b._rect(Rect2(Vector2.ZERO, Vector2(w, hgt) * k), Color(HudStyle.INK, 0.86))
 	b._l(Vector2.ZERO, Vector2(w, 0) * k, HudStyle.HAIR, _hw(b))
-	b._rect(Rect2(Vector2.ZERO, Vector2(6, hgt) * k), HudStyle.MARK)
 	b._s(Vector2(24, 40) * k, title.to_upper(), int(roundf(22 * k)), HudStyle.PAPER, 700, 0.08)
 	var x := 24.0
 	for i in header.size():
@@ -1018,11 +1014,8 @@ static func boat_card(b: HudCanvas, h: Hud) -> void:
 	var k := b.k
 	var rows := card_rows(h)
 	var hgt: float = rows["height"]
-	var col: Color = c.get("col", HudStyle.PAPER)
-	var bar := HudStyle.HAIR if col.is_equal_approx(HudStyle.PAPER) else col
 	b._rect(Rect2(Vector2.ZERO, Vector2(CARD_W, hgt) * k), Color(HudStyle.INK, 0.86))
 	b._l(Vector2.ZERO, Vector2(CARD_W, 0) * k, HudStyle.HAIR, _hw(b))
-	b._rect(Rect2(Vector2.ZERO, Vector2(4, hgt) * k), bar)
 	var x := 20.0
 	var xr := CARD_W - 16.0
 	# header: sail number and skipper, the name; the place on the right

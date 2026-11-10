@@ -4,9 +4,10 @@ extends VBoxContainer
 ## Boat, Venue, Set sail), with a step bar as its header, the step's rows in a body that scrolls (the race card,
 ## briefing and course map or venue chart, beside them on the wide steps), and Back and the step's one primary
 ## action (Next, or Start race / Set sail on the last step) in a footer that does not. write() fills a GameSetup.
-## The Weather row offers the venue's modes (Local, Random, Custom); the Custom rows (wind speed, wind from,
-## shifts, gusts) show in Custom only. The Time and Sky rows (the light) follow them; with Random weather both show
-## Surprise.
+## The Weather row offers the venue's modes (Typical, Surprise, Custom: `local`, `random`, `custom`); the Custom
+## rows (wind speed, wind from, shifts, gusts) show in Custom only. The Time of day and Sky rows (the light) follow
+## them and always show a real value, the venue's own until the player picks another; a Surprise hides them (the
+## seed draws the light).
 
 signal start_pressed
 ## Back on the first step: the page closes to the menu
@@ -28,9 +29,11 @@ const STEP_NAMES := {"boat": "Boat", "venue": "Venue", "race": "Race", "start": 
 const CUSTOM_ROWS := ["wind_kn", "wind_from_deg", "shift", "gusts"]
 ## the light rows (menus.md §1): GameSetup.light_time (-1: the venue's) and light_conditions ("": the venue's)
 const LIGHT_ROWS := ["light_time", "light_conditions"]
-const SKY_CHOICES := ["", "clear", "fair", "hazy", "overcast"]
-## the one value of both light rows with Random weather
-const SURPRISE := "surprise"
+const SKY_CHOICES := ["clear", "fair", "hazy", "overcast"]
+## the chart's height as a share of its width, the same on every step (menus.md §1.1.1)
+const CHART_ASPECT := 0.8
+## the preview column's width against the rows' (menus.md §1.1): the chart leads the page
+const PREVIEW_SHARE := 1.35
 ## the rows of each step, in order (menus.md §1.1); the Custom rows follow the Weather row
 const STEP_ROWS := {
 	"boat": ["class_id", "livery"],
@@ -53,9 +56,8 @@ var start_button: Button
 ## the step bar's buttons, one per step
 var step_buttons: Array[Button] = []
 
-## the race card's briefing (a race only, menus.md §1.3): its box, the header and the [label, value] lines
+## the race card's briefing (a race only, menus.md §1.3): its box and the [label, value] lines
 var briefing: PanelContainer
-var briefing_header: Label
 var briefing_grid: GridContainer
 ## the race card's preview: the course map (the venue chart on the Venue step) with its caption (laps and legs)
 var course_map: CourseMap
@@ -69,6 +71,7 @@ var summary: GridContainer
 var body: BoxContainer
 var scroll: ScrollContainer
 var _note: Label
+var _course_head: Label
 var _rows_box: VBoxContainer
 var _preview: VBoxContainer
 var _classes := []
@@ -76,7 +79,8 @@ var _venues := []
 ## the race seed the setup shows the briefing for and Start passes on (menus.md §1): drawn when it is built
 var race_seed := 0
 var _tide_cache := {}
-## the light picks kept while Random shows Surprise (and remembered): light_time, light_conditions
+## the light picks (remembered; kept while a Surprise hides the rows): light_time (-1: the venue's own hour) and
+## light_conditions ("": the venue's own)
 var _light_keep := {"light_time": -1.0, "light_conditions": ""}
 var _looks := {}
 var _fact_values := {}
@@ -106,7 +110,7 @@ func build(race: bool, last: Dictionary) -> void:
 	_rows_box = MenuTheme.list()
 	_rows_box.name = "Rows"
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows_box.size_flags_stretch_ratio = 1.4
+	_rows_box.size_flags_stretch_ratio = 1.0
 	body.add_child(_rows_box)
 	var g := GameSetup.new()
 	_classes = MenuData.classes()
@@ -155,7 +159,13 @@ func build(race: bool, last: Dictionary) -> void:
 	venue_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rows_box.add_child(_padded(venue_line, 6, 14))
 	if race:
+		# the Course row: its name as a small heading over it, so a long course name has the row's whole width
+		_course_head = MenuTheme.subheading("Course", MenuTheme.ROW_PAD.x)
+		_course_head.name = "CourseHead"
+		_rows_box.add_child(_course_head)
 		_add(MenuRow.choice("Course", "course", [], [], last.get("course", g.course)))
+		rows["course"]._name.visible = false
+		rows["course"]._value.add_theme_font_size_override("font_size", MenuTheme.ROW_SIZE - 2)
 		_add(MenuRow.range_row("Fleet", "fleet_size", 2, 40, 1, float(last.get("fleet_size", g.fleet_size)),
 			func(v: float) -> String: return "%d boats" % int(v)))
 		_add(MenuRow.choice("AI level", "ai_level", MenuData.AI_LEVELS, MenuData.AI_NAMES,
@@ -178,14 +188,12 @@ func build(race: bool, last: Dictionary) -> void:
 		_pick(VenueWeather.GUSTS, str(last.get("gusts", cd["gusts"])))))
 	_light_keep = light_from(last, str(rows["venue"].value), "local")
 	var tv := time_choices(str(rows["venue"].value))
-	_add(MenuRow.choice(Strings.t("light.time"), "light_time", tv, time_names(tv), _light_keep["light_time"]))
-	_add(MenuRow.choice(Strings.t("light.sky"), "light_conditions", SKY_CHOICES, sky_names(),
-		_light_keep["light_conditions"]))
+	var li := light_resolved()
+	_add(MenuRow.choice(Strings.t("light.time"), "light_time", tv, time_names(tv), _time_in(tv, li["hour"])))
+	_add(MenuRow.choice(Strings.t("light.sky"), "light_conditions", SKY_CHOICES, sky_names(), li["conditions"]))
 	for k in LIGHT_ROWS:
 		var key: String = k
-		rows[key].changed.connect(func(v: Variant) -> void:
-			if typeof(v) != TYPE_STRING or v != SURPRISE:
-				_light_keep[key] = v)
+		rows[key].changed.connect(func(v: Variant) -> void: _light_keep[key] = _light_pick(key, v))
 	# the Start step's summary (menus.md §1.1)
 	summary = GridContainer.new()
 	summary.name = "Summary"
@@ -310,13 +318,11 @@ func go(i: int) -> void:
 	lineup.get_parent().visible = id == "boat"
 	facts.get_parent().visible = id == "boat"
 	venue_line.get_parent().visible = id == "venue"
+	if _course_head != null:
+		_course_head.visible = id == "venue"
 	summary.get_parent().visible = id in ["start", "sail"]
 	_preview.visible = id != "boat"
-	# the venue chart takes more of the page on the Venue step; the Boat step's page hugs its content
-	var chart := id in ["venue", "sail"]
-	_rows_box.size_flags_stretch_ratio = 1.15 if chart else 1.4
-	_preview.size_flags_stretch_ratio = 1.0
-	course_map.custom_minimum_size = Vector2(300, 300 if chart else 220)
+	# the chart keeps one size and one framing on every step; the Boat step's page hugs its content
 	scroll.custom_minimum_size = Vector2.ZERO
 	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if narrow_page() else Control.SIZE_EXPAND_FILL
 	size_flags_vertical = scroll.size_flags_vertical
@@ -389,56 +395,83 @@ func _build_preview(race: bool) -> void:
 	_preview = VBoxContainer.new()
 	_preview.name = "Preview"
 	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_preview.add_theme_constant_override("separation", 6)
+	_preview.add_theme_constant_override("separation", 10)
+	_preview.size_flags_stretch_ratio = PREVIEW_SHARE  # the chart is the larger half of the page
 	body.add_child(_preview)
-	if race:
-		_build_briefing(_preview)
 	course_map = CourseMap.new()
 	course_map.name = "CourseMap"
-	course_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	course_map.custom_minimum_size = Vector2(300, 300 * CHART_ASPECT)
+	course_map.resized.connect(_fit_chart)
 	_preview.add_child(course_map)
+	if race:
+		_build_briefing(_preview)
 
 
-## The briefing box at the top of the preview column (menus.md §1.3): dark like the course map, the header in the
-## page's heading style, the labels dim and the values in paper, one line each; the Tip may wrap.
+## The preview column's parts in order, by node name (the chart over the briefing, menus.md §1.1).
+func preview_order() -> Array:
+	var out := []
+	for c in _preview.get_children():
+		out.append(str(c.name))
+	return out
+
+
+## The chart keeps its shape: its height follows its width (menus.md §1.1.1), whatever the column gives it.
+func _fit_chart() -> void:
+	var h := roundf(course_map.size.x * CHART_ASPECT)
+	if absf(course_map.custom_minimum_size.y - h) > 0.5:
+		course_map.custom_minimum_size = Vector2(300, h)
+
+
+## The briefing under the chart (menus.md §1.3): plain lines on the cloth, no box and no header (the picker names
+## the venue), the labels muted and the values navy, one line each; the Tip may wrap.
 func _build_briefing(parent: Control) -> void:
 	briefing = PanelContainer.new()
 	briefing.name = "Briefing"
-	briefing.add_theme_stylebox_override("panel", MenuTheme.box(CourseMap.INK, 0, 2, Vector2(14, 10)))
+	briefing.add_theme_stylebox_override("panel", MenuTheme.box(Color(0, 0, 0, 0), 0, 0, Vector2(2, 0)))
 	parent.add_child(briefing)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	briefing.add_child(v)
-	briefing_header = MenuTheme.label("", MenuTheme.SMALL_SIZE + 2, CourseMap.PAPER, 700, MenuTheme.LABEL_TRACKING)
-	briefing_header.name = "BriefingHeader"
-	briefing_header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(briefing_header)
 	briefing_grid = GridContainer.new()
 	briefing_grid.name = "BriefingLines"
 	briefing_grid.columns = 2
 	briefing_grid.add_theme_constant_override("h_separation", 14)
 	briefing_grid.add_theme_constant_override("v_separation", 2)
-	v.add_child(briefing_grid)
+	briefing.add_child(briefing_grid)
 
 
-## The Time row's values for a venue (menus.md §1): -1 (Venue default), then its race window in 30 min steps.
+## The Time of day row's values for a venue (menus.md §1): its race window in 30 min steps, with the venue's own
+## hour among them (added in its place when it is off the steps).
 static func time_choices(venue: String) -> Array:
-	var w := VenueLook.load_venue(venue).race_window
-	var out: Array = [-1.0]
+	var look := VenueLook.load_venue(venue)
+	var w := look.race_window
+	var out: Array = []
 	var n := int(floor((w.y - w.x) / VenueLook.RANDOM_STEP_H + 1e-6))
 	for i in n + 1:
 		out.append(w.x + VenueLook.RANDOM_STEP_H * i)
+	if _time_at(out, look.time) < 0:
+		out.append(look.time)
+		out.sort()
 	return out
 
 
+## The index of hour `h` in `vals`, -1 when it is not there.
+static func _time_at(vals: Array, h: float) -> int:
+	for i in vals.size():
+		if absf(float(vals[i]) - h) < 1e-4:
+			return i
+	return -1
+
+
+## The entry of `vals` that is hour `h` (the row's value must be the list's own), `h` when it is not there.
+static func _time_in(vals: Array, h: float) -> float:
+	var i := _time_at(vals, h)
+	return float(vals[i]) if i >= 0 else h
+
+
 static func time_names(vals: Array) -> Array:
-	return vals.map(func(h: float) -> String:
-		return Strings.t("light.venue_default") if h < 0.0 else Daylight.hour_text(h))
+	return vals.map(func(h: float) -> String: return Daylight.hour_text(h))
 
 
 static func sky_names() -> Array:
-	return SKY_CHOICES.map(func(c: String) -> String:
-		return Strings.t("light.venue_default") if c == "" else Strings.t("light.sky." + c))
+	return SKY_CHOICES.map(func(c: String) -> String: return Strings.t("light.sky." + c))
 
 
 ## The light picks of a remembered setup on a venue, as {light_time, light_conditions}: a time the venue's window
@@ -449,42 +482,56 @@ static func light_from(last: Dictionary, venue: String, weather: String) -> Dict
 		return out
 	var lt: Variant = last.get("light_time", -1.0)
 	if typeof(lt) in [TYPE_INT, TYPE_FLOAT]:
-		for h in time_choices(venue):
-			if absf(float(h) - float(lt)) < 1e-4:
-				out["light_time"] = h
+		var i := _time_at(time_choices(venue), float(lt))
+		if i >= 0:
+			out["light_time"] = float(lt)
 	var lc := str(last.get("light_conditions", ""))
 	if SKY_CHOICES.has(lc):
 		out["light_conditions"] = lc
 	return out
 
 
-## The light the race will have (the briefing's Light line): {hour, conditions}, the venue's for Venue default.
-func light_resolved() -> Dictionary:
+func _look() -> VenueLook:
 	var venue := str(rows["venue"].value)
 	if not _looks.has(venue):
 		_looks[venue] = VenueLook.load_venue(venue)
-	var look: VenueLook = _looks[venue]
+	return _looks[venue]
+
+
+## What a light row's value is kept as: the venue's own hour or sky is kept as -1 or "" (the venue's, so it
+## follows the venue when the player moves on), anything else as picked.
+func _light_pick(key: String, v: Variant) -> Variant:
+	var look := _look()
+	if key == "light_time":
+		return -1.0 if absf(float(v) - look.time) < 1e-4 else float(v)
+	return "" if str(v) == look.conditions else str(v)
+
+
+## The light the race will have (the rows' values, the summary's Light line): {hour, conditions}, the venue's own
+## where the player has not picked.
+func light_resolved() -> Dictionary:
+	var look := _look()
 	var h := float(_light_keep["light_time"])
 	var c := str(_light_keep["light_conditions"])
 	return {"hour": h if h >= 0.0 else look.time, "conditions": c if c != "" else look.conditions}
 
 
-## The Time and Sky rows: Surprise with Random weather, else the venue's list with the kept picks (a time the
-## venue's window lacks: Venue default).
+## The Time of day and Sky rows: hidden in a Surprise (the seed draws the light), else the venue's list on the kept
+## picks, the venue's own hour and sky where there is none (a kept time the venue's window lacks: the venue's own).
 func _refresh_light() -> void:
 	if not rows.has("light_time"):
 		return
-	if str(rows["weather"].value) == "random":
-		for k in LIGHT_ROWS:
-			rows[k].set_choices([SURPRISE], [Strings.t("light.surprise")])
-			rows[k].set_value(SURPRISE)
-		return
+	var shown: Array = STEP_ROWS[step_id()]
+	var random := str(rows["weather"].value) == "random"
+	for k in LIGHT_ROWS:
+		rows[k].visible = not random and shown.has(k)
 	var tv := time_choices(str(rows["venue"].value))
 	_light_keep = light_from(_light_keep, str(rows["venue"].value), "local")
+	var li := light_resolved()
 	rows["light_time"].set_choices(tv, time_names(tv))
-	rows["light_time"].set_value(_light_keep["light_time"])
+	rows["light_time"].set_value(_time_in(tv, li["hour"]))
 	rows["light_conditions"].set_choices(SKY_CHOICES, sky_names())
-	rows["light_conditions"].set_value(_light_keep["light_conditions"])
+	rows["light_conditions"].set_value(li["conditions"])
 
 
 ## The current Custom picks: {kn, from_deg, shift, gusts}.
@@ -504,29 +551,15 @@ func briefing_lines() -> Array:
 	var vi := MenuData.venue_info(str(rows["venue"].value))
 	if vi.is_empty():
 		return []
-	var wmode := str(rows["weather"].value)
-	var out := VenueWeather.lines(vi, wmode, custom_picks(), _timing(vi))
-	if wmode == "random" or not rows.has("light_time"):
-		return out
-	# the Light line, before the Tip
-	var li := light_resolved()
-	var line := [Strings.t("briefing.label.light"), Strings.t("briefing.line.light",
-		{"time": Daylight.hour_text(li["hour"]), "sky": Strings.t("briefing.sky." + str(li["conditions"]))})]
-	var at := out.size()
-	if at > 0 and out[at - 1][0] == Strings.t("briefing.label.tip"):
-		at -= 1
-	out.insert(at, line)
-	return out
+	return VenueWeather.lines(vi, str(rows["weather"].value), custom_picks(), _timing(vi))
 
 
-## The briefing as text, the header then one line per entry, label and value separated by a tab (tests).
+## The briefing as text, one line per entry, label and value separated by a tab (tests).
 func briefing_text() -> String:
 	var vi := MenuData.venue_info(str(rows["venue"].value))
 	if vi.is_empty():
 		return ""
 	var parts := PackedStringArray()
-	if str(rows["weather"].value) != "random":
-		parts.append(VenueWeather.header(vi))
 	for l in briefing_lines():
 		parts.append("%s\t%s" % [l[0], l[1]])
 	return "\n".join(parts)
@@ -560,18 +593,14 @@ func _course_doc() -> Dictionary:
 func refresh_briefing() -> void:
 	if briefing == null:
 		return
-	var vi := MenuData.venue_info(str(rows["venue"].value))
-	var wmode := str(rows["weather"].value)
-	briefing_header.visible = wmode != "random" and not vi.is_empty()
-	briefing_header.text = VenueWeather.header(vi) if not vi.is_empty() else ""
 	for c in briefing_grid.get_children():
 		briefing_grid.remove_child(c)
 		c.queue_free()
 	for l in briefing_lines():
-		var k := MenuTheme.label(str(l[0]), MenuTheme.SMALL_SIZE, CourseMap.MIST, 500)
+		var k := MenuTheme.label(str(l[0]), MenuTheme.SMALL_SIZE, MenuTheme.MUTED, 500)
 		k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		briefing_grid.add_child(k)
-		var val := MenuTheme.label(str(l[1]), MenuTheme.SMALL_SIZE, CourseMap.PAPER, 600)
+		var val := MenuTheme.label(str(l[1]), MenuTheme.SMALL_SIZE, MenuTheme.NAVY, 600)
 		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		val.custom_minimum_size = Vector2(120, 0)
@@ -590,21 +619,17 @@ func map_wind() -> Array:
 	return [rad_to_deg(c["from"]), mid, wmode == "local"]
 
 
-## Whether the map shows the venue chart (the venue's extent and land, menus.md §1.1.1): the Venue step and the
-## free sail's last step; the course's extent on the Race and Start steps.
-func venue_chart() -> bool:
-	return step_id() in ["venue", "sail"]
-
-
-## The course map (or the venue chart), its caption and the briefing from the rows (menus.md §1.1.1).
+## The chart, its caption and the briefing from the rows (menus.md §1.1.1): the course in its surroundings, the
+## same framing on every step (the venue's whole extent when there is no course).
 func refresh_preview() -> void:
 	if course_map == null:
 		return
 	var c := _course_doc()
 	var mw := map_wind()
 	var shapes := MenuData.venue_shapes(str(rows["venue"].value))
+	var frame := CourseMap.course_frame(CourseMap.resolve(c, deg_to_rad(mw[0])), shapes["bounds"])
 	course_map.caption = course_caption()
-	course_map.show_course(c, mw[0], mw[1], mw[2], shapes["land"], shapes["bounds"] if venue_chart() else Rect2())
+	course_map.show_course(c, mw[0], mw[1], mw[2], shapes["land"], frame)
 	refresh_briefing()
 
 
@@ -655,17 +680,11 @@ func summary_lines() -> Array:
 		w = "%s · %d kn from the %s · %s · %s" % [w, int(rows["wind_kn"].value),
 			_compass(float(rows["wind_from_deg"].value)), rows["shift"].value_text(), gusts]
 	out.append([Strings.t("weather.label"), w])
-	var light: String = Strings.t("light.surprise")
+	# the light the session will have; a Surprise does not say
 	if wmode != "random":
-		var h := float(_light_keep["light_time"])
-		var sky := str(_light_keep["light_conditions"])
-		if h < 0.0 and sky == "":
-			light = Strings.t("light.venue_default")
-		else:
-			var sky_t: String = Strings.t("light.sky." + sky) if sky != "" else Strings.t("light.venue_default")
-			light = "%s, %s" % [Daylight.hour_text(h) if h >= 0.0 else Strings.t("light.venue_default"),
-				sky_t.to_lower()]
-	out.append(["Light", light])
+		var li := light_resolved()
+		out.append([Strings.t("light.label"), Strings.t("light.line",
+			{"time": Daylight.hour_text(li["hour"]), "sky": Strings.t("light.sky_word." + str(li["conditions"]))})])
 	return out
 
 
@@ -676,7 +695,7 @@ func refresh_summary() -> void:
 		summary.remove_child(c)
 		c.queue_free()
 	for l in summary_lines():
-		var k := MenuTheme.caps(str(l[0]), MenuTheme.SMALL_SIZE - 1, MenuTheme.MUTED)
+		var k := MenuTheme.label(str(l[0]), MenuTheme.ROW_SIZE - 2, MenuTheme.MUTED, 500)
 		k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		k.custom_minimum_size = Vector2(90, 0)
 		summary.add_child(k)
@@ -876,7 +895,7 @@ func write(g: GameSetup) -> void:
 	g.wind_from_deg = float(rows["wind_from_deg"].value)
 	g.shift = str(rows["shift"].value)
 	g.gusts = str(rows["gusts"].value)
-	# the light: the picks, or the venue's (-1, "") for Venue default and with Random weather (the seed decides)
+	# the light: the picks, or the venue's own (-1, "") where there is none and in a Surprise (the seed decides)
 	var random := g.weather == "random"
 	g.light_time = -1.0 if random else float(_light_keep["light_time"])
 	g.light_conditions = "" if random else str(_light_keep["light_conditions"])
@@ -891,5 +910,5 @@ func to_dict() -> Dictionary:
 	for k in rows:
 		d[k] = rows[k].value
 	for k in LIGHT_ROWS:
-		d[k] = _light_keep[k]  # the picks, not Surprise
+		d[k] = _light_keep[k]  # the picks (-1, "": the venue's own), not the rows' shown values
 	return d

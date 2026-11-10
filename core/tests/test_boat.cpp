@@ -692,7 +692,8 @@ TEST_CASE("boat: calm, current and invalid commands") {
   CHECK(sim.s().twd_from == twd);
   CHECK(monotonic);
   CHECK(sim.s().v >= 0.0f);
-  CHECK(sim.s().v < 0.35f);  // 3 m/s to about 0.31 m/s in 30 s on the upright hull's coast law (WM-139)
+  MESSAGE("wm7 coasting in a calm: 3 m/s to " << sim.s().v << " m/s in 30 s");
+  CHECK(sim.s().v < 0.5f);  // 3 m/s to about 0.45 m/s in 30 s on the upright hull's coast law (WM-223)
 
   // A current of 1 m/s toward the north in a calm: the boat drifts with the water and feels 1 m/s of true wind
   // from the north (the air over the water).

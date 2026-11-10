@@ -26,8 +26,8 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 - **Set-up.** Kestrel (7, boat 0) close-hauled on starboard and Sirocco (23, boat 1) close-hauled on port, 300 m up
   the first beat, sailing straight at the same point. Neither changes course.
 - **Freeze frame:** 18.0 s. The two bows about 5 m apart, Sirocco on port about to cross Kestrel's bow.
-- **Engine's call:** Sirocco penalised, rule 10, at 18.7 s (the keep-clear warning shows from 15.3 s). They collide
-  at 19.2 s.
+- **Engine's call:** Sirocco penalised, rule 10, at 18.85 s (the keep-clear warning shows from 15.4 s). They collide
+  at 19.45 s.
 - **HUD rule text:** `Port tack keeps clear of starboard`; feed line `Sirocco penalised, rule 10 (Kestrel)`.
 - **Answer text:** Sirocco is wrong. She is on port tack (the wind comes over her left side), Kestrel is on
   starboard, and a port-tack boat must keep clear of a starboard-tack boat. Sirocco had to tack or bear away behind
@@ -47,10 +47,10 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 
 - **Set-up.** Firecrest (345, boat 0) and Swift (219, boat 1) both close-hauled on starboard on the first beat,
   in line on the same course, Swift a few metres behind. Firecrest sails with no jib (lost it, or dropped it) and is
-  about 0.3 m/s slower. Swift holds her course and closes on Firecrest's transom.
+  about 0.25 m/s slower. Swift holds her course and closes on Firecrest's transom.
 - **Freeze frame:** 17.0 s. Swift's bow under a metre from Firecrest's transom, both on the same heading.
-- **Engine's call:** Swift penalised, rule 12, at 19.0 s (the warning shows from 14.7 s). Swift's bow touches
-  Firecrest's stern at 20.5 s, softly (no damage).
+- **Engine's call:** Swift penalised, rule 12, at 19.0 s (the warning shows from 14.9 s). Swift's bow touches
+  Firecrest's stern at 20.9 s, softly (no damage).
 - **HUD rule text:** `Boat clear astern keeps clear`; feed line `Swift penalised, rule 12 (Firecrest)`.
 - **Answer text:** Swift is wrong. Both boats are on the same tack and not overlapped: Swift is clear astern, and a
   boat clear astern must keep clear of the boat clear ahead. It does not matter that Firecrest is slow; Swift had
@@ -74,8 +74,8 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
   mark at 19.8 s.
 - **Freeze frame:** 19.5 s. Petrel already turning down round the mark, Halcyon abeam the mark on the inside, about
   2 m between them.
-- **Engine's call:** Petrel penalised, rule 18.2, at 20.8 s (a rule 11 warning shows from 18.8 s). The boats touch
-  at 21.35 s, softly (no damage).
+- **Engine's call:** Petrel penalised, rule 18.2, at 20.85 s (a rule 11 warning shows from 18.75 s). The boats touch
+  at 21.1 s, softly (no damage).
 - **HUD rule text:** `Give mark-room`; banner on Petrel `PENALTY: Give mark-room (Halcyon)`.
 - **Answer text:** Petrel is wrong. When the first of the two boats reached the zone they were overlapped, so the
   outside boat (Petrel) had to give the inside boat (Halcyon) mark-room from then on: room to sail to the mark and
@@ -97,12 +97,12 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 
 - **Set-up.** Mistral (404, boat 1) is close-hauled on starboard on the layline, fetching the windward mark (left to
   port); she has been on starboard since she entered the zone. Bora (610, boat 0) comes in on port from the left,
-  short of Mistral's course, and tacks onto starboard at 13.0 s inside the zone (head to wind about 15.3 s, tack
+  short of Mistral's course, and tacks onto starboard at 13.15 s inside the zone (head to wind about 15.3 s, tack
   done about 17.3 s), just ahead and to leeward of Mistral's course. Bora comes out of the tack slow; Mistral closes
   from astern and has to luff above close-hauled (she luffs from 18.8 s).
-- **Freeze frame:** 17.5 s. Bora has just finished her tack, on starboard and slow, Mistral about 1.3 m behind her
+- **Freeze frame:** 17.5 s. Bora has just finished her tack, on starboard and slow, Mistral about 1 m behind her
   and closing.
-- **Engine's call:** Bora penalised, rule 18.3, at 18.9 s (a rule 10 warning while Bora is on port from 12.65 s,
+- **Engine's call:** Bora penalised, rule 18.3, at 18.9 s (a rule 10 warning while Bora is on port from 12.55 s,
   rule 13 while she tacks). No contact: Mistral luffs clear.
 - **HUD rule text:** `Tacked in the zone: keep clear`; banner on Bora `PENALTY: Tacked in the zone: keep clear
   (Mistral)`.

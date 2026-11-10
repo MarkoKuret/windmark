@@ -1,0 +1,89 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "ref_tp52",
+  "name": "TP52 (ORC reference model)",
+  "version": 1,
+  "hull": {
+    "loa": 15.85,
+    "lwl": 15.2,
+    "beam_max": 4.43,
+    "bwl": 3.45,
+    "draft_canoe": 0.44,
+    "displacement": 7589,
+    "prismatic": 0.56,
+    "section_shape": {
+      "type": "round",
+      "midship_coefficient": 0.7
+    },
+    "rocker": {
+      "fwd": 0.38,
+      "aft": 0.44
+    },
+    "freeboard": {
+      "bow": 1.55,
+      "mid": 1.2,
+      "stern": 1.0
+    },
+    "transom_width": 3.8,
+    "stem_x": 7.7,
+    "transom_x": -8.15,
+    "max_beam_station": 0.36,
+    "lcb_x": -0.55,
+    "bow_fineness": 1.8
+  },
+  "keel": {
+    "type": "fin_bulb",
+    "depth": 3.5,
+    "chord_root": 0.8,
+    "chord_tip": 0.6,
+    "thickness": 0.1,
+    "sweep": 0.05,
+    "x": 0.55,
+    "fin_mass": 450,
+    "bulb_mass": 3700,
+    "bulb_length": 3.2
+  },
+  "rudder": {
+    "type": "spade",
+    "depth": 2.6,
+    "chord_root": 0.5,
+    "chord_tip": 0.3,
+    "thickness": 0.12,
+    "x": -6.0
+  },
+  "rig": {
+    "I": 20.7,
+    "J": 5.95,
+    "P": 21.4,
+    "E": 7.6,
+    "mast_height": 24.8,
+    "mast_x": 1.6,
+    "boom_height": 2.95,
+    "fractional": 0.88,
+    "bowsprit": 1.8
+  },
+  "sails": [
+    {
+      "id": "main",
+      "type": "main",
+      "area": 100.93
+    },
+    {
+      "id": "jib",
+      "type": "jib",
+      "area": 65.78
+    },
+    {
+      "id": "a2",
+      "type": "spinnaker_asym",
+      "area": 271.88
+    }
+  ],
+  "crew": {
+    "count": 13,
+    "weight": 1201
+  },
+  "start": {
+    "front_sail": "jib"
+  }
+}

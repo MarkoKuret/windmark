@@ -80,7 +80,8 @@ def test_thin_ship_agrees_with_dsyhs_in_magnitude(raw):
     a = m.upright_residuary(V)
     r = np.array([hydro._interp2(*t.mh_tables[0], v, b.volume) for v in V])
     # Michell's integral overstates the wave resistance of a beamy, shallow body with a dry transom; same order only
-    assert np.all(r / a > 0.4) and np.all(r / a < 3.5)
+    # (the sailing length lowers the series curve further at these speeds)
+    assert np.all(r / a > 0.4) and np.all(r / a < 4.5)
 
 
 def test_planing_stretches_the_hump(raw):

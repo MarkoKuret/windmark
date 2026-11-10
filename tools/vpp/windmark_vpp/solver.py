@@ -28,9 +28,25 @@ from .constants import RHO_AIR, RHO_WATER, G
 from .hydro import HullModel
 from .sails import COEFFS, Envelope, coefficients, envelope
 
-Z0_SEA = 2e-4            # m, sea surface roughness length of the wind profile
+Z0_SEA = 5e-3            # m, roughness length of the wind profile (ORC VPP Documentation 2023, eq. 7.1)
 REF_HEIGHT = 10.0        # m, height the true wind speed is quoted at
-WINDAGE_CD = 1.13        # Hazen/ORC windage coefficient on hull topsides and mast
+WINDAGE_CD = 1.13        # Hazen's windage coefficient on hull topsides and mast: the boat with no way on
+#                          (Rig.windage_force: drift, sternway, let fly, decel_windage)
+# Windage under sail (ORC VPP Documentation 2023, section 5.3 and Table 5.10): every element has its own drag
+# coefficient on its front and side areas, blended with the apparent wind angle (eq. 5.26), and the dynamic head of
+# the wind at its own height (Rig.windage). The hull sits low in the wind profile, so it is charged far less than at
+# the rig's centre of effort. Mast: 0.4 on the front, 0.6 on the side with a sail set behind it; the front is the
+# section's width, MAST_WIDTH of its chord. Rigging: four stays of the diameter RIG_WIRE x I, with the spreaders'
+# 20 %. Crew: 0.25 m2 seen from ahead (they sit in line), CREW_SIDE m2 each from abeam.
+WINDAGE_HULL_CD = 0.816
+WINDAGE_HULL_Z = 0.66    # of the freeboard: height of the hull's windage
+WINDAGE_MAST_CD = (0.4, 0.6)
+MAST_WIDTH = 0.6
+WINDAGE_RIG_CD = 1.2
+RIG_WIRE = 0.002
+WINDAGE_CREW_CD = 1.08
+CREW_FRONT = 0.25
+CREW_SIDE = 0.25
 # Drag coefficients of a sail on the wind line, on its area: luffing with the sheet in (the sail lies in the wind
 # and shivers, as in a tack or in irons: the luffing drag of sails.COEFFS) and flogging on a free sheet (let fly:
 # the cloth, clew and sheets whip in the wind like a heavy flag; README "Luffing and let-fly").
@@ -182,11 +198,41 @@ class Rig:
         h = self.heff(reef, beta_e)
         kpp = sum(KPP[s.type] * a for s, a in zip(self.sails, self.areas(reef))) / aref
         cdi = cl * cl * (kpp + aref / (math.pi * h * h))
-        cd0 = WINDAGE_CD * (b.beam_max * b.freeboard + (b.mast_height - b.freeboard) * b.mast_chord) / aref
-        cdt = cd + cdi + cd0
+        cdt = cd + cdi
         q = 0.5 * RHO_AIR * aws_e * aws_e * aref
         sb, cb = np.sin(beta_e), np.cos(beta_e)
         return q * (cl * sb - cdt * cb), q * (cl * cb + cdt * sb)
+
+    def windage_elements(self):
+        """(height above the water m, Cd x front area m2, Cd x side area m2) of hull, mast, rigging and crew (ORC
+        Table 5.10)."""
+        b = self.boat
+        fb = b.freeboard
+        beam = sum(h.beam_deck for h in b.bodies) if b.kind != "monohull" else b.beam_max
+        mast = b.mast_height - fb
+        wire = RIG_WIRE * b.rig_I * b.rig_I * WINDAGE_RIG_CD
+        return [
+            (WINDAGE_HULL_Z * fb, WINDAGE_HULL_CD * fb * beam, WINDAGE_HULL_CD * fb * b.loa),
+            (fb + 0.5 * mast, WINDAGE_MAST_CD[0] * mast * MAST_WIDTH * b.mast_chord,
+             WINDAGE_MAST_CD[1] * mast * b.mast_chord),
+            (fb + 0.5 * b.rig_I, wire, wire),
+            (fb + 0.5, WINDAGE_CREW_CD * CREW_FRONT, WINDAGE_CREW_CD * CREW_SIDE * max(b.crew_count, 1)),
+        ]
+
+    def windage(self, tws, twa, V, heel):
+        """Windage under sail: drive (N, negative ahead of the beam), heeled-plane side force (N) and heeling
+        moment about the waterline (N m) of hull, mast, rigging and crew, each in the wind at its own height."""
+        fx = 0.0
+        fh = 0.0
+        m = 0.0
+        for z, front, side in self.windage_elements():
+            _, _, aws_e, beta_e = apparent(wind_at(tws, z), twa, V, heel)
+            sb, cb = np.sin(beta_e), np.cos(beta_e)
+            d = 0.5 * RHO_AIR * aws_e * aws_e * (front * np.abs(cb) + side * np.abs(sb))
+            fx = fx - d * cb
+            fh = fh + d * sb
+            m = m + d * sb * z
+        return fx, fh, m
 
     def windage_force(self, aws, awa, cd_sail=CD_LUFF):
         """Drag (N) of hull, rig and the sails on the wind line along the apparent wind: luffing with the sheets in
@@ -270,7 +316,9 @@ class Solver:
         tw = wind_at(tws, z)
         aws, beta, aws_e, beta_e = apparent(tw, twa, V, heel)
         fx, fh, deltas = rig.forces(fi, reef, beta_e, aws_e, eps, hold_stall)
-        return fx, fh, fh * (rig.heel_arm(fi, reef) + self.zclr), aws, beta, deltas
+        wx, wh, wm = rig.windage(tws, twa, V, heel)
+        return (fx + wx, fh + wh, fh * (rig.heel_arm(fi, reef) + self.zclr) + wm + wh * self.zclr, aws, beta,
+                deltas)
 
     def solve_heel(self, rig, fi, reef, tws, twa, V, iters=20, eps=None, hold_stall=False):
         rm = self.hull.hydro.righting_moment

@@ -48,14 +48,52 @@ ORC = {
                110: [6.88, 7.97, 8.50, 8.93, 9.35, 9.84, 11.11], 120: [6.70, 7.91, 8.61, 9.22, 9.66, 10.17, 11.34],
                135: [6.08, 7.50, 8.24, 9.00, 9.87, 10.88, 12.42], 150: [5.13, 6.45, 7.48, 8.19, 8.87, 9.64, 11.79],
                "run": [4.44, 5.59, 6.48, 7.20, 7.78, 8.38, 10.21]},
+    # 2026 certificates (ORC public feed, data.orc.org/public/WPub.dll?action=DownRMS&CountryId=<ISO>&ext=json;
+    # speed = 3600 / allowance, the run row is the run VMG)
+    # TP52, certificate 03510004VO2
+    "tp52": {"beat": [5.07, 6.14, 6.7, 7.02, 7.24, 7.4, 7.6],
+             52: [7.78, 9.07, 9.65, 10.06, 10.4, 10.67, 11.1], 60: [8.26, 9.44, 10.12, 10.6, 10.99, 11.31, 11.82],
+             75: [8.64, 9.76, 10.68, 11.38, 11.9, 12.37, 13.15], 90: [8.53, 9.67, 10.73, 11.73, 12.61, 13.31, 14.49],
+             110: [7.96, 9.51, 10.6, 11.4, 12.18, 13.42, 15.69], 120: [7.77, 9.43, 10.71, 11.86, 12.79, 13.71, 15.41],
+             135: [7.01, 8.9, 10.15, 11.51, 13.02, 14.53, 16.79], 150: [5.85, 7.54, 8.85, 9.93, 11.18, 12.65, 15.83],
+             "run": [5.06, 6.53, 7.66, 8.6, 9.68, 10.96, 13.71]},
+    # Sun Fast 3300, certificate 04560005196
+    "sunfast3300": {"beat": [3.56, 4.32, 4.79, 5.01, 5.11, 5.17, 5.18],
+                    52: [5.42, 6.37, 6.92, 7.2, 7.32, 7.4, 7.47], 60: [5.77, 6.67, 7.12, 7.42, 7.59, 7.7, 7.81],
+                    75: [6.1, 6.94, 7.41, 7.74, 7.94, 8.15, 8.39], 90: [6.14, 7.01, 7.54, 7.97, 8.36, 8.63, 9.0],
+                    110: [6.03, 7.09, 7.73, 8.29, 8.72, 9.18, 10.11], 120: [5.91, 7.01, 7.66, 8.27, 8.93, 9.59, 10.66],
+                    135: [5.29, 6.54, 7.3, 7.88, 8.5, 9.28, 11.23], 150: [4.45, 5.63, 6.6, 7.28, 7.78, 8.31, 9.7],
+                    "run": [3.86, 4.87, 5.72, 6.34, 6.78, 7.2, 8.4]},
+    # Etchells, certificate 03510004IA9
+    "etchells": {"beat": [3.27, 3.96, 4.33, 4.47, 4.55, 4.61, 4.66],
+                 52: [4.97, 5.79, 6.17, 6.31, 6.4, 6.46, 6.54], 60: [5.22, 5.98, 6.35, 6.49, 6.59, 6.66, 6.77],
+                 75: [5.37, 6.12, 6.51, 6.74, 6.88, 7.01, 7.2], 90: [5.29, 6.14, 6.53, 6.88, 7.17, 7.38, 7.76],
+                 110: [5.3, 6.24, 6.74, 7.12, 7.42, 7.7, 8.29], 120: [5.12, 6.09, 6.68, 7.2, 7.68, 8.18, 8.95],
+                 135: [4.57, 5.62, 6.34, 6.85, 7.42, 8.12, 9.84], 150: [3.82, 4.88, 5.77, 6.41, 6.89, 7.42, 8.78],
+                 "run": [3.31, 4.23, 5.02, 5.7, 6.24, 6.68, 7.71]},
+    # 12 Metre (1938), certificate 03520004I16
+    "twelve": {"beat": [3.96, 4.74, 5.21, 5.48, 5.67, 5.8, 5.98],
+               52: [6.04, 7.06, 7.69, 8.09, 8.3, 8.44, 8.63], 60: [6.37, 7.38, 8.03, 8.39, 8.61, 8.75, 8.93],
+               75: [6.61, 7.63, 8.29, 8.66, 8.92, 9.09, 9.3], 90: [6.52, 7.58, 8.3, 8.75, 9.05, 9.28, 9.62],
+               110: [6.32, 7.58, 8.42, 8.92, 9.17, 9.36, 9.66], 120: [6.15, 7.42, 8.33, 8.89, 9.27, 9.58, 9.98],
+               135: [5.46, 6.8, 7.84, 8.58, 9.07, 9.44, 10.18], 150: [4.54, 5.74, 6.9, 7.88, 8.57, 9.05, 9.78],
+               "run": [3.93, 4.97, 5.98, 6.88, 7.61, 8.22, 9.13]},
 }
 CLASSES = os.path.join(HERE, "..", "..", "..", "data", "classes")
 BOATS = {   # name: (class file, ORC certificate)
     "j70": (os.path.join(HERE, "reference", "j70.boat.json"), "j70"),
     "melges24": (os.path.join(HERE, "reference", "melges24.boat.json"), "melges24"),
     "farr40": (os.path.join(HERE, "reference", "farr40.boat.json"), "farr40"),
+    "tp52": (os.path.join(HERE, "reference", "tp52.boat.json"), "tp52"),
+    "sunfast3300": (os.path.join(HERE, "reference", "sunfast3300.boat.json"), "sunfast3300"),
+    "etchells": (os.path.join(HERE, "reference", "etchells.boat.json"), "etchells"),
+    "twelve": (os.path.join(HERE, "reference", "twelve.boat.json"), "twelve"),
     "wm7": (os.path.join(CLASSES, "wm7.boat.json"), "melges24"),
     "wm12": (os.path.join(CLASSES, "wm12.boat.json"), "farr40"),
+    "wm9": (os.path.join(CLASSES, "wm9.boat.json"), "etchells"),
+    "wm10": (os.path.join(CLASSES, "wm10.boat.json"), "sunfast3300"),
+    "wm16": (os.path.join(CLASSES, "wm16.boat.json"), "tp52"),
+    "wm21": (os.path.join(CLASSES, "wm21.boat.json"), "twelve"),
 }
 BEAT = np.arange(30.0, 60.1, 1.0)
 RUN = np.arange(120.0, 180.1, 1.0)
@@ -98,6 +136,23 @@ def resolve_hazen(self, cl, cd, aref, reef, beta_e, aws_e):
     return q * (cl * sb - cdt * cb), q * (cl * cb + cdt * sb)
 
 
+def no_windage(self, tws, twa, V, heel):
+    """Rig.windage for the variants whose _resolve carries Hazen's windage itself."""
+    return 0.0, 0.0, 0.0
+
+
+_resolve_orc = solver.Rig._resolve
+
+
+def resolve_windage_hazen(self, cl, cd, aref, reef, beta_e, aws_e):
+    """Rig._resolve with the windage before WM-223 added: Hazen's coefficient at the sail plan's dynamic head."""
+    b = self.boat
+    fx, fh = _resolve_orc(self, cl, cd, aref, reef, beta_e, aws_e)
+    d = (0.5 * solver.RHO_AIR * aws_e * aws_e * solver.WINDAGE_CD
+         * (b.beam_max * b.freeboard + (b.mast_height - b.freeboard) * b.mast_chord))
+    return fx - d * np.cos(beta_e), fh + d * np.sin(beta_e)
+
+
 def cf_hughes_orc(re):
     """ORC canoe-body friction (eq. 6.2): Hughes line with form factor 1.05, Re on 0.85 L (scaled from 0.7 L)."""
     re = np.maximum(re * 0.85 / 0.7, 1e4)
@@ -108,10 +163,14 @@ VARIANTS = {
     "base": [],
     # the shipped model before WM-139
     "before": [(hydro, "dsyhs_coefficient", dsyhs_a0_in), (solver.Rig, "_resolve", resolve_hazen),
-               (hydro, "HUMP_STRETCH", 0.4)],
+               (solver.Rig, "windage", no_windage), (solver, "Z0_SEA", 2e-4), (hydro, "HUMP_STRETCH", 0.4)],
     # one piece of the old model at a time
     "a0_in": [(hydro, "dsyhs_coefficient", dsyhs_a0_in)],
-    "hazen": [(solver.Rig, "_resolve", resolve_hazen)],
+    "hazen": [(solver.Rig, "_resolve", resolve_hazen), (solver.Rig, "windage", no_windage)],
+    # the windage and wind profile before WM-223 (2026-11): Hazen's 1.13 on beam x freeboard + mast, all of it in the
+    # wind at the rig's centre of effort; roughness length 0.2 mm
+    "windage_hazen": [(solver.Rig, "_resolve", resolve_windage_hazen), (solver.Rig, "windage", no_windage)],
+    "z0_old": [(solver, "Z0_SEA", 2e-4)],
     # sensitivities tried in the search (lightair_2026-11.md): ORC's friction line, the crew on the rail from
     # upright, no wind gradient
     "fric_orc": [(hydro, "cf_ittc", cf_hughes_orc)],

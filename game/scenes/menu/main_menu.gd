@@ -332,11 +332,11 @@ func _boat_changed(p: SetupPanel, _cls: String, _lv: String) -> void:
 		_showcase(p)
 
 
-## The stage shows the page's class on its Boat step, the fleet otherwise (menus.md §4.1).
+## The stage shows the page's class in the boatyard on every step of a setup, the fleet otherwise (menus.md §4.1).
 func _showcase(p: SetupPanel) -> void:
 	if stage == null:
 		return
-	if p != null and p.visible and p.step_id() == "boat":
+	if p != null and p.visible:
 		stage.show_boat(str(p.rows["class_id"].value), str(p.rows["livery"].value))
 		stage.frame_x = (get_viewport_rect().size.x - _panel.custom_minimum_size.x - MARGIN) \
 			/ (2.0 * get_viewport_rect().size.x)

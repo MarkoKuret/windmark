@@ -182,6 +182,16 @@ static func class_facts(id: String) -> Dictionary:
 	return out
 
 
+## A class's draft (m, menus.md §4.1): the deepest of its keel, boards and rudder below the waterline; 1 m when
+## the file names none.
+static func class_draft(id: String) -> float:
+	var d := class_doc(id)
+	var out := 0.0
+	for k in ["keel", "boards", "rudder"]:
+		out = maxf(out, float(d.get(k, {}).get("depth", 0.0)))
+	return out if out > 0.0 else 1.0
+
+
 ## The tallest mast among the classes (m): the showcase camera's reference (menus.md §4.1), so every class
 ## shows at the same scale; 0 without classes.
 static func tallest_mast() -> float:

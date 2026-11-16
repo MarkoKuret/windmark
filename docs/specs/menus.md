@@ -133,7 +133,7 @@ the venue and the race rows together. A race has four steps, a free sail three:
   or A steps the value forward as before. The mouse focuses on hover and accepts on a click, the pickers' arrows
   included.
 - **Boat step.** The page is narrow (§1) so the stage shows the boat: the chosen class as a **showcase boat** on
-  the live backdrop (§4.1), heeled and trimmed on the water, the camera circling it slowly at a three-quarter view;
+  the live backdrop (§4.1), standing on its cradle in the boatyard with its keel in view, the camera circling it slowly;
   changing the class swaps the boat at once, changing the sail number repaints it. On the page: the **class
   picker**, `‹  WINDMARK 7 SPORTSBOAT  ›` (menu-item sized caps, centred, an arrow at each end of the row, the
   focus when the step opens); no sentence describing the class (its name says what it is, the line-up and the
@@ -593,22 +593,38 @@ command line (`--resolution 1080x1920`).
   backdrop itself stays silent. No music, here or anywhere else (`audio.md` §6.1).
 - Player-facing text has no em dashes.
 
-### 4.1 Showcase boat
+### 4.1 Showcase boat and the boatyard
 
-On the Boat step (§1.1) the stage shows the chosen class: one boat (`BoatView`) of the class in the player's
-livery (the Sail number row), placed on the water of the backdrop venue clear of the racing (600 m east of the
-course), heading north-west with the wind on the starboard bow, heeled 12° to port with the main and the headsail
-trimmed for a beat and the kite down, sitting on the sea (the sea's height under it, the hull's pitch and roll from
-the sea's slope). It does not sail: a boat on a turntable. The camera circles it at a three-quarter view (distance
-1.9 x the reference mast height + 2 m, height 0.35 x it, aimed a third of the way up it), going round at
-2.5° a second (a third with reduced motion), starting from the leeward bow quarter, with the boat centred in the
-room left of the page. The **reference mast** is the tallest in the fleet (the classes on disk; at least the
-class's own mast and half its length), the same for every class: the camera stays where it is when the class
-changes, so the boats show at their true size next to each other, the sportsboat small on the water where the
-classic yacht filled the frame, the waves giving the scale. Changing the class frees the boat and makes the new
-one at once (the first make of a class takes its load) and keeps the camera's bearing (only the boat changes);
-changing the sail number repaints it. Leaving the step frees the boat and the drift cuts back to
-the fleet. The painted backdrop (no live scene) shows no boat: the page alone.
+While a setup page is open (Race or Free sail, every step of §1.1) the stage shows the chosen class **in the
+boatyard**: the choosing happens ashore, the sailing on the water (owner, 2026-11-10: the yard is the one place
+the hull bottom, the keel and the rudder are seen, and a boat hung in the air over the sea looked wrong).
+
+- **The yard** (`BoatYard`, built from boxes, no model files): a quay on the backdrop venue 700 m east of the
+  course, its top 1.4 m over the still water (clear of the waves). It must read as a working boatyard at a
+  glance, not as an empty plain (owner, 2026-11-10: the first, bare slab "looks like a desert"): the **water's
+  edge runs 13 m to starboard of the boat**, with a dark quay wall, a yellow edge line and bollards, so the sea
+  is always in the picture; the concrete is laid in 6 m bays with dark joints; a yellow **bay** is painted round
+  the cradle; a blue **travel lift** stands astern of it; inland a **boat shed** with a pitched roof and two tall
+  doors, stacked **containers** and lamp posts. Nothing taller than a bollard stands between 40 m and 60 m from
+  the boat, where the camera goes round. The backdrop's fleet races on in the distance. A soft dark patch under
+  the boat stands in for its shade on the tiers without sun shadows.
+- **The boat**: one `BoatView` of the class in the player's livery (the Sail number row), heading north-west,
+  upright and still on a **cradle** fitted to the class: a keelboat stands on its keel on a timber block (0.18 m)
+  inside a steel frame, with four props up to pads on the bilge; a catamaran sits on two trestles under its
+  hulls. Its waterline is the slab's top plus the block plus its draft (the deepest of the class file's keel,
+  boards and rudder) above the still water. **Every sail is down**: a boat ashore sets none; the line-up on the
+  Boat step shows the sail plan.
+- **The camera** circles it at a three-quarter view from above (a low camera looking up was tried and dropped:
+  the boat could not be read): distance 1.9 x the reference mast height + 2 m, height 0.35 x it over the slab,
+  aimed a third of the way up that mast, going round at 2.5° a second (a third with reduced motion), starting
+  from the bow quarter, with the boat centred in the room left of the page. The **reference mast** is the tallest
+  in the fleet (the classes on disk; at least the class's own mast and half its length), the same for every
+  class: the camera stays where it is when the class changes, so the boats show at their true size next to each
+  other.
+- Changing the class frees the boat and makes the new one at once (the first make of a class takes its load),
+  refits the cradle and keeps the camera's bearing; changing the sail number repaints it. The boat stays through
+  the Venue, Race and Start steps. Closing the page frees the boat, hides the yard, and the drift cuts back to
+  the fleet. The painted backdrop (no live scene) shows no boat: the page alone.
 
 ## 5. Race end
 

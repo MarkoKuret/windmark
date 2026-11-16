@@ -4,8 +4,9 @@ extends Node
 ## HUD, no pause menu, no course guides, no player input and no sound of its own (the menu plays a quiet bed,
 ## MenuAmbience), filmed by a slow cinematic drift. build()
 ## returns false when the sail scene is not there or does not load; the menu then draws the painted backdrop.
-## On the Boat step of the setup (menus.md §4.1) show_boat() puts a showcase boat of the chosen class on the water,
-## heeled and trimmed, and the camera circles it instead.
+## While a setup page is open (menus.md §4.1) show_boat() stands a showcase boat of the chosen class on a cradle in
+## the boatyard (BoatYard: a hardstand by the water), sails down, so the whole boat shows, keel and rudder too, and
+## the camera circles it instead.
 
 const SAIL_SCENE := "res://scenes/sail_test.tscn"
 const VENUE := "practice_waters"
@@ -27,14 +28,13 @@ const EASE_TAU := 1.4
 const FRAME_OFFSET := deg_to_rad(9.0)
 ## restart the race this long after the first boat finishes
 const RESTART_AFTER_S := 30.0
-## the showcase boat (menus.md §4.1): where it sits (ENU m, east of the course), its heading (compass, rad: NW,
-## the backdrop's north wind on the starboard bow), heel (starboard tack: port side down), the apparent wind its
-## sails are trimmed for, the camera's orbit (rate, distance and height by the REFERENCE mast height, the tallest
-## in the fleet, the aim up that mast: the camera stays put when the class changes, so a sportsboat looks small
-## beside where the classic yacht stood) and the bearing it starts from (the leeward bow quarter)
+## the showcase boat (menus.md §4.1): where the yard is (ENU m, east of the course), the boat's heading on its
+## cradle (compass, rad: NW), the apparent wind its rig is set for, the camera's orbit (rate, distance and height
+## by the REFERENCE mast height, the tallest in the fleet, the aim up that mast: the camera stays put when the
+## class changes, so a sportsboat looks small beside where the classic yacht stood) and the bearing it starts
+## from (the bow quarter)
 const SHOW_POS := Vector2(700.0, 0.0)
 const SHOW_PSI := deg_to_rad(315.0)
-const SHOW_HEEL := deg_to_rad(-12.0)
 const SHOW_AWA := deg_to_rad(30.0)
 const SHOW_AWS := 7.5
 const SHOW_TWS := 6.0
@@ -68,6 +68,10 @@ var _show_sails: SimSource.SailsView
 ## the camera's reference mast (m): the fleet's tallest (menus.md §4.1), at least half this class's length
 var _show_mast := 10.0
 var _show_bearing := SHOW_START_BEARING
+## how high the showcase boat's waterline stands over the still water (m, BoatYard.waterline)
+var _show_lift := 0.0
+## the boatyard the showcase boat stands in, made with the first boat and hidden with the last
+var yard: BoatYard
 
 
 ## Loads the sail scene under `host` and starts the backdrop race. `path` replaces the scene (tests: a missing
@@ -283,6 +287,13 @@ func show_boat(class_id: String, livery_id: String) -> void:
 	scene.add_child(showcase)
 	showcase_class = class_id
 	_show_mast = reference_mast(class_id, data.info.loa)
+	_show_lift = lift_for(class_id)
+	if yard == null or not is_instance_valid(yard):
+		yard = BoatYard.new()
+		scene.add_child(yard)
+		yard.position = Frames.enu_to_scene(SHOW_POS.x, SHOW_POS.y, 0.0)
+	yard.visible = true
+	yard.fit(data.info, MenuData.class_doc(class_id), MenuData.class_draft(class_id), SHOW_PSI)
 	_show_sails = showcase_sails(data, SHOW_AWA, SHOW_AWS, SHOW_TWS)
 	_paint(livery_id)
 	if fresh:
@@ -296,6 +307,11 @@ func show_boat(class_id: String, livery_id: String) -> void:
 static func reference_mast(class_id: String, loa: float) -> float:
 	var own := maxf(float(MenuData.class_facts(class_id)["mast_height"]), 0.5 * loa)
 	return maxf(MenuData.tallest_mast(), own)
+
+
+## How high a class's waterline stands over the still water (m, menus.md §4.1): on its keel on the yard's block.
+static func lift_for(class_id: String) -> float:
+	return BoatYard.waterline(MenuData.class_draft(class_id))
 
 
 func _paint(livery_id: String) -> void:
@@ -317,66 +333,34 @@ func hide_boat() -> void:
 	if is_instance_valid(showcase):
 		showcase.queue_free()
 	showcase = null
+	if yard != null and is_instance_valid(yard):
+		yard.visible = false
 	showcase_class = ""
 	showcase_livery = ""
 	_show_sails = null
 	_started = false
 
 
-## The sails of a boat on a beat (menus.md §4.1): the main and the headsail up at their optimal angles for the
-## apparent wind, the other sails down; the sign of the angles from the wind's side (sail_visuals.md §2).
+## The rig of a boat in the yard (menus.md §4.1): every sail down, the boom on the centreline.
 static func showcase_sails(data: BoatClassData, awa: float, aws: float, tws: float) -> SimSource.SailsView:
 	var sv := SimSource.SailsView.new()
 	sv.awa = awa
 	sv.aws = aws
 	sv.tws = tws
-	var fi := data.start_front
-	if fi < 0:
-		for i in data.info.sails.size():
-			if data.info.sails[i].type in ["jib", "genoa"] and fi < 0:
-				fi = i
-	var cfg: Dictionary = data.configs.get(fi, data.configs.get(-1, {}))
 	for i in data.info.sails.size():
-		var st := SimSource.SailState.new()
-		var si: SimSource.SailInfo = data.info.sails[i]
-		if i == data.info.main_sail or i == fi:
-			st.phase = SimSource.Phase.UP
-			var opt: PerfTable = cfg.get("optimal", {}).get(i)
-			var m: float = opt.at(tws, absf(awa)) if opt != null else si.sheet_min
-			st.beta = -Frames.sgn(awa) * clampf(m, si.sheet_min, si.sheet_max)
-		sv.sails.append(st)
+		sv.sails.append(SimSource.SailState.new())
 		sv.out.append(SimSource.SailOutput.new())
-	sv.front = fi
+	sv.front = -1
 	return sv
 
 
-## The showcase boat on the water this frame: the sea's height under it, pitch and roll from the sea's slope over
-## the hull, the fixed heel; its sails placed.
+## The showcase boat this frame: upright and still on its cradle; its rig placed.
 func _showcase_frame(dt: float) -> void:
-	var info := showcase.info
-	var sea: Variant = scene.get("sea")
-	var fwd := Vector2(sin(SHOW_PSI), cos(SHOW_PSI))
-	var stb := Vector2(cos(SHOW_PSI), -sin(SHOW_PSI))
-	var half_l := 0.5 * maxf(info.lwl, 1.0)
-	var half_b := 0.5 * maxf(info.bwl, 0.5)
-	var h := 0.0
-	var theta := 0.0
-	var roll := 0.0
-	if sea != null and sea.has_method("height_at"):
-		h = sea.height_at(SHOW_POS.x, SHOW_POS.y)
-		var hb: float = sea.height_at(SHOW_POS.x + fwd.x * half_l, SHOW_POS.y + fwd.y * half_l)
-		var hs: float = sea.height_at(SHOW_POS.x - fwd.x * half_l, SHOW_POS.y - fwd.y * half_l)
-		var hp: float = sea.height_at(SHOW_POS.x - stb.x * half_b, SHOW_POS.y - stb.y * half_b)
-		var hst: float = sea.height_at(SHOW_POS.x + stb.x * half_b, SHOW_POS.y + stb.y * half_b)
-		theta = atan2(hb - hs, 2.0 * half_l)
-		roll = atan2(hp - hst, 2.0 * half_b)
 	var pose := SimSource.RenderPose.new()
 	pose.pos_x = SHOW_POS.x
 	pose.pos_y = SHOW_POS.y
-	pose.z = h
+	pose.z = _show_lift
 	pose.psi = SHOW_PSI
-	pose.theta = theta
-	pose.phi = SHOW_HEEL + roll
 	pose.twd_from = 0.0
 	pose.twa = -SHOW_AWA
 	showcase.apply(pose)
@@ -390,7 +374,7 @@ func _showcase_camera(dt: float) -> void:
 	var focus := Frames.enu_to_scene(SHOW_POS.x, SHOW_POS.y, showcase.position.y + SHOW_AIM * _show_mast)
 	var dist := SHOW_DIST * _show_mast + SHOW_DIST_ADD
 	var eye := focus + Vector3(sin(_show_bearing) * dist, 0.0, -cos(_show_bearing) * dist)
-	eye.y = maxf(SHOW_HEIGHT * _show_mast, 2.5)
+	eye.y = BoatYard.TOP + maxf(SHOW_HEIGHT * _show_mast, 2.5)
 	var cam: Camera3D = scene.rig.camera
 	cam.global_position = eye
 	cam.look_at(focus, Vector3.UP)

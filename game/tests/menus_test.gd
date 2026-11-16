@@ -768,23 +768,50 @@ func test_live_backdrop() -> void:
 			and st.showcase.model != null, "the Boat step: a showcase %s on the stage" % cls0)
 		var sv := st._show_sails
 		var info := st.showcase.info
-		t.ok(sv != null and sv.sails.size() == info.sails.size() and sv.sails[info.main_sail].phase == SimSource.Phase.UP
-			and sv.front >= 0 and sv.sails[sv.front].phase == SimSource.Phase.UP
-			and sv.sails[info.main_sail].beta < 0.0 and sv.sails[sv.front].beta < 0.0,
-			"the main and the headsail up, trimmed to port on starboard tack")
-		var down := 0
-		for i in sv.sails.size():
-			if i != info.main_sail and i != sv.front:
-				down += 1 if sv.sails[i].phase == SimSource.Phase.DOWN else 0
-		t.ok(down == sv.sails.size() - 2, "the other sails down")
+		t.ok(sv != null and sv.sails.size() == info.sails.size() and sv.front < 0, "a sail state per sail, no front sail set")
 		var first := st.showcase
 		for i in 20:
 			await process_frame
 		var at := st.showcase.global_position
 		var want := Frames.enu_to_scene(MenuStage.SHOW_POS.x, MenuStage.SHOW_POS.y, 0.0)
-		t.ok(Vector2(at.x, at.z).distance_to(Vector2(want.x, want.z)) < 0.01 and absf(at.y) < 3.0,
-			"the boat sits at its place on the water: %s" % at)
-		t.ok(absf(st._show_sails.awa - MenuStage.SHOW_AWA) < 1e-9 and MenuStage.SHOW_HEEL < 0.0, "heeled to port")
+		var mast_ref := MenuStage.reference_mast(cls0, info.loa)
+		var lift := MenuStage.lift_for(cls0)
+		t.ok(Vector2(at.x, at.z).distance_to(Vector2(want.x, want.z)) < 0.01 and absf(at.y - lift) < 0.01
+			and lift > MenuData.class_draft(cls0) + 0.5,
+			"the boat hangs at its place, its keel clear of the water: %s (draft %.2f m)" % [at, MenuData.class_draft(cls0)])
+		t.ok(absf(st._show_sails.awa - MenuStage.SHOW_AWA) < 1e-9
+			and absf(st.showcase.global_transform.basis.y.angle_to(Vector3.UP)) < 1e-3, "upright on its cradle")
+		var up := 0
+		for sst in st._show_sails.sails:
+			up += 1 if sst.phase != SimSource.Phase.DOWN else 0
+		t.ok(up == 0, "every sail down in the yard")
+		t.ok(st.yard != null and st.yard.visible and st.yard.cradle_parts() >= 10
+			and absf(lift - BoatYard.waterline(MenuData.class_draft(cls0))) < 1e-6 and BoatYard.TOP > 1.0,
+			"the yard: a quay clear of the waves, a cradle of %d parts under the boat" % st.yard.cradle_parts())
+		# the site (menus.md §4.1): the water's edge close beside the boat, a lift, a shed, containers; nothing
+		# where the camera goes round
+		var ys := st.yard.site
+		t.ok(ys.has("quay") and ys.has("lift") and ys.has("shed") and ys["containers"].size() >= 4
+			and ys["bollards"].size() >= 10 and ys["bay"].size() == 4 and BoatYard.EDGE < 20.0,
+			"the yard's site: quay, lift, shed, %d containers, %d bollards, the water %d m from the boat"
+			% [ys["containers"].size(), ys["bollards"].size(), BoatYard.EDGE])
+		var blocked := []
+		for part in st.yard.find_children("*", "MeshInstance3D", true, false):
+			var mi := part as MeshInstance3D
+			if mi.name in ["Quay", "QuayWall", "EdgeLine", "Shadow"] or String(mi.name).begins_with("BayLine"):
+				continue
+			var rel: Vector3 = mi.global_position - st.yard.global_position
+			if rel.y + 0.5 * mi.get_aabb().size.y - BoatYard.TOP < 2.0:
+				continue  # low things (bollards, wheels) are far under the camera
+			var reach := 0.5 * Vector2(mi.get_aabb().size.x, mi.get_aabb().size.z).length()
+			var away := Vector2(rel.x, rel.z).length()
+			if away + reach > BoatYard.CLEAR_RING.x and away - reach < BoatYard.CLEAR_RING.y:
+				blocked.append("%s at %.0f m" % [mi.name, away])
+		var orbit: float = MenuStage.SHOW_DIST * mast_ref + MenuStage.SHOW_DIST_ADD
+		t.ok(blocked.is_empty() and orbit > BoatYard.CLEAR_RING.x and orbit < BoatYard.CLEAR_RING.y,
+			"nothing stands where the camera goes round (%.0f m): %s" % [orbit, blocked])
+		t.ok(MenuData.class_draft("wmc") > 0.5 and MenuData.class_draft("wm16") > MenuData.class_draft("wm7"),
+			"the draft from the keel, the boards or the rudder")
 		var cp := cam.global_position
 		var focus := Frames.enu_to_scene(MenuStage.SHOW_POS.x, MenuStage.SHOW_POS.y, 0.0)
 		var dist := Vector2(cp.x, cp.z).distance_to(Vector2(focus.x, focus.z))
@@ -792,7 +819,7 @@ func test_live_backdrop() -> void:
 		t.ok(absf(mast - MenuData.tallest_mast()) < 1e-6 and mast > MenuData.class_facts("wm7")["mast_height"] + 1.0,
 			"the camera's reference is the fleet's tallest mast (%.1f m), not this class's" % mast)
 		t.ok(absf(dist - (MenuStage.SHOW_DIST * mast + MenuStage.SHOW_DIST_ADD)) < 0.5
-			and absf(cp.y - MenuStage.SHOW_HEIGHT * mast) < 0.5, "the camera circles it at %.1f m, %.1f m up" % [dist, cp.y])
+			and absf(cp.y - BoatYard.TOP - MenuStage.SHOW_HEIGHT * mast) < 0.5, "the camera circles it at %.1f m, %.1f m up" % [dist, cp.y])
 		t.ok(st.frame_x > 0.0 and st.frame_x < 0.5 and st.frame_offset(cam) < 0.0,
 			"the boat framed left of centre, clear of the page (frame_x %.2f)" % st.frame_x)
 		var b0 := st._show_bearing
@@ -819,15 +846,15 @@ func test_live_backdrop() -> void:
 			"a new sail number repaints the same boat: %s" % st.showcase_livery)
 		q.next()
 		await process_frame
-		t.ok(st.showcase == null and st.showcase_class == "", "the Venue step: the showcase boat freed")
+		t.ok(st.showcase == second and st.yard.visible, "the Venue step: the boat stays in the yard")
+		m.close_page()
 		for i in 5:
 			await process_frame
+		t.ok(st.showcase == null and st.showcase_class == "" and not st.yard.visible,
+			"back on the menu: the boat freed, the yard hidden")
 		var p2 := cam.global_position
 		var d2 := Vector2(p2.x, p2.z).distance_to(Vector2(st._focus.x, st._focus.z))
 		t.ok(d2 > MenuStage.DIST.x * 0.8 and d2 < MenuStage.DIST.y * 1.2, "the drift is back on the fleet at %.0f m" % d2)
-		m.close_page()
-		await process_frame
-		t.ok(st.showcase == null, "no showcase boat on the menu")
 		Settings.current().quality = SeaQuality.Tier.H
 		m._setting_changed("quality")
 		t.ok(sc.sea.quality == SeaQuality.Tier.H, "a quality change reaches the backdrop at once")

@@ -21,9 +21,9 @@ const RULE_18_2 := 10
 const RULE_18_3 := 11
 ## the quiz scenarios: id, the penalised boat, the other boat, the rule, the clip time of the penalty (s)
 const QUIZ := [
-	["port_starboard", 1, 0, RULE_10, 18.70],
+	["port_starboard", 1, 0, RULE_10, 18.85],
 	["clear_astern", 1, 0, RULE_12, 19.00],
-	["mark_room", 0, 1, RULE_18_2, 20.80],
+	["mark_room", 0, 1, RULE_18_2, 20.85],
 	["tack_in_zone", 0, 1, RULE_18_3, 18.90],
 ]
 const REV_PENALTY := 2
@@ -229,8 +229,8 @@ func test_turns() -> void:
 	if not t.ok(s != null and s.boats[0].turns.size() == 1, "tack_in_zone loads with a turn"):
 		return
 	var tn: Dictionary = s.boats[0].turns[0]
-	t.ok(tn["t"] == 13.0 and tn["tack"] == 1, "turn at 13 s onto starboard")
-	t.near(tn["twa"], deg_to_rad(42.0), 1e-6, "turn twa_deg 42")
+	t.ok(is_equal_approx(tn["t"], 13.15) and tn["tack"] == 1, "turn at 13.15 s onto starboard")
+	t.near(tn["twa"], deg_to_rad(38.0), 1e-6, "turn twa_deg 38")
 	var bad := [
 		[func(d: Dictionary) -> void: d["boats"][0]["helm"] = "ai", "$.boats[0].turns"],
 		[func(d: Dictionary) -> void: d["boats"][0]["turns"] = {"t": 1}, "$.boats[0].turns"],
@@ -251,8 +251,8 @@ func test_turns() -> void:
 	if not t.ok(cs != null, "starts: " + run.error):
 		return
 	t.near(Frames.wrap_pi(run.held_psi(0, 12.9) - run.psi[0]), 0.0, 1e-6, "before the turn: the set-up heading")
-	t.near(Frames.wrap_pi(run.held_psi(0, 13.0) - run.turn_psi[0][0]), 0.0, 1e-6, "from the turn: its heading")
-	t.near(Frames.wrap_pi(run.turn_psi[0][0] - run.psi[0]), -deg_to_rad(84.0), 1e-4, "port to starboard: 84° to port")
+	t.near(Frames.wrap_pi(run.held_psi(0, 13.15) - run.turn_psi[0][0]), 0.0, 1e-6, "from the turn: its heading")
+	t.near(Frames.wrap_pi(run.turn_psi[0][0] - run.psi[0]), -deg_to_rad(80.0), 1e-4, "port to starboard: 80° to port")
 
 
 ## The "Who's wrong?" quiz (docs/marketing/quiz_scenarios.md): one penalty each, the right boat and rule.

@@ -24,8 +24,8 @@
   "keel": {
     "type": "fin_bulb",
     "depth": 4.00,
-    "chord_root": 1.10,
-    "chord_tip": 0.78,
+    "chord_root": 0.80,
+    "chord_tip": 0.60,
     "thickness": 0.10,
     "sweep": 0.05,
     "x": 0.55,

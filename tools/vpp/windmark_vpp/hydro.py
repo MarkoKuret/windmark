@@ -90,6 +90,11 @@ HUMP_FN0 = 0.38             # Froude number where the stretch starts (below it t
 HUMP_STRETCH = 0.7          # rate at which the effective Froude number grows past HUMP_FN0 (fitted, README)
 PLANING_DLR_FULL = 100.0    # displacement-length ratio up to which a hull planes fully (sportsboats, racers) ...
 PLANING_DLR_NONE = 200.0    # ... and from which it never planes (heavy cruisers; fitted, README)
+# Sailing length: the bow and stern waves lengthen the waterline into the overhangs as the speed builds (the ORC
+# VPP's sunk lengths, Documentation 2023 section 6.3.1). The residuary is read at the Froude number of
+# LWL + OVERHANG_GAIN (LOA - LWL), the gain fading in from OVERHANG_FN[0] to OVERHANG_FN[1] (fitted, README).
+OVERHANG_GAIN = 0.5
+OVERHANG_FN = (0.15, 0.40)
 WAVE_WALL_SLOPE = (2.0, 6.0)  # bounds of the log slope d ln(Rr) / d ln(Fn) a non-planing hull keeps on its wave wall
 MIN_RESISTANCE_SLOPE = 1.0  # the upright resistance grows at least in proportion to the speed (Windmark, README)
 FOIL_CL_MAX = 1.1           # keel + rudder lift coefficient where the side force starts to stall
@@ -102,9 +107,30 @@ def cf_ittc(re):
     return 0.075 / (np.log10(re) - 2.0) ** 2
 
 
+def cf_hull(V, lwl):
+    """Canoe-body friction coefficient with its form factor, as the ORC VPP charges it (Documentation 2023, eq.
+    6.2): the Hughes line on a Reynolds number of 0.85 L, form factor 1.05."""
+    re = np.maximum(0.85 * V * lwl / NU_WATER, 1e4)
+    return 1.05 * 0.066 / (np.log10(re) - 2.03) ** 2
+
+
+def cf_foil(re):
+    """Friction coefficient of a keel or rudder section (ORC VPP Documentation 2023, eq. 6.3): a fit through
+    sections with a laminar run, below the fully turbulent ITTC line by a fifth at Re 1e6 and a tenth at 1e7."""
+    x = np.clip(np.log10(np.maximum(re, 1.0)), 5.0, 8.0)
+    return 0.0000853 * x ** 4 - 0.0025252 * x ** 3 + 0.0278513 * x ** 2 - 0.1363492 * x + 0.2539752
+
+
 def foil_form_factor(tc):
-    """Hoerner: 1 + 2 t/c + 60 (t/c)^4 for a two-dimensional section."""
-    return 1 + 2 * tc + 60 * tc ** 4
+    """ORC (eq. 6.4): 1 + 1.75 t/c + 30 (t/c)^4, the thickness ratio capped at 0.18."""
+    tc = np.minimum(tc, 0.18)
+    return 1 + 1.75 * tc + 30 * tc ** 4
+
+
+def bulb_form_factor(tc):
+    """ORC (eq. 6.6) for a bulb, the thickness ratio capped at 0.25."""
+    tc = np.minimum(tc, 0.25)
+    return 1 - 13.1753 * tc ** 3 + 9.3842 * tc ** 2 - 0.7581 * tc + 0.1442
 
 
 def body_form_factor(d_over_l):
@@ -183,6 +209,7 @@ class HullModel:
         """Monohull canoe-body residuary resistance (N) at speed V (m/s), planing included."""
         up = self.hydro.upright
         fn = np.asarray(V) / math.sqrt(G * up["lwl"])
+        fn = fn / np.sqrt(sailing_length_ratio(fn, self.boat.loa / up["lwl"]))
         c = np.interp(fn, self.rr_fn, self.rr_coef)
         return c * RHO_WATER * G * self.boat.volume
 
@@ -199,7 +226,7 @@ class HullModel:
         out = {}
         if not self.use_thin_ship:
             S = np.interp(heel, H.heel, H.body_wetted[:, main])
-            out["friction"] = q * S * cf_ittc(V * 0.7 * up["lwl"] / NU_WATER)
+            out["friction"] = q * S * cf_hull(V, up["lwl"])
             rr = self.upright_residuary(V)
             out["residuary"] = rr
             # deck edge immersion
@@ -231,11 +258,11 @@ class HullModel:
         out = {}
         R = 0.0
         for foil in (b.keel, b.rudder):
-            R = R + q * foil.wetted * cf_ittc(V * foil.chord / NU_WATER) * foil_form_factor(foil.thickness)
+            R = R + q * foil.wetted * cf_foil(V * foil.chord / NU_WATER) * foil_form_factor(foil.thickness)
         if b.bulb is not None:
             bl = b.bulb
             wet = 0.8 * math.pi * bl.diameter * bl.length     # spheroid-like body
-            R = R + q * wet * cf_ittc(V * bl.length / NU_WATER) * body_form_factor(bl.diameter / bl.length)
+            R = R + q * wet * cf_foil(V * bl.length / NU_WATER) * bulb_form_factor(bl.diameter / bl.length)
         out["appendage_friction"] = R
         if b.kind == "monohull":
             up = self.hydro.upright
@@ -337,6 +364,12 @@ def planing_ability(dlr: float) -> float:
     """1 for a hull light enough for its length to plane, 0 for one that never does, smooth in between."""
     u = min(max((PLANING_DLR_NONE - dlr) / (PLANING_DLR_NONE - PLANING_DLR_FULL), 0.0), 1.0)
     return u * u * (3 - 2 * u)
+
+
+def sailing_length_ratio(fn, loa_over_lwl):
+    """Sailing length over LWL at the static Froude number fn (OVERHANG_GAIN, OVERHANG_FN)."""
+    u = np.clip((np.asarray(fn, float) - OVERHANG_FN[0]) / (OVERHANG_FN[1] - OVERHANG_FN[0]), 0.0, 1.0)
+    return 1.0 + OVERHANG_GAIN * max(loa_over_lwl - 1.0, 0.0) * u * u * (3 - 2 * u)
 
 
 def hump_froude(fn):

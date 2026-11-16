@@ -1,0 +1,93 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "ref_sunfast3300",
+  "name": "Sun Fast 3300 (ORC reference model)",
+  "version": 1,
+  "hull": {
+    "loa": 10.0,
+    "lwl": 8.95,
+    "beam_max": 3.41,
+    "bwl": 2.7,
+    "draft_canoe": 0.29,
+    "displacement": 3717,
+    "prismatic": 0.56,
+    "section_shape": {
+      "type": "chined",
+      "midship_coefficient": 0.7,
+      "deadrise": 0.1,
+      "chine_height": 0.2
+    },
+    "rocker": {
+      "fwd": 0.24,
+      "aft": 0.29
+    },
+    "freeboard": {
+      "bow": 1.22,
+      "mid": 1.02,
+      "stern": 0.8
+    },
+    "transom_width": 3.1,
+    "stem_x": 4.95,
+    "transom_x": -5.05,
+    "max_beam_station": 0.36,
+    "bow_fineness": 2.1
+  },
+  "keel": {
+    "type": "fin_bulb",
+    "depth": 1.94,
+    "chord_root": 0.82,
+    "chord_tip": 0.58,
+    "thickness": 0.1,
+    "sweep": 0.06,
+    "x": 0.35,
+    "fin_mass": 170,
+    "bulb_mass": 1100,
+    "bulb_length": 2.3
+  },
+  "rudder": {
+    "type": "spade",
+    "count": 2,
+    "y": 0.78,
+    "cant": 0.17,
+    "depth": 1.5,
+    "chord_root": 0.34,
+    "chord_tip": 0.23,
+    "thickness": 0.12,
+    "x": -4.45
+  },
+  "rig": {
+    "I": 12.4,
+    "J": 3.75,
+    "P": 12.7,
+    "E": 4.4,
+    "mast_height": 15.0,
+    "mast_x": 1.15,
+    "boom_height": 2.05,
+    "fractional": 0.89,
+    "bowsprit": 2.2
+  },
+  "sails": [
+    {
+      "id": "main",
+      "type": "main",
+      "area": 36.17
+    },
+    {
+      "id": "jib",
+      "type": "jib",
+      "area": 26.65
+    },
+    {
+      "id": "a2",
+      "type": "spinnaker_asym",
+      "area": 97.91
+    }
+  ],
+  "crew": {
+    "count": 2,
+    "weight": 300
+  },
+  "start": {
+    "front_sail": "jib"
+  }
+}

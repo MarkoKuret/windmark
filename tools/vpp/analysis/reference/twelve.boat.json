@@ -1,0 +1,89 @@
+{
+  "schema": "windmark.boatclass/1",
+  "id": "ref_twelve",
+  "name": "12 Metre (1938) (ORC reference model)",
+  "version": 1,
+  "hull": {
+    "loa": 21.43,
+    "lwl": 13.9,
+    "beam_max": 3.6,
+    "bwl": 3.1,
+    "draft_canoe": 1.2,
+    "displacement": 26773,
+    "prismatic": 0.56,
+    "section_shape": {
+      "type": "v",
+      "midship_coefficient": 0.74,
+      "deadrise": 0.32
+    },
+    "rocker": {
+      "fwd": 1.2,
+      "aft": 1.2
+    },
+    "freeboard": {
+      "bow": 1.3,
+      "mid": 0.92,
+      "stern": 1.08
+    },
+    "transom_width": 1.45,
+    "stem_x": 10.61,
+    "transom_x": -10.82,
+    "max_beam_station": 0.47,
+    "lcb_x": -0.46,
+    "bow_fineness": 2.4
+  },
+  "keel": {
+    "type": "fin",
+    "depth": 2.74,
+    "chord_root": 6.0,
+    "chord_tip": 3.6,
+    "thickness": 0.12,
+    "sweep": 0.85,
+    "x": 0.9,
+    "fin_mass": 18000,
+    "bulb_mass": 0
+  },
+  "rudder": {
+    "type": "spade",
+    "depth": 2.35,
+    "chord_root": 1.15,
+    "chord_tip": 0.55,
+    "thickness": 0.095,
+    "x": -5.6
+  },
+  "rig": {
+    "I": 18.93,
+    "J": 7.2,
+    "P": 23.2,
+    "E": 6.9,
+    "mast_height": 26.4,
+    "mast_x": 2.9,
+    "boom_height": 2.6,
+    "fractional": 0.744,
+    "pole": 7.2
+  },
+  "sails": [
+    {
+      "id": "main",
+      "type": "main",
+      "area": 120.67
+    },
+    {
+      "id": "genoa",
+      "type": "genoa",
+      "area": 78.87
+    },
+    {
+      "id": "spin",
+      "type": "spinnaker_sym",
+      "area": 213.9
+    }
+  ],
+  "crew": {
+    "count": 11,
+    "weight": 700
+  },
+  "start": {
+    "front_sail": "genoa"
+  }
+}

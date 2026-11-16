@@ -102,6 +102,7 @@ monohull. They are targets for the VPP/boat generator, not constants.
 | `heave_time` | s | 0.25 | 0.4 | heave lag behind the mean wave height |
 | `waterline_offset` | m | 0 | 0 | `z` above the mean wave height at rest |
 | `heel_rise`, `heel_trim` | Table1D(`heel_abs`) → m, rad | 0 | 0 | how the free-floating hull sits when heeled: it rises by `heel_rise` and trims by `heel_trim` (+ bow up) (§5.6); optional, absent 0 |
+| `speed_rise`, `speed_trim` | Table1D(`boat_speed_abs`) → m, rad | 0 | 0 | how the hull sits at speed: it rises by `speed_rise` (negative: it sinks) and trims by `speed_trim` (+ bow up) (§5.6); optional, absent 0 |
 | `surf_gain` | 1/rad | 4.0 | 2.3 | speed change per radian of pitch (§5.8) |
 | `hull_points` | list of 1 to 64 (x, y), body m | derived | | wave sample points (`sea.md` §5) |
 | `drift_grip` | – | 1.9 | 2.7 | keel grip of the sideways drift: the speed at which the keel holds the drift, over the drift (§6.4) |
@@ -217,9 +218,10 @@ If the race has a sea (`sea.md`), sample it at the hull points placed by the cur
 (`sea.md` §5) to get the mean height `hm`, the wave pitch `wave_pitch` and the wave roll `wave_roll`; on flat
 water all three are 0.
 ```
-z = z + heave_a * (((hm + waterline_offset) + heel_rise(fabsf(phi))) - z)
+z = z + heave_a * ((((hm + waterline_offset) + heel_rise(fabsf(phi))) + speed_rise(fabsf(v))) - z)
 wobble step (§6.5) -> wobble_phase, wk
-theta_target = (wave_pitch_gain*wave_pitch + wobble_pitch*wk*sin(wobble_phase)) + heel_trim(fabsf(phi))
+theta_target = ((wave_pitch_gain*wave_pitch + wobble_pitch*wk*sin(wobble_phase)) + heel_trim(fabsf(phi)))
+               + speed_trim(fabsf(v))
 theta_rate = pitch_k2*theta_rate + pitch_k1*(theta_target - theta)
 theta = theta + theta_rate*DT
 ```
@@ -231,6 +233,30 @@ side gives up, so at the same displacement the heeled boat rises, and the immers
 free-floating equilibrium of volume and longitudinal centre of buoyancy at each heel) and the VPP copies them;
 S class at 25°: up 9.3 cm, 1.1° bow down. Both are part of the targets, so the heave lag and the pitch spring
 smooth them; the speed is not affected (§5.8 uses only the wave part of the pitch).
+
+**A hull under way digs its own hole.** `v` is the speed of the previous tick. A moving hull does not sit at its
+level at rest: at displacement speeds it lies in the trough between its bow and stern waves, lower as the square of
+the speed; through the hump the stern settles into that trough while the bow climbs its own wave, so it trims bow
+up; planing, dynamic lift carries it up again and the trim eases. Without this a boat running before the wind sat
+level on the sea and every wave showed air under its stern (headless probe, 2026-11-10: WM7 at TWA 150° in 12 to
+22 kn, the stern's waterline ±0.15 m against the sea, clear by more than 0.1 m 7 to 14 % of the time; the owner:
+the boat looks disconnected from the water, the stern often in the air downwind). The VPP writes both tables for a
+class with `hull.running_attitude` (data_format.md §3) from the length Froude number `Fr = v/sqrt(g·lwl)`, an
+estimate after measured sinkage and trim curves of light planing hulls, not a solution:
+```
+speed_rise = lwl · (−0.005 · min(Fr / 0.5, 1)² + 0.008 · smoothstep(0.5, 1.0, Fr))
+speed_trim = 1.4° · smoothstep(0.25, 0.55, Fr) − 0.4° · smoothstep(0.6, 1.1, Fr)
+```
+WM7 (lwl 6.75 m): at 8 kn 3.4 cm down, 1.3° bow up, the stern 11 cm under its level at rest; at 12 kn the stern
+8 cm under; at 16 kn and more 2 cm up, 1° bow up, the stern 4 cm under. A first set twice as large (1 % of the
+length down, 2.5° bow up, the stern 20 cm under at 8 kn) sat too deep: the owner saw the sea in the cockpit, and the
+probe put the cockpit floor at the transom under the sea 15 % of the time running in 16 to 22 kn (2026-11-10). With
+these it is 4 to 5 %, and the stern is clear of the sea by more than 0.1 m under 1 % of the time. The stern still
+swings ±0.2 m against the short waves under it, so no fixed attitude ends both the air under it and the sea over the
+floor: that needs the sea at the hull to follow the hull (open, water_render.md).
+As the heeled attitude, both go into the
+targets (the heave lag and the pitch spring smooth them) and neither affects the speed. **A trial on wm7 alone**
+(owner, 2026-11-10): the other classes carry no tables and sit as before, until the owner has seen it.
 
 This is what keeps the sea out of an open cockpit: the renderer draws the sea through the hull, so wherever it
 stands higher than the cockpit floor it shows inside. Turned about a fixed axis, the hull put the leeward corner of

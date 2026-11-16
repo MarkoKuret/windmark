@@ -183,6 +183,7 @@ class Boat:
     notes: List[str] = field(default_factory=list)
     source: dict = field(default_factory=dict)
     sha256: str = ""
+    running_attitude: bool = False   # hull.running_attitude: the hull sinks and trims with its speed (boat.md 5.6)
 
     @property
     def mass(self) -> float:
@@ -553,4 +554,5 @@ def from_dict(raw: dict) -> Boat:
                 sails=sails, heel_max=heel_max, heel_max_kite=heel_max_kite,
                 start=dict(raw.get("start") or {}), handling=overrides, feel=feel, notes=notes,
                 source=raw,
-                sha256=hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest())
+                sha256=hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest(),
+                running_attitude=bool(h.get("running_attitude", False)))

@@ -781,6 +781,12 @@ class Generator:
                 dyn["heel_rise"] = table([("heel_abs", hh)], "m", np.asarray(ha["rise"], float))
                 dyn["heel_trim"] = table([("heel_abs", hh)], "rad", np.asarray(ha["trim"], float))
                 self.notes.append("heel rise and trim from the boat generator")
+        # boat.md 5.6: how the hull sits at speed (a class opts in with hull.running_attitude)
+        if b.running_attitude:
+            v, rise, trim = running_attitude(float(dyn["lwl"]))
+            dyn["speed_rise"] = table([("boat_speed_abs", v)], "m", rise)
+            dyn["speed_trim"] = table([("boat_speed_abs", v)], "rad", trim)
+            self.notes.append("running attitude: sinkage and trim by the length Froude number (an estimate, not solved)")
         return dyn
 
     @property
@@ -1010,13 +1016,36 @@ def generate(boat: Boat, thin_ship: Optional[bool] = None, physics: Optional[Dic
     return Generator(boat, thin_ship=thin_ship, physics=physics).run()
 
 
+def running_attitude(lwl: float):
+    """How a hull sits at speed (boat.md 5.6): (speeds m/s, rise m, trim rad + bow up) over 0 to 12 m/s.
+
+    An estimate by the length Froude number Fr = v / sqrt(g lwl), the shape of measured sinkage and trim curves of
+    light planing keelboats and round-bilge hulls, not a solution:
+      - displacement speeds: the hull lies in the trough between its bow and stern waves, lower as the square of
+        the speed, 1 % of the waterline length at Fr 0.5 (the hump);
+      - through the hump the stern settles into that trough and the bow climbs its own wave: bow up 2.5 deg at
+        Fr 0.55;
+      - planing (Fr 0.5 to 1.0): dynamic lift carries the hull up again, to 0.6 % of the length above its level at
+        rest, and the trim eases to 2 deg.
+    """
+    def smooth(a, b, x):
+        t = np.clip((x - a) / (b - a), 0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    v = np.arange(0.0, 12.01, 0.5)
+    fr = v / math.sqrt(9.81 * lwl)
+    rise = lwl * (-0.005 * np.minimum(fr / 0.5, 1.0) ** 2 + 0.008 * smooth(0.5, 1.0, fr))
+    trim = math.radians(1.4) * smooth(0.25, 0.55, fr) - math.radians(0.4) * smooth(0.6, 1.1, fr)
+    return v, rise, trim
+
+
 # -------------------------------------------------------------------------------------------------------------
 # validation of the written file (data_format.md 5)
 
 RANGES = {"polar": (-5, 40), "heel": (0, math.pi / 2), "accel": (0, None), "accel_rest": (0, None),
           "fall_off": (0, None), "flog_drag": (0, None), "drift": (0, None), "drift_flog": (0, None), "trim_speed": (0, 3), "trim_heel": (0, 3),
           "heel_speed_factor": (0, 3), "optimal_angle": (-math.pi / 16, math.pi), "heel_rise": (-1, 1),
-          "heel_trim": (-math.pi / 8, math.pi / 8)}
+          "heel_trim": (-math.pi / 8, math.pi / 8), "speed_rise": (-1, 1),
+          "speed_trim": (-math.pi / 8, math.pi / 8)}
 QUANTITIES = ("tws", "twa_abs", "awa_abs", "trim_error", "boat_speed", "boat_speed_abs", "helm_abs", "heel_abs", "aws")
 
 

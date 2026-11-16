@@ -94,6 +94,8 @@ class WakeRibbon : public godot::RefCounted {
   int64_t row_count() const { return static_cast<int64_t>(rows_.size()); }
   // WakeRibbonRef.set_kind: 0 the bow ribbon, 1 the transom ribbon (water_render.md §5)
   void set_kind(int64_t k) { kind_ = static_cast<int>(k); }
+  // WakeRibbonRef.set_anchor: the hull the bow ribbon's newest rows ride with (the stem now, heading, length)
+  void set_anchor(const godot::Vector2& p, double heading, double length);
   // row k (oldest first) as WakeRibbonRef keeps it: {t, p, fwd, v, w0, ratio, visible, dist, spray}
   godot::Dictionary row(int64_t k) const;
   // the reference's compact arrays (WakeRibbonRef.build_arrays)
@@ -127,6 +129,11 @@ class WakeRibbon : public godot::RefCounted {
   godot::Vector2 spray_excess(const Row& r, double t_s) const;
   void build(double t_s);
 
+  // WakeRibbonRef.placed: where a row is drawn (its point and port direction)
+  void placed(const Row& r, godot::Vector2& p, godot::Vector2& lp) const;
+
+  godot::Vector2 anchor_p_, anchor_fwd_ = godot::Vector2(0.0f, 1.0f);
+  double anchor_len_ = 0.0;
   int kind_ = 0;  // 0 the bow ribbon (foam lines at the wake angle), 1 the transom ribbon (the turbulent wake)
   std::deque<Row> rows_;
   std::vector<godot::Vector3> pos_;

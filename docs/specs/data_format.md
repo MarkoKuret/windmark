@@ -60,6 +60,7 @@ compute its performance. Required fields are marked **R**; the rest have the sta
 | `max_beam_station` | | – | station of maximum beam as a fraction of `loa` from the transom [0.45] |
 | `lcb_x` | | m | body x of the centre of buoyancy [VPP estimate from Cp and rocker] |
 | `bow_fineness` | | – | exponent of the plan-view entry (`collisions.md` §2.1) [1.8] |
+| `running_attitude` | | – | true: the hull sinks and trims with its speed (the VPP writes `speed_rise` and `speed_trim`, boat.md §5.6) [false]; a trial on wm7 since 2026-11-10 |
 | `hull_mass_z` | | m | vertical centre of gravity of the boat without crew above the DWL [VPP estimate] |
 | `type` | | – | `"monohull"` \| `"trimaran"` \| `"catamaran"` [`monohull`]; multihull fields in §3.9 |
 
@@ -507,6 +508,7 @@ reference values are in the owning spec.
 | `wobble_heel`, `wobble_pitch`, `wobble_freq` | float | boat.md §6.5 |
 | `heave_time`, `waterline_offset`, `surf_gain` | float | boat.md §4 |
 | `heel_rise`, `heel_trim` | optional Table1D(`heel_abs`), m and rad | boat.md §4, §5.6; absent: 0 |
+| `speed_rise`, `speed_trim` | optional Table1D(`boat_speed_abs`), m and rad | boat.md §4, §5.6; absent: 0 (both or neither) |
 | `drift_grip`, `drift_length` | optional float, ≥ 0 and > 0 | boat.md §4, §6.4; absent: no sideways drift (both or neither) |
 | `full_leeway` | optional bool [false] | boat.md §6.4; true needs `drift_grip` and a `leeway` table in every config |
 | `hull_points` | optional `[[x, y], …]` | sea.md §5.1 (default from `lwl`, `bwl`) |
@@ -634,8 +636,8 @@ Schematic:
   `conventions.md` §8.1). The number of values is the product of the axis lengths.
 - Every value finite. Range checks per table: `polar` in [−5, 40], `heel` in [0, π/2], `accel`, `accel_rest`,
   `fall_off`, `flog_drag` and durations ≥ 0, `trim_*` and `heel_speed_factor` in [0, 3], `optimal_angle` in [−π/16, π],
-  `sheet_max_by_heel`, `pole_angle`, `shiver_angle` in [0, π], `heel_rise` in [−1, 1] m, `heel_trim` in
-  [−π/8, π/8], `rudder_drag_*` and `weather_helm` any finite value.
+  `sheet_max_by_heel`, `pole_angle`, `shiver_angle` in [0, π], `heel_rise` and `speed_rise` in [−1, 1] m, `heel_trim` and
+  `speed_trim` in [−π/8, π/8], `rudder_drag_*` and `weather_helm` any finite value.
 - Lookup and interpolation: `conventions.md` §8.
 
 Recommended axes for the VPP (fine where the tables bend):

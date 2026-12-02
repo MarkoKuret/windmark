@@ -62,11 +62,11 @@ var _static_material: Material = null
 var _static_grid := Vector2.ZERO
 
 const SHARED_UNIFORMS := ["n_comp", "comp", "sum_a", "sea_origin", "expo_tex", "expo_grid", "expo_size",
-		"expo_default", "foam_tex", "col_foam"]
+		"expo_default", "foam_tex", "col_foam", "col_sss"]
 ## SHARED_UNIFORMS that change every frame, and those that change only with Sea.static_version
 const FRAME_UNIFORMS := ["comp", "sea_origin"]
 const STATIC_UNIFORMS := ["n_comp", "sum_a", "expo_tex", "expo_grid", "expo_size", "expo_default", "foam_tex",
-		"col_foam"]
+		"col_foam", "col_sss"]
 const RIBBONS := ["bow", "stern"]
 
 
@@ -217,9 +217,14 @@ func _ensure_buffer(want: bool) -> void:
 		sea.set_wake_buffer(_buffer.get_texture(), BUFFER_EXTENT, 0.35)
 
 
-## The boat's ribbon meshes drawn a second time into the wake buffer (the meshes are shared).
+## The boat's bow ribbon meshes drawn a second time into the wake buffer (the meshes are shared): the waves of
+## the wake (§5 "Wake waves"). The transom ribbons write nothing there.
 func _add_buffer_instances(b: Dictionary) -> void:
+	var k := 0
 	for e: Dictionary in b["ribbons"]:
+		k += 1
+		if k % 2 == 0:   # each hull's bow ribbon, then its transom ribbon
+			continue
 		var bi := MeshInstance3D.new()
 		bi.mesh = e["mesh"].mesh
 		bi.material_override = _buffer_material
@@ -336,6 +341,10 @@ func _frame() -> void:
 			continue
 		b["step_dt"] = 0.0
 		b["step_t"] = t_s
+		# §5 "Along the hull": each hull's bow ribbon rides with the hull as it is now
+		var multi: bool = (b["hulls"] as Array).size() > 1
+		for hull: Dictionary in b["hulls"]:
+			hull["bow"].set_anchor(_bow_point(st, hull["y"], multi), st.get("psi", 0.0), st.get("lwl", 6.0))
 		for e: Dictionary in b["ribbons"]:
 			var rib: Variant = e["rib"]
 			if rib is WakeRibbonRef:
@@ -457,6 +466,17 @@ static func copy_changed(from: ShaderMaterial, to: ShaderMaterial, names: Array)
 		var v: Variant = from.get_shader_parameter(n)
 		if v != to.get_shader_parameter(n):
 			to.set_shader_parameter(n, v)
+
+
+## A hull's stem on the water (world x, y): the bow end of the waterline, moved out to the hull's side on a
+## multihull (as _emit_hull).
+static func _bow_point(st: Dictionary, hull_y: float, multi: bool) -> Vector2:
+	var psi: float = st.get("psi", 0.0)
+	var fwd := Vector2(sin(psi), cos(psi))
+	var pos := Vector2(st.get("x", 0.0), st.get("y", 0.0))
+	if multi:
+		pos += Vector2(-fwd.y, fwd.x) * hull_y
+	return pos + fwd * float(st.get("bow_x", 0.5 * float(st.get("lwl", 6.0))))
 
 
 func _emit(b: Dictionary, st: Dictionary, t_s: float, spray: bool) -> void:

@@ -728,14 +728,75 @@ func check_wake_ribbon() -> void:
 			w_waist, xw, w_before, w_after])
 	var arr := r2.build_arrays(t)
 	var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
-	check(cols.size() > 0 and absf(cols[0].g) < 1e-6 and cols[cols.size() - 1].g > 0.98,
-			"wake: COLOR.g carries the row age over the life (newest %.2f, oldest %.2f)" % [cols[0].g, cols[cols.size() - 1].g])
+	# a row's foam is fainter and gone sooner when slow: at half of hull speed it is drawn for 5.85 of the 9 s
+	var life_half := WakeRibbonRef.life(0.5) / WakeRibbonRef.LIFE_S
+	check(cols.size() > 0 and absf(cols[0].g) < 1e-6 and absf(cols[cols.size() - 1].g - life_half) < 0.02,
+			"wake: COLOR.g carries the row age over the 9 s (newest %.2f, oldest drawn %.2f at half of hull speed)" % [
+			cols[0].g, cols[cols.size() - 1].g])
+	check(WakeRibbonRef.strength(0.1) == 0.0 and absf(WakeRibbonRef.strength(0.55) - 0.5) < 1e-6
+			and WakeRibbonRef.strength(1.0) == 1.0 and WakeRibbonRef.strength(3.0) == 1.0
+			and absf(WakeRibbonRef.life(0.2) - 4.5) < 1e-6 and absf(WakeRibbonRef.life(0.5) - 5.85) < 1e-6
+			and WakeRibbonRef.life(1.2) == 9.0 and WakeRibbonRef.life(3.0) == 9.0,
+			"wake: the foam grows with the speed: none at a tenth of hull speed, full at hull speed; 4.5 s long when slow, 9 s from 1.2 of hull speed")
+	var fast_row := {"t": 0.0, "v": 4.0, "w0": 0.7, "ratio": 1.3, "visible": true}
+	var slow_row := {"t": 0.0, "v": 1.6, "w0": 0.7, "ratio": 0.5, "visible": true}
+	check(WakeRibbonRef.alpha(fast_row, 6.0) > 0.3 and WakeRibbonRef.alpha(slow_row, 6.0) == 0.0
+			and WakeRibbonRef.alpha(slow_row, 0.0) < 0.5 * WakeRibbonRef.alpha(fast_row, 0.0),
+			"wake: 6 s behind, a boat at hull speed still has foam (%.2f), one at half of it none" % WakeRibbonRef.alpha(fast_row, 6.0))
+	var uv2s: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+	check(uv2s.size() > 0 and absf(uv2s[0].length() - v) < 1e-4 and absf(uv2s[0].x + v) < 1e-4,
+			"wake: UV2 carries the row's port direction times its speed (%.2f m/s)" % uv2s[0].length())
+	check_wake_anchor()
 	check_wake_edges()
 
 
 ## No hard lines in the wakes: with bursts of spray (the pulse of §5) the ribbon's outer edge moves at most 0.15 m
 ## from row to row beyond the Kelvin opening (rows 0.15 m apart), and the ribbons never write depth, so they do
 ## not cut each other.
+## §5 "Along the hull": in a turn the bow ribbon's rows within the hull's length lie along the hull as it is now.
+func check_wake_anchor() -> void:
+	var flat := func(_x, _y): return 0.0
+	var worst_on := 0.0
+	var worst_off := 0.0
+	var behind_moved := 0.0
+	var straight := 0.0
+	for turn in [0.5, 0.0]:   # rad/s to starboard, and a straight run
+		var r := WakeRibbonRef.new()
+		var v := 4.0
+		var lwl := 6.5
+		var psi := 0.0
+		var pos := Vector2.ZERO
+		var dist := 0.0
+		var t := 0.0
+		while t <= 6.0001:
+			r.emit(t, pos, psi, v, 0.7, 1.2, true, dist)
+			r.step(t, 0.05, flat)
+			psi += turn * 0.05
+			pos += Vector2(sin(psi), cos(psi)) * v * 0.05
+			dist += v * 0.05
+			t += 0.05
+		t -= 0.05
+		var fwd := Vector2(sin(psi), cos(psi))
+		var port := Vector2(-fwd.y, fwd.x)
+		r.set_anchor(pos, psi, lwl)
+		for row: Dictionary in r.rows:
+			var s: float = dist - float(row["dist"])
+			var at: Array = r.placed(row)
+			var off_placed: float = absf((at[0] - pos).dot(port))
+			var off_laid: float = absf((row["p"] - pos).dot(port))
+			if turn == 0.0:
+				straight = maxf(straight, (at[0] as Vector2).distance_to(row["p"]))
+			elif s <= 0.7 * lwl:
+				worst_on = maxf(worst_on, off_placed)
+				worst_off = maxf(worst_off, off_laid)
+			elif s >= lwl:
+				behind_moved = maxf(behind_moved, (at[0] as Vector2).distance_to(row["p"]))
+	check(worst_on < 0.01 and worst_off > 0.5 and behind_moved == 0.0,
+			"wake: turning at 0.5 rad/s the bow rows lie along the hull (off its line %.3f m, laid %.2f m); behind the hull they stay as laid" % [
+			worst_on, worst_off])
+	check(straight < 0.01, "wake: on a straight course the bow rows are where they were laid (%.4f m)" % straight)
+
+
 func check_wake_edges() -> void:
 	var r := WakeRibbonRef.new()
 	var rng := RandomNumberGenerator.new()

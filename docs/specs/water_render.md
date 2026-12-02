@@ -881,9 +881,14 @@ edges       = row point ± w across the frozen heading, each draped on the drawn
               stays, only the depth moves) far enough to clear the sea by h_c = 0.15 m + 2 Σ a_i·w_i·(1 − fade_i(1 m))
               (the short waves the sea grid carries but the ribbon, flat between its vertices, does not):
               pull = min(h_c / sin(elevation of the view), 0.3 · distance), so the sea's facets never cover it
-alpha       = (1 - t / 9 s) * min(1, ratio_row * 2)          // fades with age, faint at low speed
+strength    = clamp((ratio_row − 0.1) / 0.9, 0, 1)            // the wake grows with the speed: none under a tenth
+                                                              // of hull speed, full at hull speed
+life        = 9 s · clamp(0.4 + 0.5·ratio_row, 0.5, 1)        // a slow boat's foam is gone sooner: 4.5 s when
+                                                              // slow, 5.85 s at half of hull speed, 9 s from 1.2
+alpha       = (1 - t / life) * strength                      // fades with age; a row past its life is not drawn
 age         = t / 9 s (COLOR.g)                               // the foam's breakup (below)
 texture v   = distance sailed at emission / 10 m              // foam texture along the ribbon
+UV2         = the row's port direction (world east, north) · max(v_row, 0.05 m/s)   // the wake's waves (below)
 the row drifts with the surface current at its point (wind.md §7)
 ```
 **Spray reach** (quality H, and M for the own boat): each row launches two particles from its edges with speed
@@ -942,13 +947,21 @@ Each is a camera-facing quad with a soft round falloff broken up by the foam tex
 with the sky's horizon colour plus a share of the sun that grows looking toward it (forward scattering), faded where
 it meets the water or the hull (depth fade over 0.6 m) and near the camera (under 3 m).
 
-**Wake foam** (`wm_wake_alpha`): the foam of a real wake is not a set of even stripes. Two things make it:
+**Speed.** The wake is the main cue of the boat's speed, so everything in it grows with the speed: the row's
+strength and life above (a boat ghosting at 2 kn leaves almost nothing, one at hull speed a white wake 9 s long,
+which in metres is longer again with the speed), the fresh foam off the bow and the transom (below), the wedge
+angle, the hourglass when planing and the length of the wake's waves.
+
+**Wake foam** (`wm_wake_cover`, `wm_wake_color`): the foam of a real wake is not a set of even stripes. Three things
+make it:
 - the **diverging waves** off the bow and quarters: their crests break into bands of foam along the wake's edges that
   start narrow at the bow and quarters and widen and soften as the waves spread away from the boat (round 4: the
   owner preferred these broad bands to thin lines), gone within a few boat lengths;
 - the **turbulent wake** behind the hull: churned water about the hull's width, the widest and most lasting foam
   (tens of seconds behind a sportsboat at speed), which spreads slowly and, as the bubbles rise, breaks up into
-  separate patches and streaks that thin and fade.
+  separate patches and streaks that thin and fade;
+- the **aerated water** under that foam: the bubbles the hull and the turbulence carry down make the water in the
+  track paler and greener than the sea beside it, a soft lane that outlasts the white foam on top.
 
 The bow ribbon draws the bands, the transom ribbon (below) the turbulent wake. Per vertex `COLOR.r` is the turbulent
 band's half width over the ribbon's (1 on the transom ribbon; 0 on the bow ribbon), `COLOR.b` on the bow ribbon
@@ -961,19 +974,27 @@ along the ribbon):
 W       = 0.5 m + 0.55 m/s · t                              // the band's width, m: narrow at the bow, widening
 bw      = W · b / 0.25                                      // in half widths
 band    = s ≤ 1 ? smoothstep(1 − bw, 1 − 0.35·bw, s) · (1 − smoothstep(0.9, 1, s)) : 0   // soft, inside the edge
-lace    = smoothstep(th, th + 0.35, 0.6·n + 0.4·p)          // th = 0.5 + 0.25·age: broken foam, thinning
-bands   = band · lace · (1 − smoothstep(0.05, 0.38, age)) · 0.65 / (1 + 0.25·t)   // softer as it spreads, gone
-                                                            // after 2 to 3 s (a few boat lengths at speed)
-mid     = 1 − smoothstep(0.6·r, r, s)                       // the turbulent wake (hollowed when planing, below)
-th      = 0.45 + 0.35·age                                   // the foam thins: more of it falls under the threshold
+fresh_b = alpha · (1 − smoothstep(0.3 s, 1.8 s, t))         // the curl of the bow wave along the hull: closer,
+                                                            // whiter foam, the more the faster the boat
+lace    = smoothstep(th, th + 0.35, 0.6·n + 0.4·p)          // th = 0.5 + 0.25·age − 0.12·fresh_b: broken foam
+bands   = band · lace · (1 − smoothstep(0.05, 0.38, age)) · (0.65 + 0.25·fresh_b) / (1 + 0.25·t)
+                                                            // softer as it spreads, gone after 2 to 3 s
+s_r     = s + 0.3·(p − 0.5)                                 // the turbulent wake's edge is ragged
+mid     = 1 − smoothstep(0.55·r, r, s_r)                    // the turbulent wake (hollowed when planing, below)
+fresh_t = alpha · (1 − smoothstep(0, 1.8 s, t))             // right behind the transom the foam is still close
+th      = 0.45 + 0.35·age − 0.1·fresh_t                     // the foam thins: more of it falls under the threshold
 breakup = smoothstep(th, th + 0.4 − 0.25·age, 0.6·n + 0.4·p)   // and its patches get sharper borders
-a       = alpha² · (bands + 0.9·mid·breakup)
+foam    = alpha² · (bands + 0.9·mid·breakup)
+lane    = alpha · 0.3 · (1 − smoothstep(0.1·r, r, s_r)) · (1 − 0.6·age) · (0.55 + 0.9·p)   // aerated water (the
+                                                            // transom ribbon only), uneven along the track
+a       = foam + lane − foam·lane
+colour  = mix(mix(col_sss, col_foam, 0.3), col_foam, foam / a)   // pale green under white foam
 ```
 Nothing is drawn beyond the edge vertex, so the spray reach (which pushes the outer vertices out, invisible) no
 longer smears foam sideways into a comb of streaks (the first ribbons: a band out to 0.9 of the ribbon and texture
 coordinates stretched over the spray's reach). The ribbons stop widening at 4 s, so the long tail adds rows but no
 wide transparent area to the blending. Cost: the same three foam noise taps per wake pixel as before and a few more
-operations; nothing in the sea shader.
+operations (the lane and the fresh foam reuse them); nothing in the sea shader.
 
 **Planing: the hourglass.** Behind a planing transom the flow off the two quarters converges: right behind the
 transom the water is hollow, the foam closes in to a waist and, past it, spreads again (and sometimes peaks in a small
@@ -995,11 +1016,52 @@ the stern), widening slowly as the turbulence spreads, `w = w0·(1 + 0.15·t)` (
 9 s), not at the wake angle. It emerges from under the transom: over the first `bwl` of distance sailed
 (`v·t`) its alpha ramps in and its band narrows to 0.4 of its width at the start
 (`k = smoothstep(0, bwl, v·t)`: alpha × k, `COLOR.r = 0.4 + 0.6·k`), so it has a feathered, rounded start instead of
-a straight edge. On tiers
-M and H every ribbon is also drawn into a camera-centred **wake normal buffer** (RG8, 512 × 512 over 400 m, cleared
-each frame) as a normal disturbance that the sea shader adds to its detail normal, so wakes also ripple the
-reflections. The buffer is a sub-viewport with its own world (the ribbons' meshes shared), so the scene's cameras
-need no layer setup. Quality: all boats within 400 m (H), own boat and 6 nearest (M), own boat only (L). On tier M
+a straight edge.
+
+**Along the hull.** A row is left where it was laid, but the bow wave belongs to the hull: in a turn the hull swings
+off the track its bow laid (at 0.5 rad/s and 4 m/s the rows beside a 6.5 m hull lie up to 1.1 m off its line), and
+the foam was then seen beside the boat on bare water, with none at the hull (owner, 2026-11-10: the bow waves look
+detached, no hull wave in a quick turn). So the bow ribbon's rows are **drawn** along the hull as it is now while
+they are beside it (`WakeRibbon.set_anchor`, `placed`; the rows themselves, their drift and their spray are
+unchanged):
+```
+s       = distance sailed since the row was laid (the newest row's distance less the row's, plus the stem's
+          distance from the newest row)
+s ≥ lwl : the row is drawn where it was laid
+else    : k = smoothstep(0.7·lwl, lwl, s)
+          point = mix(stem now − forward now · s, laid point, k) ; forward = normalize(mix(forward now, laid, k))
+```
+On a straight course this changes nothing. Behind the hull the foam stays in the water as before. Cost: a few
+operations per row drawn.
+
+A **hull collar** was tried the same day and dropped: a strip of water and foam round the hull's waterline, moving
+with the boat, its water raised to a lifting stern. In motion it read as a ring under the boat, and the raised water
+stood too high (owner: "looks like a circle under us"). The boat has to be seen moving through water that stays
+where it is; nothing drawn round the hull may travel with it.
+
+**Wake waves.** On tiers M and H every bow ribbon is also drawn into a camera-centred **wake normal buffer** (RG8,
+512 × 512 over 400 m, cleared each frame) as a normal disturbance that the sea shader adds to its detail normal
+(strength 0.35), so the wake's waves show in the reflections. The buffer is a sub-viewport with its own world (the
+ribbons' meshes shared), so the scene's cameras need no layer setup; the transom ribbons are not drawn into it. What
+is written is Kelvin's pattern, steady in the boat's frame (`wm_kelvin`, `wm_wake_disturb`): with `q = s` across the
+ribbon (0 on the track, 1 at the edge, which is the cusp line `tan β = q/(2√2)`) and `x = v·t` behind the bow,
+```
+tan θ   = (1 ± sqrt(1 − q²)) / (√2·q)                       // + the diverging wave, − the transverse one, each
+                                                            // travelling at θ off the track
+phase   = g·t / (v · cos θ · (1 + sin²θ))                   // g·x / (v²·cos θ·(1 + sin²θ))
+length  = 2π·v²·cos²θ / g                                   // the transverse waves on the track: 2π·v²/g
+tilt    = [w_d·sin(phase_d)·k̂_d + w_t·sin(phase_t)·k̂_t] · env   // k̂ = cos θ·forward ± sin θ·port (outward)
+w_d     = smoothstep(1.5 m, 3.5 m, length_d) · (1 − smoothstep(6 m, 12 m, length_d))
+w_t     = 0.35 · (1 − smoothstep(6 m, 14 m, 2π·v²/g)) · smoothstep(0, 2π, g·t/v)
+env     = (1 − smoothstep(0.35, 0.9, age)) / sqrt(1 + v·t / 8 m)
+weight  = alpha · (1 − smoothstep(0.1, 0.25, b)) · (1 − smoothstep(1, 1.3, s))
+```
+So the waves' length grows with the square of the speed (WM7 at 5 kn: 4 m across the track, at 8 kn: 11 m), as on
+the water. The buffer's texels are 0.8 m, so waves under 1.5 m are left out, and so are ribbons under about 2 m of
+half width (a fast, slender hull's); waves over 6 to 12 m are left out too: as a normal alone, without the height,
+a long wave reads as a flat patch on the water and not as a wave (tried at 0.6 to 1.2 of strength, 2026-11-10).
+Thin lines of light drawn along the crests in the ribbon itself were tried the same day and dropped: they read as
+drawn streamers (the owner had already preferred broad bands to thin foam lines). Quality: all boats within 400 m (H), own boat and 6 nearest (M), own boat only (L). On tier M
 the count is of hulls, not boats: seven hulls' ribbons at most, the own boat's first, so a catamaran (two hulls,
 twice a monohull's ribbons) takes two places and a catamaran fleet draws its nearest boats' wakes at the same cost
 as a monohull fleet; a monohull fleet is unchanged. On L the own catamaran draws both hulls' wakes (four ribbons:
@@ -1139,8 +1201,10 @@ stated clearly.
    (float32 emulation on the uploaded texture) equals the mirror within 1e-3; the texture follows the wind into the
    next sector.
 6. **Wake geometry**: a boat at a steady 3 m/s: the ribbon's half width 2 s behind the bow is `w0 + 2.12 m` (±5 %)
-   and 6 s behind `w0 + 4.25 m` (it stops opening at 4 s), the ribbon lasts 9 s, and its rows stay where they were
-   laid (no drift without current). A catamaran lays one bow and one transom ribbon per hull, each at its hull's
+   and 6 s behind `w0 + 4.25 m` (it stops opening at 4 s), the ribbon keeps its rows 9 s, and its rows stay where
+   they were laid (no drift without current). The foam grows with the speed: strength 0 at a tenth of hull speed,
+   0.5 at 0.55, 1 from hull speed; drawn for 4.5 s when slow, 5.85 s at half of hull speed, 9 s from 1.2 of it; UV2
+   is the row's port direction times its speed. A catamaran lays one bow and one transom ribbon per hull, each at its hull's
    `y`, none between the hulls; heeled so the windward hull is clear of the water, only the leeward hull's rows are
    visible; on tier M a catamaran takes two of the seven places.
 7. **Band loop**: the components the sea uploads are sorted by wavelength, longest first, `comp_lam` equals

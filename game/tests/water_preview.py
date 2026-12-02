@@ -224,7 +224,14 @@ void main() {
     vec2 g = wm_faded_slope(v_local, v_spacing, px) * v_expo;
     n_geo = normalize(n_geo + vec3(-g.x, 0.0, g.y));
 #endif
-    WmSurface S = wm_surface(v_local, v_eta, n_geo, view, dist, px, vec2(0.0), v_land);
+    // water_body.gdshaderinc: the wake buffer (tiers M and H)
+    vec2 wake = vec2(0.0);
+#if TIER >= 2
+    vec2 wuv = v_local / wake_extent + 0.5;
+    wake = texture(wake_tex, vec2(wuv.x, 1.0 - wuv.y)).rg * 2.0 - 1.0;
+    wake *= step(0.0, wuv.x) * step(wuv.x, 1.0) * step(0.0, wuv.y) * step(wuv.y, 1.0);
+#endif
+    WmSurface S = wm_surface(v_local, v_eta, n_geo, view, dist, px, wake, v_land);
 #ifdef WM_WHITECAPS
     wm_apply_caps(S, v_local, px, v_expo, dist, n_geo);
 #endif
@@ -270,13 +277,76 @@ in vec3 v_wpos;
 in vec2 v_ground;
 out vec4 frag;
 void main() {
-    float a = wm_wake_alpha(v_uv, v_c, v_line, v_a, v_age, texture(foam_tex, v_ground / 3.0).r,
-                            texture(foam_tex, v_uv * vec2(0.6, 0.7) + 0.37).g, texture(foam_tex, v_uv * vec2(0.15, 0.17) + 0.71).g);
+    vec4 w = wm_wake_color(wm_wake_cover(v_uv, v_c, v_line, v_a, v_age, texture(foam_tex, v_ground / 3.0).r,
+                            texture(foam_tex, v_uv * vec2(0.6, 0.7) + 0.37).g, texture(foam_tex, v_uv * vec2(0.15, 0.17) + 0.71).g));
     vec3 V = normalize(u_cam - v_wpos);
-    vec3 c = shade(col_foam, 0.6, 0.3, vec3(0.0, 1.0, 0.0), V);
-    frag = vec4(fogged(c, v_wpos), a);
+    vec3 c = shade(w.rgb, 0.6, 0.3, vec3(0.0, 1.0, 0.0), V);
+    frag = vec4(fogged(c, v_wpos), w.a);
 }
 """
+
+# wake_normal.gdshader: the ribbons from above into the wake buffer (texture row 0 = north, as the engine's viewport
+# texture read at 1 - v)
+WAKE_BUF_VS = """
+#version 410
+uniform vec2 u_origin;      // scene x, z of the buffer's centre
+uniform float u_extent;
+in vec3 in_pos;
+in vec2 in_uv;
+in vec2 in_uv2;
+in vec4 in_color;
+out vec2 v_uv;
+out vec2 v_uv2;
+out vec4 v_color;
+void main() {
+    v_uv = in_uv;
+    v_uv2 = in_uv2;
+    v_color = in_color;
+    gl_Position = vec4((in_pos.x - u_origin.x) * 2.0 / u_extent, (in_pos.z - u_origin.y) * 2.0 / u_extent, 0.0, 1.0);
+}
+"""
+
+WAKE_BUF_FS = """
+in vec2 v_uv;
+in vec2 v_uv2;
+in vec4 v_color;
+out vec4 frag;
+void main() {
+    vec3 d = wm_wake_disturb(v_uv, v_uv2, v_color.b, v_color.a, v_color.g);
+    frag = vec4(0.5 + 0.5 * d.xy, 0.5, d.z);
+}
+"""
+
+
+def wake_buffer(ctx, d, sc, size=512):
+    """The wake normal buffer of tiers M and H (SeaWakes: 512 x 512 over wake_extent around the sea's origin): each
+    hull's bow ribbon."""
+    prog = ctx.program(vertex_shader=WAKE_BUF_VS, fragment_shader=(
+        "#version 410\n#define WM_WAKE_NO_DRAPE\nuniform vec3 col_sss;\nuniform vec3 col_foam;\n"
+        + inc("wake_common.gdshaderinc") + WAKE_BUF_FS))
+    tex = ctx.texture((size, size), 4)
+    tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    tex.repeat_x = tex.repeat_y = False
+    fbo = ctx.framebuffer([tex])
+    fbo.use()
+    fbo.clear(0.5, 0.5, 0.5, 1.0)
+    ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+    ctx.enable(moderngl.BLEND)
+    ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+    pos = sc["sea_position"]
+    prog["u_origin"].value = (pos[0], pos[2])
+    prog["u_extent"].value = float(sc["water"].get("wake_extent", 400.0))
+    for r in sc["wakes"]:
+        if "indices" not in r or not r.get("uv2"):
+            continue
+        arrs = [load_bin(d, r["name"] + "_%s.bin" % n, "f4", c) for n, c in (("pos", 3), ("uv", 2), ("uv2", 2), ("color", 4))]
+        if arrs[3][:, 0].max() > 0.0:   # a transom ribbon (COLOR.r): not in the buffer
+            continue
+        ri = load_bin(d, r["name"] + "_idx.bin", "i4", 1)
+        ctx.vertex_array(prog, [(ctx.buffer(np.hstack(arrs).astype("f4").tobytes()), "3f 2f 2f 4f",
+                                 "in_pos", "in_uv", "in_uv2", "in_color")],
+                         ctx.buffer(ri.astype("i4").tobytes())).render(moderngl.TRIANGLES)
+    return tex
 
 MIST_VS = """
 uniform mat4 u_vp;
@@ -675,7 +745,10 @@ def render(ctx, d, size, wakes=True, shadows="auto"):
     else:
         land = ctx.texture((2, 2), 2, np.ones(8, dtype="f4").tobytes(), dtype="f4")
     land.filter = (moderngl.NEAREST, moderngl.NEAREST)
-    wake_tex = ctx.texture((1, 1), 4, bytes([128, 128, 128, 255]))
+    if wakes and tier >= 2 and sc["water"].get("wake_strength", 0.0) > 0.0:
+        wake_tex = wake_buffer(ctx, d, sc)
+    else:
+        wake_tex = ctx.texture((1, 1), 4, bytes([128, 128, 128, 255]))
     units = {"expo_tex": (expo, 0), "detail_tex": (detail, 1), "foam_tex": (foam, 2), "wake_tex": (wake_tex, 3),
              "land_tex": (land, 4), "caps_tex": (caps, 9)}
     for tex, unit in units.values():

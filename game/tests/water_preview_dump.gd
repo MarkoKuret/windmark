@@ -77,6 +77,8 @@ const SHOTS := [
 	["sailseq25_aerial_M", SeaEnvSource.Mode.PLACEHOLDER, 25.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "aerial": true, "seq": 6, "step_ms": 1000.0}],
 	["sail25_aerial_M", SeaEnvSource.Mode.PLACEHOLDER, 25.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "aerial": true}],
 	["sailseq25_chase_M", SeaEnvSource.Mode.PLACEHOLDER, 25.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "seq": 24, "step_ms": 250.0}],
+	# the hull in the water (§5): a low view from the quarter, six frames 0.7 s apart
+	["sailseq18_quarter_M", SeaEnvSource.Mode.PLACEHOLDER, 18.0, 0, SeaQuality.Tier.M, {"sail": true, "seconds": 15.0, "seq": 6, "step_ms": 700.0, "quarter": true}],
 ]
 
 
@@ -200,8 +202,9 @@ func _start_sail(s: Array) -> void:
 	_scene.no_hud = true
 	_scene.sea_quality = s[4]
 	_scene.scripted_input = RawInput.new()
-	root.add_child(_scene)
+	# before the scene's first frame: the references' meshes are dumped (headless keeps no native in-place updates)
 	(_scene.get_node("Wakes") as SeaWakes).use_reference = true
+	root.add_child(_scene)
 	(_scene.get_node("Sea") as Sea).whitecaps = _caps
 	_sail_t0 = -1.0
 	_frames = 0
@@ -219,6 +222,16 @@ func _process_sail() -> bool:
 		back.y = 0.0
 		back = back.normalized() if back.length() > 1e-3 else Vector3(0, 0, 1)
 		cam_a.look_at_from_position(bpa + back * 90.0 + Vector3(0.0, 120.0, 0.0), bpa, Vector3.UP)
+	if _opt("quarter", false) and sea.render_time_ms - _sail_t0 >= 1000.0 * float(_opt("seconds", 15.0)):
+		# a low view from the quarter: 7 m astern, 4 m to the side, 1.6 m up, looking at the stern
+		var cam_q: Camera3D = _scene.rig.camera
+		var bv: Node3D = _scene.boat_view
+		var aft := -bv.global_basis.z
+		aft.y = 0.0
+		aft = aft.normalized() if aft.length() > 1e-3 else Vector3(0, 0, 1)
+		var side := aft.cross(Vector3.UP)
+		var stern := bv.global_position + aft * 3.0
+		cam_q.look_at_from_position(stern + aft * 7.0 + side * 4.0 + Vector3(0.0, 1.6, 0.0), stern, Vector3.UP)
 	var close: float = _opt("close", 0.0)
 	if close > 0.0 and sea.render_time_ms - _sail_t0 >= 1000.0 * float(_opt("seconds", 15.0)):
 		# the camera moved toward the boat along its line (a close chase view), same direction

@@ -1,7 +1,7 @@
 class_name WakeRibbonRef
 extends RefCounted
 ## One wake ribbon (water_render.md §5): rows laid down behind the bow (or the transom) every 50 ms of render
-## time, left where they were laid, opening at the Kelvin angle for 4 s and fading over 9 s. Rows optionally launch two
+## time, left where they were laid, opening at the Kelvin angle for 4 s and fading over up to 9 s (sooner when slow). Rows optionally launch two
 ## spray particles that fly under gravity, stick where they reach the surface and become the ribbon's outer
 ## vertices. World coordinates are ENU metres (x east, y north, z up); heights come from a callable.
 ##
@@ -31,6 +31,36 @@ const LINE_M := 0.25
 
 func set_kind(k: int) -> void:
 	kind = k
+
+
+## The hull the bow ribbon's newest rows ride with (water_render.md §5 "Along the hull"): the stem now (world x, y),
+## the boat's forward direction and the waterline length, m (0: none, the rows stay where they were laid).
+var anchor_p := Vector2.ZERO
+var anchor_fwd := Vector2(0.0, 1.0)
+var anchor_len := 0.0
+## where the anchored rows hand over to the water: from this share of the length to its end
+const ANCHOR_BLEND := 0.7
+
+
+func set_anchor(p: Vector2, heading: float, length: float) -> void:
+	anchor_p = p
+	anchor_fwd = Vector2(sin(heading), cos(heading))
+	anchor_len = length
+
+
+## Where a row is drawn: [point, port direction]. A bow ribbon's rows laid within the last hull length of distance
+## sailed lie along the hull as it is now (the bow wave belongs to the hull, also in a turn), blending over the
+## aft part of the hull to where they were laid; every other row where it was laid.
+func placed(row: Dictionary) -> Array:
+	if kind != 0 or anchor_len <= 0.0 or rows.is_empty():
+		return [row["p"], port(row)]
+	var newest: Dictionary = rows[-1]
+	var s: float = float(newest["dist"]) - float(row["dist"]) + anchor_p.distance_to(newest["p"])
+	if s >= anchor_len:
+		return [row["p"], port(row)]
+	var k := smoothstep(ANCHOR_BLEND * anchor_len, anchor_len, s)
+	var f: Vector2 = anchor_fwd.lerp(row["fwd"], k).normalized()
+	return [(anchor_p - anchor_fwd * s).lerp(row["p"], k), Vector2(-f.y, f.x)]
 
 
 ## Rows, oldest first. Each: {t, p: Vector2, fwd: Vector2, v, w0, ratio, visible, dist, spray: Array}
@@ -87,10 +117,21 @@ static func half_width(row: Dictionary, t_s: float, k := 0) -> float:
 	return float(row["w0"]) + wake_tan(float(row["ratio"])) * float(row["v"]) * minf(age(row, t_s), SPREAD_S)
 
 
+## How strong a row's wake is by its speed ratio (0..1): nothing under a tenth of hull speed, full at hull speed.
+static func strength(ratio: float) -> float:
+	return clampf((ratio - 0.1) / 0.9, 0.0, 1.0)
+
+
+## How long a row's foam lasts by its speed ratio (s): a slow boat's is gone sooner, LIFE_S from 1.2 of hull speed.
+static func life(ratio: float) -> float:
+	return LIFE_S * clampf(0.4 + 0.5 * ratio, 0.5, 1.0)
+
+
 static func alpha(row: Dictionary, t_s: float) -> float:
 	if not row["visible"]:
 		return 0.0
-	return clampf(1.0 - age(row, t_s) / LIFE_S, 0.0, 1.0) * minf(1.0, float(row["ratio"]) * 2.0)
+	var ratio := float(row["ratio"])
+	return clampf(1.0 - age(row, t_s) / life(ratio), 0.0, 1.0) * strength(ratio)
 
 
 ## Port and starboard edge points of a row (world x, y).
@@ -184,7 +225,8 @@ static func spray_excess(row: Dictionary, t_s: float) -> Vector2:
 
 ## Mesh arrays of the ribbon at t_s, newest row first, ACROSS vertices per row from the outer port vertex to the
 ## outer starboard one in scene axes with y = 0 (the wake shader drapes it on the sea). UV: (across,
-## distance sailed / 10 m); UV2: the row's port direction (world x, y);
+## distance sailed / 10 m); UV2: the row's port direction (world x, y) times its speed (m/s, at least 0.05: the wake
+## buffer's waves take their length from it);
 ## COLOR.r: 1 on the transom ribbon (all of it is the turbulent wake), 0 on the bow ribbon; COLOR.g: the row's age over
 ## LIFE_S; COLOR.b: the foam line's width over the half width (bow ribbon), 0 on the transom's; COLOR.a: the row alpha. The outer vertices sit a feathered margin
 ## outside the edges, pushed out by the spray reach smoothed over neighbouring rows (never inside the edge, so
@@ -208,7 +250,8 @@ func build_arrays(t_s: float) -> Array:
 			prev = -1
 			continue
 		var hw := half_width(row, t_s, kind)
-		var lp := port(row)
+		var at := placed(row)
+		var lp: Vector2 = at[1]
 		var feather := 0.3 + 0.25 * hw
 		# triangular smoothing of the spray reach over the neighbouring rows
 		var ex := Vector2.ZERO
@@ -232,7 +275,7 @@ func build_arrays(t_s: float) -> Array:
 			var hg := hourglass(row, t_s)
 			a *= ks * (1.0 + 0.3 * hg.x * hg.y)
 			line = hg.z
-		var p: Vector2 = row["p"]
+		var p: Vector2 = at[0]
 		for i in ACROSS:
 			var u: float = U_OUTER if i == 0 else (1.0 - U_OUTER if i == ACROSS - 1 else
 					U_EDGE + (1.0 - 2.0 * U_EDGE) * float(i - 1) / float(ACROSS - 3))
@@ -246,7 +289,7 @@ func build_arrays(t_s: float) -> Array:
 			var q := p + lp * off
 			verts.append(Vector3(q.x, 0.0, -q.y))
 			uvs.append(Vector2(u, float(row["dist"]) / 10.0))
-			uv2s.append(lp)
+			uv2s.append(lp * maxf(float(row["v"]), 0.05))
 			cols.append(Color(centre, clampf(age(row, t_s) / LIFE_S, 0.0, 1.0), line, 0.0 if i == 0 or i == ACROSS - 1 else a))
 		if prev >= 0:
 			for i in ACROSS - 1:

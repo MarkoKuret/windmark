@@ -22,6 +22,7 @@ namespace {
 
 constexpr double TAU_D = 6.283185307179586;
 constexpr double LIFE_S = 9.0;
+constexpr double ANCHOR_BLEND = 0.7;  // WakeRibbonRef.ANCHOR_BLEND
 constexpr double SPREAD_S = 4.0;      // the edges stop opening (the diverging waves have broken)
 constexpr double TURB_SPREAD = 0.15;  // the transom ribbon: w = w0 (1 + TURB_SPREAD t)
 constexpr double LINE_M = 0.25;        // the bow ribbon's band scale: COLOR.b = LINE_M / half width
@@ -243,7 +244,29 @@ double WakeRibbon::half_width(const Row& r, double t_s) const {
 
 double WakeRibbon::alpha(const Row& r, double t_s) {
   if (!r.visible) return 0.0;
-  return clampd(1.0 - (t_s - r.t) / LIFE_S, 0.0, 1.0) * std::min(1.0, r.ratio * 2.0);
+  // WakeRibbonRef.strength and life: fainter and shorter-lived when slow
+  const double strength = clampd((r.ratio - 0.1) / 0.9, 0.0, 1.0);
+  const double life = LIFE_S * clampd(0.4 + 0.5 * r.ratio, 0.5, 1.0);
+  return clampd(1.0 - (t_s - r.t) / life, 0.0, 1.0) * strength;
+}
+
+void WakeRibbon::set_anchor(const Vector2& p, double heading, double length) {
+  anchor_p_ = p;
+  anchor_fwd_ = Vector2(static_cast<real_t>(std::sin(heading)), static_cast<real_t>(std::cos(heading)));
+  anchor_len_ = length;
+}
+
+void WakeRibbon::placed(const Row& r, Vector2& p, Vector2& lp) const {
+  p = r.p;
+  lp = port(r);
+  if (kind_ != 0 || anchor_len_ <= 0.0 || rows_.empty()) return;
+  const Row& newest = rows_.back();
+  const double s = newest.dist - r.dist + static_cast<double>(anchor_p_.distance_to(newest.p));
+  if (s >= anchor_len_) return;
+  const real_t k = static_cast<real_t>(smooth(ANCHOR_BLEND * anchor_len_, anchor_len_, s));
+  const Vector2 f = anchor_fwd_.lerp(r.fwd, k).normalized();
+  p = (anchor_p_ - anchor_fwd_ * static_cast<real_t>(s)).lerp(r.p, k);
+  lp = Vector2(-f.y, f.x);
 }
 
 void WakeRibbon::emit(double t_s, const Vector2& p, double heading, double v, double w0, double ratio, bool visible,
@@ -370,7 +393,8 @@ void WakeRibbon::build(double t_s) {
       continue;
     }
     const double hw = half_width(r, t_s);
-    const Vector2 lp = port(r);
+    Vector2 rp, lp;
+    placed(r, rp, lp);
     const double feather = 0.3 + 0.25 * hw;
     Vector2 ex;
     double wsum = 0.0;
@@ -408,10 +432,10 @@ void WakeRibbon::build(double t_s) {
         off = -reach[1];
       else
         off = hw * (1.0 - 2.0 * double(i - 1) / double(ACROSS - 3));
-      const Vector2 q = r.p + lp * off;
+      const Vector2 q = rp + lp * off;
       pos_.emplace_back(q.x, 0.0f, -q.y);
       uv_.emplace_back(static_cast<real_t>(u), vv);
-      uv2_.push_back(lp);
+      uv2_.push_back(lp * static_cast<real_t>(std::max(r.v, 0.05)));
       col_.emplace_back(static_cast<float>(centre), static_cast<float>(age), static_cast<float>(line),
                         (i == 0 || i == ACROSS - 1) ? 0.0f : static_cast<float>(a_draw));
     }
@@ -471,6 +495,7 @@ bool WakeRibbon::write_mesh(double t_s) {
 
 void WakeRibbon::_bind_methods() {
   ClassDB::bind_method(D_METHOD("set_kind", "kind"), &WakeRibbon::set_kind);
+  ClassDB::bind_method(D_METHOD("set_anchor", "p", "heading", "length"), &WakeRibbon::set_anchor);
   ClassDB::bind_method(D_METHOD("emit", "t_s", "p", "heading", "v", "w0", "ratio", "visible", "dist"),
                        &WakeRibbon::emit);
   ClassDB::bind_method(D_METHOD("last_edges", "t_s"), &WakeRibbon::last_edges);

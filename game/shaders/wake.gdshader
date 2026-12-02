@@ -25,10 +25,10 @@ void vertex() {
 }
 
 void fragment() {
-	float a = wm_wake_alpha(UV, COLOR.r, COLOR.b, COLOR.a, COLOR.g, texture(foam_tex, v_world / 3.0).r,
-			texture(foam_tex, UV * vec2(0.6, 0.7) + 0.37).g, texture(foam_tex, UV * vec2(0.15, 0.17) + 0.71).g);
-	ALBEDO = col_foam;
-	ALPHA = a;
+	vec4 c = wm_wake_color(wm_wake_cover(UV, COLOR.r, COLOR.b, COLOR.a, COLOR.g, texture(foam_tex, v_world / 3.0).r,
+			texture(foam_tex, UV * vec2(0.6, 0.7) + 0.37).g, texture(foam_tex, UV * vec2(0.15, 0.17) + 0.71).g));
+	ALBEDO = c.rgb;
+	ALPHA = c.a;
 	ROUGHNESS = 0.6;
 	SPECULAR = 0.3;
 }

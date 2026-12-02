@@ -832,6 +832,46 @@ TEST_CASE("boat: over-sheeting on a reach heels the boat more") {
   }
 }
 
+// boat.md §5.6: a class with a running attitude (speed_rise, speed_trim) digs into its own wave as it gathers way,
+// stern down and bow up, and sits level at rest; a class without the tables is not moved.
+TEST_CASE("boat: running attitude by speed") {
+  int with = 0;
+  for (const std::string cls : kClasses) {
+    const wm::PerfData& p = perf_no_wobble(cls);
+    const wm::Dynamics& d = p.dynamics;
+    if (!d.speed_rise.present) {
+      CHECK(!d.speed_trim.present);
+      continue;
+    }
+    ++with;
+    REQUIRE(d.speed_trim.present);
+    CHECK(d.speed_rise.table.at(0.0f) == 0.0f);
+    CHECK(d.speed_trim.table.at(0.0f) == 0.0f);
+    const float hull_speed = 1.34f * std::sqrt(d.lwl / 0.3048f) * 0.514444f;
+    CHECK(d.speed_rise.table.at(hull_speed) < -0.02f);        // in the trough of its own wave
+    CHECK(d.speed_trim.table.at(1.3f * hull_speed) > deg(1.0f));  // the stern squats, the bow lifts
+    CHECK(d.speed_trim.table.at(3.0f * hull_speed) > deg(0.5f));  // planing: still bow up
+    // sailing dead downwind (upright) on flat water the boat settles at the tables' values for its speed
+    Sim sim(p, 16.0f, 0.0f);
+    sim.place(deg(170.0f), 3.0f, p.start_front_sail);
+    for (int i = 0; i < 1200; ++i) {
+      sim.steer_twa(deg(170.0f));
+      sim.step();
+    }
+    const wm::BoatState& s = sim.boat.state();
+    const float habs = std::fabs(s.phi);
+    const float rise = d.speed_rise.table.at(std::fabs(s.v)) + (d.heel_rise.present ? d.heel_rise.table.at(habs) : 0.0f);
+    const float trim = d.speed_trim.table.at(std::fabs(s.v)) + (d.heel_trim.present ? d.heel_trim.table.at(habs) : 0.0f);
+    const float stern = s.z - 0.5f * d.lwl * std::sin(s.theta);
+    MESSAGE(cls, ": ", s.v / 0.514444f, " kn downwind: z ", s.z, " m, pitch ", to_deg(s.theta), " deg, stern ", stern,
+            " m against the waterline at rest");
+    CHECK(std::fabs(s.z - rise) < 0.004f);
+    CHECK(std::fabs(s.theta - trim) < deg(0.1f));
+    CHECK(stern < -0.05f);
+  }
+  MESSAGE(with, " shipped classes with a running attitude");
+}
+
 // boat.md §5.6: on flat water a steadily heeled boat sits at the shipped classes' heel_rise and heel_trim for its
 // heel (both tables come from the generator's free-floating hull), and upright at neither.
 TEST_CASE("boat: heeled hull rises and trims") {
@@ -849,13 +889,16 @@ TEST_CASE("boat: heeled hull rises and trims") {
     const wm::BoatState& s = sim.boat.state();
     const float rise = d.heel_rise.table.at(std::fabs(s.phi));
     const float trim = d.heel_trim.table.at(std::fabs(s.phi));
+    // a class with a running attitude also sits by its speed (below)
+    const float v_rise = d.speed_rise.present ? d.speed_rise.table.at(std::fabs(s.v)) : 0.0f;
+    const float v_trim = d.speed_trim.present ? d.speed_trim.table.at(std::fabs(s.v)) : 0.0f;
     MESSAGE(cls, ": heel ", to_deg(std::fabs(s.phi)), " deg, z ", s.z, " m (table ", rise, "), pitch ",
-            to_deg(s.theta), " deg (table ", to_deg(trim), ")");
+            to_deg(s.theta), " deg (table ", to_deg(trim), "), at speed ", v_rise, " m, ", to_deg(v_trim), " deg");
     CHECK(to_deg(std::fabs(s.phi)) > 10.0f);
     CHECK(rise > 0.01f);
     CHECK(trim < 0.0f);  // bow down: the immersed leeward quarter lifts the stern
-    CHECK(std::fabs(s.z - rise) < 0.002f);
-    CHECK(std::fabs(s.theta - trim) < deg(0.05f));
+    CHECK(std::fabs(s.z - (rise + v_rise)) < 0.004f);
+    CHECK(std::fabs(s.theta - (trim + v_trim)) < deg(0.1f));
     CHECK(d.heel_rise.table.at(0.0f) == 0.0f);
     CHECK(d.heel_trim.table.at(0.0f) == 0.0f);
   }

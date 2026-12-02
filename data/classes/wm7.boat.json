@@ -18,7 +18,8 @@
     "stem_x": 3.455,
     "transom_x": -3.745,
     "max_beam_station": 0.38,
-    "bow_fineness": 1.7
+    "bow_fineness": 1.7,
+    "running_attitude": true
   },
   "keel": {
     "type": "fin_bulb",

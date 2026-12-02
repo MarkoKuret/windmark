@@ -54,6 +54,8 @@ struct Dynamics {
   // boat.md §5.6: how the heeled hull floats, optional (absent 0)
   OptionalTable heel_rise;  // (heel_abs) -> m
   OptionalTable heel_trim;  // (heel_abs) -> rad, + bow up
+  OptionalTable speed_rise;  // (boat_speed_abs) -> m: how the hull sits at speed (boat.md §5.6)
+  OptionalTable speed_trim;  // (boat_speed_abs) -> rad, + bow up
   // Sideways drift (boat.md §4, §6.4): optional, both or neither; absent, the boat never drifts sideways.
   bool has_drift = false;
   float drift_grip = 0.0f;    // keel grip: grip speed over the drift speed

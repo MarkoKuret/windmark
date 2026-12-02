@@ -144,11 +144,16 @@ void Boat::step(const BoatEnv& env) {
   const float heel_abs = std::fabs(s_.phi);
   const float heel_rise = d.heel_rise.present ? d.heel_rise.table.at(heel_abs) : 0.0f;
   const float heel_trim = d.heel_trim.present ? d.heel_trim.table.at(heel_abs) : 0.0f;
-  s_.z = s_.z + k.heave_a * (((hs.hm + d.waterline_offset) + heel_rise) - s_.z);
+  // how the hull sits at speed: it sinks into the trough of its own wave and squats by the stern, then planes
+  const float v_abs = std::fabs(s_.v);
+  const float speed_rise = d.speed_rise.present ? d.speed_rise.table.at(v_abs) : 0.0f;
+  const float speed_trim = d.speed_trim.present ? d.speed_trim.table.at(v_abs) : 0.0f;
+  s_.z = s_.z + k.heave_a * ((((hs.hm + d.waterline_offset) + heel_rise) + speed_rise) - s_.z);
   const float wk = 0.4f + s_.tws * 0.0388769f;
   s_.wobble_phase = wrap_2pi(s_.wobble_phase + (d.wobble_freq * wk) * DT);
   const float theta_target =
-      (d.wave_pitch_gain * hs.wave_pitch + (d.wobble_pitch * wk) * wm_sin(s_.wobble_phase)) + heel_trim;
+      ((d.wave_pitch_gain * hs.wave_pitch + (d.wobble_pitch * wk) * wm_sin(s_.wobble_phase)) + heel_trim) +
+      speed_trim;
   s_.theta_rate = k.pitch_k2 * s_.theta_rate + k.pitch_k1 * (theta_target - s_.theta);
   s_.theta = s_.theta + s_.theta_rate * DT;
 

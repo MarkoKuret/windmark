@@ -1,10 +1,10 @@
 ---
 id: WM-062
 title: 'Decide: hand-shape the kites'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-09-25 21:39'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-06 21:02'
 labels:
   - decide-later
 dependencies:
@@ -28,4 +28,6 @@ Owner (2026-09-25): the kites are still too big at the foot and the curves are a
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-08 recommendation: close as superseded: kite-ac (2026-11-07) measured kites on all classes; hand shaping only if the owner still dislikes a specific kite.
+
+2026-12-06: closed after the WM-235 sweep (done in code or replaced: see WM-235 notes).
 <!-- SECTION:NOTES:END -->

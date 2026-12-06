@@ -3,11 +3,11 @@ id: WM-165
 title: >-
   Boats: wm21 classic 12 Metre style (long overhangs, low freeboard, tall rig,
   symmetric kite)
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-10-17 09:53'
-updated_date: '2026-12-06 17:37'
+updated_date: '2026-12-06 21:02'
 labels:
   - boats
 dependencies: []
@@ -32,4 +32,6 @@ Boatgen additions (wm7, wm12, test_sym output byte-identical): hull.counter_heig
 Open: the VPP takes the static LWL, so the overhangs give no extra sailing length when heeled; upwind speeds sit about 1 kn under real boats of the type. AI fleet of ten wm21 (core race_trace with wm21 swapped in): 4 to 6 of 10 finish, most of the rest DSQ 44.2-late (penalty turns take 70 to 120 s against the 120 s deadline); wm7/wm12 fleet 9 to 10 of 10. The shared symmetric-kite set shape needs to fly this deep kite far forward of the forestay (being fixed elsewhere).
 
 2026-12-06: look goal replaced by WM-238 (1980s America's Cup 12 Metre racer).
+
+2026-12-06: closed after the WM-235 sweep (done in code or replaced: see WM-235 notes).
 <!-- SECTION:NOTES:END -->

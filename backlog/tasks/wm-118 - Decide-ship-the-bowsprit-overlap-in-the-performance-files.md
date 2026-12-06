@@ -1,10 +1,10 @@
 ---
 id: WM-118
 title: 'Decide: ship the bowsprit overlap in the performance files'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-06 13:27'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-06 21:02'
 labels:
   - decide-later
 dependencies: []
@@ -21,4 +21,6 @@ ordinal: 138000
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-08 recommendation: ship the sprit (realistic overlap) and fix the stuck boat in the AI, rather than dropping it.
+
+2026-12-06: closed after the WM-235 sweep (done in code or replaced: see WM-235 notes).
 <!-- SECTION:NOTES:END -->

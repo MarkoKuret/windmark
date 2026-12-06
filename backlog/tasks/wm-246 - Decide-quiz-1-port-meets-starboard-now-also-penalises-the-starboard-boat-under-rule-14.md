@@ -6,9 +6,8 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06 19:18'
-updated_date: '2026-12-06 20:22'
+updated_date: '2026-12-06 21:02'
 labels:
-  - beta
   - decide-later
   - marketing
 dependencies: []

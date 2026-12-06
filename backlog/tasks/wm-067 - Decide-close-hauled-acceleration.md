@@ -1,10 +1,10 @@
 ---
 id: WM-067
 title: 'Decide: close-hauled acceleration'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-09-29 11:55'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-06 21:02'
 labels:
   - decide-later
 dependencies: []
@@ -27,4 +27,6 @@ Owner (2026-09-29): close-hauled acceleration from the VPP is low near the no-go
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-08 recommendation: decide with WM-043: raise only through the same physical handling fix, no separate boost.
+
+2026-12-06: closed after the WM-235 sweep (done in code or replaced: see WM-235 notes).
 <!-- SECTION:NOTES:END -->

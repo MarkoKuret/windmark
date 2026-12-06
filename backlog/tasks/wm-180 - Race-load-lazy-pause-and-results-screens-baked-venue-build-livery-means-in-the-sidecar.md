@@ -3,10 +3,10 @@ id: WM-180
 title: >-
   Race load: lazy pause and results screens, baked venue build, livery means in
   the sidecar
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-17 14:33'
-updated_date: '2026-11-07 19:37'
+updated_date: '2026-12-06 21:02'
 labels: []
 dependencies: []
 priority: low
@@ -28,4 +28,6 @@ Measured 2026-10-17 at scene build: pause menu plus results screens 222 ms (load
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-07 (branch loading, with WM-206): pause menu card and settings panel, and the results screen's controls, built on first open. Race build before/after in PERFORMANCE.md 'Loading behind the fade': Start race 518 to 468 ms, Race again 466 to 408 ms, cold 1190 to 1108 ms (headless). Left: the venue build baked per venue (about 215 ms), the livery texture means in the sidecar (part of the 105 ms of boat views), the cloth tiles to compress mode 2 (A9a), and the pause and results scripts still compile with the scene on a cold start (120 to 175 ms when nothing loaded them).
+
+2026-12-06: closed after the WM-235 sweep (done in code or replaced: see WM-235 notes).
 <!-- SECTION:NOTES:END -->

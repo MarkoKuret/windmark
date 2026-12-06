@@ -1,10 +1,10 @@
 ---
 id: WM-054
 title: 'AI: tune to the ai.md fleet targets'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-09-25 19:18'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 21:02'
 labels:
   - core
   - after-beta
@@ -44,4 +44,6 @@ Owner (2026-09-29): AI boats are OK for now; postponed. Keep this task as the li
 2026-10-05 (after WM-095): data/perf not yet regenerated with collision.sprit (wm7 1.65 m, wm12 1.85 m), so the rule's sprit overlap is dormant. With the sprit regenerated, 'ten Intermediate boats, five seeds' fails stuck_max 118.6 s > 60 s (a boat pinned at the windward mark until the 120 s penalty deadline). Regenerate perf (vpp with --physics game/generated/boats/<id>.physics.json) as part of this AI fix.
 
 2026-10-17: branch park/ai-pinned-tack deleted. WM-160 fixed the rule-13 lockout at its root, so make_room is not needed. Still open: past the layline on a reach, the boat turns through the wind on the helm or loops round instead of tacking (ai.md 4.2 part of e5fbf79); redo small on main if seen.
+
+2026-12-06: closed after the WM-235 sweep (done in code or replaced: see WM-235 notes).
 <!-- SECTION:NOTES:END -->

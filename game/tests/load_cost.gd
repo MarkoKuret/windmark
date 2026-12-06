@@ -76,7 +76,7 @@ func _build() -> Node:
 	var g := GameSetup.new()
 	g.mode = "free" if which == "free" else "race"
 	g.fleet_size = 1 if which == "free" else fleet
-	g.ai_level = "intermediate"
+	g.ai_level = "medium"
 	g.seed = 7
 	sc.setup = g
 	sc.sim_kind = sc.SimKind.CORE

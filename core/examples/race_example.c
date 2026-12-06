@@ -610,7 +610,7 @@ static wm_world* ai_world(const ai_files* f) {
   if (!check(wm_world_create(&ws, f->venue, &w), "AI world")) return NULL;
   for (int i = 0; i < N_AI - 1; ++i) {
     int32_t idx = -1;
-    if (!check(wm_world_add_ai_boat(w, f->perf, i % 2 == 0 ? WM_AI_EXPERT : WM_AI_INTERMEDIATE, 0, &idx), "AI boat")) {
+    if (!check(wm_world_add_ai_boat(w, f->perf, i % 2 == 0 ? WM_AI_HARD : WM_AI_MEDIUM, 0, &idx), "AI boat")) {
       wm_world_free(w);
       return NULL;
     }

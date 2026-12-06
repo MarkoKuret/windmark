@@ -1059,7 +1059,7 @@ func test_main_menu() -> void:
 	q.rows["class_id"].set_value("wm12", true)
 	t.ok(q.rows["livery"].choices == MenuData.ids(MenuData.liveries("wm12")), "the sail number list follows the class")
 	q.rows["livery"].set_value("nightjar", true)
-	q.rows["ai_level"].set_value("pro", true)
+	q.rows["ai_level"].set_value("hard", true)
 	q.rows["wind_kn"].set_value(15.0, true)
 	q.rows["wind_from_deg"].set_value(90.0, true)
 	q.start_button.grab_focus()
@@ -1068,7 +1068,7 @@ func test_main_menu() -> void:
 	await process_frame
 	var g := GameSetup.current()
 	t.ok(g.mode == "race" and g.class_id == "wm12" and g.venue == "practice_waters", "GameSetup: race, wm12, venue")
-	t.ok(g.course == "practice_waters/example_wl" and g.fleet_size == fleet + 2 and g.ai_level == "pro",
+	t.ok(g.course == "practice_waters/example_wl" and g.fleet_size == fleet + 2 and g.ai_level == "hard",
 		"GameSetup: course, fleet, AI level")
 	t.ok(g.livery == "nightjar", "GameSetup: the chosen boat")
 	t.near(g.wind_kn, 15.0, 1e-9, "GameSetup: wind speed")
@@ -1312,7 +1312,7 @@ func test_race_card() -> void:
 	t.ok(absf(q.course_map.wind_from_deg - 90.0) < 1e-6 and absf(q.course_map.wind_kn - 18.0) < 1e-6
 		and q.course_map.points["w"].x > 600.0, "the map follows the wind rows")
 	q.rows["fleet_size"].set_value(12.0, true)
-	q.rows["ai_level"].set_value("pro", true)
+	q.rows["ai_level"].set_value("hard", true)
 	# the course's name says "2 laps": the caption gives the legs alone (menus.md §1.1.1)
 	t.ok(q.course_map.caption == "6 legs", "course caption: %s" % q.course_map.caption)
 	var island := SetupPanel.caption_for({"name": "Round the island", "sequence": [{}, "lap", {}]})
@@ -1930,6 +1930,21 @@ func test_touches() -> void:
 	t.ok(not m.buttons["continue"].visible and not m.can_continue(), "hidden when the setup cannot start")
 	m.settings.last_setup["course"] = "practice_waters/example_wl"
 	m._refresh_continue()
+	# a setup saved under the old level names reads as the new three (menus.md §1, ai.md §13)
+	m.settings.last_setup["ai_level"] = "pro"
+	GameSetup.next = null
+	m.continue_last()
+	t.ok(GameSetup.current().ai_level == "hard", "Continue: a saved Pro level loads as Hard: %s"
+		% GameSetup.current().ai_level)
+	m.open_page("quick")
+	await process_frame
+	t.ok(str(m.quick.rows["ai_level"].value) == "hard", "the Race step: a saved Pro level shows Hard: %s"
+		% m.quick.rows["ai_level"].value)
+	m.quick.load_from({"ai_level": "intermediate"})
+	t.ok(str(m.quick.rows["ai_level"].value) == "medium", "a saved Intermediate level shows Medium: %s"
+		% m.quick.rows["ai_level"].value)
+	m.close_page()
+	m.settings.last_setup["ai_level"] = "easy"
 	# the sounds on the ui bus
 	var snd := m.sounds
 	t.ok(snd._players.values().all(func(p: AudioStreamPlayer) -> bool: return p.bus == "ui" and p.stream != null),

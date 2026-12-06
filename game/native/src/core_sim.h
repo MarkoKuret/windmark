@@ -54,7 +54,7 @@ class CoreSim : public godot::RefCounted {
   bool protest(int64_t boat);
   static godot::PackedByteArray encode_input(double h_cmd, double sheet_cmd, int64_t sail_req, int64_t flags);
 
-  // AI skippers (ai.md; levels 0 easy, 1 intermediate, 2 expert, 3 pro)
+  // AI skippers (ai.md; levels 0 easy, 1 medium, 2 hard; 3, the old pro, reads as hard)
   int64_t add_ai_boat(const godot::String& perf_path, int64_t level, bool speed_only);
   bool ai_add(int64_t boat, int64_t level, bool speed_only);
   bool ai_take_over(int64_t boat);

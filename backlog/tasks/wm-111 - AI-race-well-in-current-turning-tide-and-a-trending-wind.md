@@ -5,11 +5,10 @@ status: In Progress
 assignee:
   - '@ai-current'
 created_date: '2026-10-06 08:27'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 19:06'
 labels:
   - venues
   - ai
-  - beta
 dependencies:
   - WM-107
   - WM-108
@@ -32,5 +31,5 @@ The AI has never raced in current or a steady wind rotation. Check and fix layli
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Owner 2026-10-06: the AI may know everything (tidal stream everywhere, the briefing trend) in every weather mode, Random included. No separate Stream tag.
+WM-236 sweep, 200 races each, three levels: Solent flood 99.5 % finished, 5 races with a boat pinned > 30 s; ebb 98.8 %, 12; slack 99.2 %, 3; Fremantle 99.2 %, 4 (before 1, 10, 2, 2). Remaining pins are boats held on a buoy by the stream; AC1 still open.
 <!-- SECTION:NOTES:END -->

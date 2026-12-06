@@ -181,10 +181,9 @@ void return_and_start(AC& x, AB& a, const Me& m, const Line& l) {
 
 }  // namespace
 
-float time_to_spot(const AB& a, const Me& m, Vec2 spot, float psi_app) {
+float time_to_spot(const Me& m, Vec2 spot) {
   // §5.5 with the boat's own acceleration law (boat.md §5.8): from rest the rate blends from accel_rest to accel
   // at half the target speed; sails let fly take about 2 s to come in.
-  (void)psi_app;
   const float v0 = max(0.0f, m.s.v);
   const float turn_radius = m.b.perf().dynamics.turn_radius_full;
   const float th_a = approach_twa(m, spot);
@@ -216,13 +215,12 @@ float time_to_spot(const AB& a, const Me& m, Vec2 spot, float psi_app) {
     xx = xx + vg * 0.1f;
     t = t + 0.1f;
   }
-  (void)a;
   return t;
 }
 
 // The go decision's estimate: the boat reaches the table speed later than the tables alone say (the trim settles,
 // the heading wanders), so a margin that errs on the early side, which the final approach takes off by letting fly.
-float time_to_spot_go(const AB& a, const Me& m, Vec2 spot) { return 1.1f * time_to_spot(a, m, spot, 0.0f) + 2.0f; }
+float time_to_spot_go(const Me& m, Vec2 spot) { return 1.1f * time_to_spot(m, spot) + 2.0f; }
 
 // §5.4 staying near S: sail back to it when more than 2 L away (slowing on the way in), else park on starboard
 // close-hauled with the sails let fly. The way back never tacks (sail_to_point turns through a gybe).
@@ -300,7 +298,7 @@ void prestart(AC& x, AB& a, const Me& m) {
   }
   if (!a.go) {
     if (t >= -75.0f) {
-      const float t_run = time_to_spot_go(a, m, spot);
+      const float t_run = time_to_spot_go(m, spot);
       if (-t <= t_run + 1.0f + a.e_start) {
         a.go = true;
         a.loop = false;
@@ -328,7 +326,7 @@ void prestart(AC& x, AB& a, const Me& m) {
   // Not above close-hauled on starboard, whatever the current asks.
   if (wrap_pi(m.twd - psi) < m.theta_up + 2.0f * DEG) psi = heading_for(m.twd, m.theta_up + 2.0f * DEG);
   if (v_dist(m.c, spot) < 2.0f * m.L) psi = heading_for(m.twd, m.theta_up + 2.0f * DEG);
-  const float t_run = time_to_spot(a, m, spot, psi_app);
+  const float t_run = time_to_spot(m, spot);
   const float want = (-t) + a.e_start;  // arrival time wanted, from now
   const float early = want - t_run;
   if (early > 1.0f) a.let_fly = true;

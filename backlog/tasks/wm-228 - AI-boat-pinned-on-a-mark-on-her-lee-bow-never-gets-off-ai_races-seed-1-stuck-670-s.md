@@ -3,13 +3,12 @@ id: WM-228
 title: >-
   AI: boat pinned on a mark on her lee bow never gets off (ai_races seed 1,
   stuck 670 s)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-10 12:24'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 19:06'
 labels:
   - ai
-  - beta
 dependencies: []
 priority: high
 ordinal: 242000
@@ -23,5 +22,11 @@ With the performance tables of WM-223 the ai_races fleet test (label ai_long) fa
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 ai_races passes with the WM-223 tables (stuck_max <= 60 on seeds 1 to 5)
+- [x] #1 ai_races passes with the WM-223 tables (stuck_max <= 60 on seeds 1 to 5)
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Root cause: the pinch-and-let-fly fallback held her at 0.5 m/s beside the mark until the drift put her on it head to wind, a state no control leaves (probed every fixed control 60 s). No let fly with the mark to leeward (ai.md 6.4). ai_races passes: stuck max 15 s on seeds 1-5 (was 670). WM-236.
+<!-- SECTION:NOTES:END -->

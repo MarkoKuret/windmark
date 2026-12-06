@@ -31,7 +31,7 @@ class Boat:
 	var auto_trim := true
 	## hold, ai or player
 	var helm := "hold"
-	var ai_level := "intermediate"
+	var ai_level := "medium"
 	## a boat id of the class's livery file, "": the fleet rule
 	var livery := ""
 	## hold boats: course changes during the clip, {t (s of clip time), tack (+1/-1), twa (rad)} in order of t
@@ -218,10 +218,11 @@ static func _parse_boat(d: Variant, i: int, why: Array) -> Boat:
 	if hm == "player" and i != 0:
 		return _bad(why, at + ".helm", "only boat 0 can be the player's")
 	b.helm = hm
-	var lv: Variant = d.get("ai_level", "intermediate")
-	if not lv is String or not CoreSimSource.AI_LEVELS.has(lv):
+	var lv: Variant = d.get("ai_level", "medium")
+	# the old names still read (data_format.md, ai.md §13): intermediate as medium, expert and pro as hard
+	if not lv is String or not (CoreSimSource.AI_LEVELS.has(lv) or CoreSimSource.OLD_AI_LEVELS.has(lv)):
 		return _bad(why, at + ".ai_level", "one of %s" % ", ".join(CoreSimSource.AI_LEVELS))
-	b.ai_level = lv
+	b.ai_level = CoreSimSource.ai_level_name(lv)
 	if d.has("livery"):
 		if not _is_id(d["livery"]):
 			return _bad(why, at + ".livery", "a boat id of the class's livery file")

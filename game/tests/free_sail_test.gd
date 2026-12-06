@@ -37,7 +37,7 @@ func _scene(race: bool, fleet: int, course := "practice_waters/example_wl") -> N
 	sc.set("race_mode", race)
 	sc.set("course", course)
 	sc.set("fleet_size", fleet)
-	sc.set("ai_level", "expert")
+	sc.set("ai_level", "hard")
 	sc.set("with_pause_menu", false)
 	sc.set("with_results", false)
 	sc.set("apply_settings", false)

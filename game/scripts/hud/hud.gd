@@ -817,7 +817,7 @@ func _race_frame() -> void:
 		results_title = "Results" if r.results_final else "Provisional results"
 
 
-## the ranking list as text rows (tests, previews): "2  12  Nora  [AI · Expert]  +45 m  "
+## the ranking list as text rows (tests, previews): "2  12  Nora  [AI · Hard]  +45 m  "
 func ranking_text() -> Array[String]:
 	var out: Array[String] = []
 	for rw in race.ranking_rows():

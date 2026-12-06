@@ -300,8 +300,9 @@ WM_API void wm_world_set_controller(wm_world* w, wm_controller_fn fn, void* user
  * between ticks, so an AI boat's own controls win over queued ones: hosts send no input for a boat an AI sails.
  * Deterministic: they read only the world and draw from the AI RNG streams with the race seed. */
 
-/* ai.md §13 levels. */
-enum { WM_AI_EASY = 0, WM_AI_INTERMEDIATE, WM_AI_EXPERT, WM_AI_PRO };
+/* ai.md §13 levels: Easy, Medium, Hard. The functions taking a level also accept the old values of the four
+ * levels before (3, Pro, as Hard; 1 and 2 were Intermediate and Expert, now Medium and Hard). */
+enum { WM_AI_EASY = 0, WM_AI_MEDIUM, WM_AI_HARD };
 /* ai.md §15 tactic reasons, in the spec's order. */
 enum { WM_AI_TACTIC_NONE = 0, WM_AI_TACTIC_START, WM_AI_TACTIC_ROUNDING, WM_AI_TACTIC_KEEP_CLEAR,
        WM_AI_TACTIC_EMERGENCY, WM_AI_TACTIC_BAD_AIR, WM_AI_TACTIC_COVER, WM_AI_TACTIC_SHIFT, WM_AI_TACTIC_PRESSURE,
@@ -315,12 +316,12 @@ WM_API float wm_ai_performance_scale(int32_t level);
  * performance_scale; auto trim and the class's start sail. */
 WM_API void wm_ai_entry_init(wm_boat_entry* e, const wm_perf* perf, int32_t level);
 /* Adds a boat from wm_ai_entry_init and has an AI of `level` sail it (wm_world_ai_add). `speed_only`: the
- * decisions of Intermediate with the level's performance_scale (ai.md §13). Same rules as wm_world_add_boat. */
+ * decisions of Medium with the level's performance_scale (ai.md §13). Same rules as wm_world_add_boat. */
 WM_API wm_status wm_world_add_ai_boat(wm_world* w, const wm_perf* perf, int32_t level, int32_t speed_only,
                                       int32_t* index);
 /* Boat `boat` is sailed by an AI of this level from the next step on (any boat already added). */
 WM_API wm_status wm_world_ai_add(wm_world* w, int32_t boat, int32_t level, int32_t speed_only);
-/* ai.md §14: an AI at Intermediate decisions takes a boat over as it is (a disconnected human; its
+/* ai.md §14: an AI at Medium decisions takes a boat over as it is (a disconnected human; its
  * performance_scale stays), and release hands it back to its host. */
 WM_API wm_status wm_world_ai_take_over(wm_world* w, int32_t boat);
 WM_API wm_status wm_world_ai_release(wm_world* w, int32_t boat);

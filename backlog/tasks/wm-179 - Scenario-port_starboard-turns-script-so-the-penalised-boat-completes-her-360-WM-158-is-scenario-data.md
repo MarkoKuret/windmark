@@ -3,12 +3,11 @@ id: WM-179
 title: >-
   Scenario: port_starboard turns script so the penalised boat completes her 360
   (WM-158 is scenario data)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-17 14:33'
-updated_date: '2026-12-06 17:28'
-labels:
-  - beta
+updated_date: '2026-12-06 18:08'
+labels: []
 dependencies: []
 priority: medium
 ordinal: 203000
@@ -22,5 +21,11 @@ Both boats in port_starboard hold their helm; no AI sails Sirocco, so the 'aband
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The rule10_penalty shot shows a completed 360 and WM-158 is closed or re-scoped
+- [x] #1 The rule10_penalty shot shows a completed 360 and WM-158 is closed or re-scoped
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Sirocco has a turns script (bear away at 19.2 s, then a full circle); penalty at 18.85 s, served at 57.05 s (38.2 s later), scenario_test and shot_test green headless. The shot is not re-rendered (needs a window).
+<!-- SECTION:NOTES:END -->

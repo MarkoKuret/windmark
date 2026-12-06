@@ -94,7 +94,7 @@ var weather_settings := {}
 ## race mode: boats in the race including the player (the rest are AI), the AI level (CoreSimSource.AI_LEVELS),
 ## "speed only" levels (ai.md §13), and `watch`: an AI sails the player's boat too and spectating is on
 @export_range(1, 40) var fleet_size := 1
-@export_enum("easy", "intermediate", "expert", "pro") var ai_level := "intermediate"
+@export_enum("easy", "medium", "hard") var ai_level := "medium"
 @export var ai_speed_only := false
 @export var watch := false
 @export var auto_process := true
@@ -447,7 +447,7 @@ func _apply_setup() -> void:
 	venue = gs.venue
 	course = gs.course
 	fleet_size = clampi(gs.fleet_size, 1, 40) if race_mode else 1
-	ai_level = gs.ai_level
+	ai_level = CoreSimSource.ai_level_name(gs.ai_level)
 	wind_speed_kn = gs.wind_kn
 	wind_from_deg = gs.wind_from_deg
 	weather = gs.weather if gs.mode != "scenario" else ""
@@ -465,7 +465,7 @@ func _apply_setup() -> void:
 
 
 ## Command line after `--` (over GameSetup): `--race` (race mode on `course`; the fleet of GameSetup when no
-## `--fleet`), `--free`, `--fleet=10`, `--level=expert` (easy, intermediate, expert, pro), `--speed-only`,
+## `--fleet`), `--free`, `--fleet=10`, `--level=hard` (easy, medium, hard; the old names map, ai.md §13), `--speed-only`,
 ## `--watch` (an AI sails the player's boat too, spectating on), `--class=wm12`, `--venue=<id>`,
 ## the look flags of DevLook.apply_flag (the look panel's rows, hud.md §18): `--time=HH:MM` and
 ## `--conditions=clear|fair|hazy|overcast` (the light, SkyRig; the venue's look file by default), `--sky=clear|fair|
@@ -509,7 +509,7 @@ func _user_args() -> void:
 			fleet_size = clampi(a.trim_prefix("--fleet=").to_int(), 1, 40)
 			fleet_given = true
 		elif a.begins_with("--level="):
-			ai_level = a.trim_prefix("--level=").to_lower()
+			ai_level = CoreSimSource.ai_level_name(a.trim_prefix("--level="))
 		elif a == "--speed-only":
 			ai_speed_only = true
 		elif a == "--capture-keys":

@@ -54,7 +54,7 @@ inline float filt_a(float tau) { return DT / (tau + DT); }
 
 struct AiSkippers::Boat {
   std::int32_t i = -1;
-  AiLevel level = AiLevel::intermediate;
+  AiLevel level = AiLevel::medium;
   AiLevelParams P;
   bool speed_only = false;
   bool autopilot_only = false;
@@ -91,7 +91,7 @@ struct AiSkippers::Boat {
   ai_detail::Leg leg = ai_detail::Leg::beat;
   std::int32_t leg_step = -1;
   bool speed_build = false;
-  float headed_t = 0.0f, pressure_t = 0.0f;
+  float headed_t = 0.0f;
   float route_t = 0.0f, route_gain = 0.0f;  // §4.7: seconds the other tack has paid, and its gain (s)
   bool route_stay = false;                  // §4.7: this tack first pays
   std::int32_t gate_step = -1, gate_buoy = 0;
@@ -188,7 +188,6 @@ struct AiSkippers::Ctx {
   float now = 0.0f;     // seconds since tick 0
   float t_race = 0.0f;  // race time (negative before the gun)
   bool created = false;
-  std::vector<ShadowSource> snap;               // the other boats' shadows at t_n (built once per tick)
   std::vector<std::vector<const PairRecord*>> pairs_of;  // rules records per boat
   std::vector<float> r_hull;                    // bounding radius of each hull
   const std::vector<std::unique_ptr<AiSkippers::Boat>>* ai = nullptr;

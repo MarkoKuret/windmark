@@ -363,7 +363,7 @@ func hail_state(_boat: int) -> Dictionary:
 	return {}
 
 
-## the AI level sailing boat b ("Expert"; "AI" for a boat an AI took over), "" for a human
+## the AI level sailing boat b ("Hard"; "AI" for a boat an AI took over), "" for a human
 func ai_level(_boat: int) -> String:
 	return ""
 

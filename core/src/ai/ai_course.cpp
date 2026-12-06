@@ -1,6 +1,5 @@
 // Sailing the course (ai.md §4, §6, §7.6, §8, §9, §10) and the decision dispatch.
 #include <cmath>
-#include <string_view>
 
 #include "ai/ai_predict.h"
 #include "ai/ai_steps.h"
@@ -87,25 +86,7 @@ std::int32_t choose_gate(AC& x, AB& a, const Me& m, const CourseStep& st, std::i
     const float rho = rounding_radius(x, a, m, st.marks[k]);
     const float d = v_dist(m.c, G);
     const float tan_d = d > rho ? std::sqrt(d * d - rho * rho) : 0.0f;
-    float score = tan_d / V + 2.0f * static_cast<float>(crowd(G, 4.0f * m.L));
-    // The next leg a beat: prefer the buoy that leaves the boat on the lifted tack. Rounding the buoy with the
-    // rounding direction σ leaves the boat heading away on the tack whose bow turns the same way.
-    const std::int32_t nstep = step + 1;
-    if (nstep < static_cast<std::int32_t>(co.steps.size())) {
-      const Vec2 N = co.steps[static_cast<std::size_t>(nstep)].ref;
-      const float thN = std::fabs(wrap_pi(m.twd - bearing(G, N)));
-      if (thN < m.theta_up + 3.0f * DEG) {
-        const float sigma = st.sides[k] == Side::port ? 1.0f : -1.0f;
-        // A port rounding (anticlockwise) out of a run turns the bow through the wind's left: the boat leaves on
-        // starboard when the next mark is up and to the left of the buoy... read from the exit heading instead.
-        const float opt_s = heading_for(m.twd, m.theta_up), opt_p = heading_for(m.twd, -m.theta_up);
-        const float tan_heading = wrap_2pi(bearing(G, m.c) - sigma * HALF_PI);
-        const float rs = sigma * wrap_pi(tan_heading - opt_s), rp = sigma * wrap_pi(tan_heading - opt_p);
-        const float exit_tack = (rs >= 0.0f && (rp < 0.0f || rs <= rp)) ? 1.0f : -1.0f;
-        const bool lifted = (exit_tack > 0.0f && a.shift >= 3.0f * DEG) || (exit_tack < 0.0f && a.shift <= -3.0f * DEG);
-        if (lifted) score = score - 3.0f;
-      }
-    }
+    const float score = tan_d / V + 2.0f * static_cast<float>(crowd(G, 4.0f * m.L));
     if (score < best) {
       best = score;
       pick = k;
@@ -264,12 +245,12 @@ bool round_mark(AC& x, AB& a, const Me& m, const MarkTarget& t) {
 }
 
 // §4.5 finish aim.
-Vec2 finish_aim(AC& x, AB& a, const Me& m, bool& beat) {
+Vec2 finish_aim(AC& x, AB& a, const Me& m) {
   const CourseStep& st = x.course.steps.back();
   const Vec2 A = x.course.end_a(st), B = x.course.end_b(st);
   const Vec2 mid = v_mid(A, B);
   const float th = std::fabs(wrap_pi(m.twd - bearing(m.c, mid)));
-  beat = th < m.theta_up + 3.0f * DEG;
+  const bool beat = th < m.theta_up + 3.0f * DEG;
   const Vec2 AB_ = v_sub(B, A);
   const float len = max(1.0f, v_len(AB_));
   const float inset = min(0.45f, (m.L + m.B) / len);
@@ -358,23 +339,6 @@ bool penalty_room(AC& x, AB& a, const Me& m, std::int32_t next) {
   return true;
 }
 
-// §7.6 the turn's circle (centre 1.3·R to the side of the turn, radius 1.3·R) is clear of boat j over the next 6 s,
-// j moved on her present course and speed: no hull within `margin` of the circle.
-bool turn_clear_of_boat(AC& x, const Me& m, std::size_t j, float dir_, float R, float margin, float r_own) {
-  const Vec2 C = v_add(m.c, v_scale(right_of(dir(m.s.psi)), dir_ * 1.3f * R));
-  const BoatState& sj = x.w.boat(j).state();
-  const Vec2 vj = v_add(v_scale(dir(sj.psi), max(0.0f, sj.v)),
-                        v_add(Vec2{x.w.env(j).current_x, x.w.env(j).current_y}, x.w.boat(j).drift_velocity()));
-  const Vec2 cur = m.cur;
-  for (std::int32_t k = 0; k <= 6; ++k) {
-    const float tk = static_cast<float>(k);
-    // The circle drifts with the current, as the turning boat does.
-    const Vec2 pj = v_add(x.race.boat(j).c, v_scale(v_sub(vj, cur), tk));
-    if (v_dist(pj, C) < 1.3f * R + r_own + x.r_hull[j] + margin) return false;
-  }
-  return true;
-}
-
 }  // namespace
 
 bool into_rounding_mark(const AB& a, const Me& m, float psi) {
@@ -390,6 +354,7 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
   const BoatRules& br = m.br;
   a.dbg.pen_wait = 0;
   a.pen_prepare = false;
+  const std::int32_t held_block = a.pen_block;  // the last clear-water check's (checked twice a second)
   a.pen_block = -1;
   a.pen_zone = false;
   auto stop = [&]() {
@@ -420,6 +385,18 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
       return false;
     }
     const float t = x.now - a.pen_t0;
+    // A boat taking a penalty keeps clear of all others (rule 21.2): when the engine sees one coming into her
+    // (keep-clear warning or breach, or contact within 2 s), she breaks the turn off and the keeping clear of §7.2
+    // takes over; the turn starts again from the top once it is clear (a big boat's turn lasts 30 to 50 s, longer
+    // than any check before it can see).
+    for (const PairRecord* p : x.pairs_of[static_cast<std::size_t>(a.i)]) {
+      const std::int32_t j = p->i == a.i ? p->j : p->i;
+      if (p->kc_giver == a.i && x.race.racing(static_cast<std::size_t>(j)) &&
+          (p->kc_state != KcState::clear || p->ttc < 2.0f)) {
+        stop();
+        return false;
+      }
+    }
     // In irons: stopped for 4 s. Give up this turn, build speed and start again.
     a.pen_stall_t = m.s.v < 0.3f ? a.pen_stall_t + 2.0f * DT : 0.0f;
     if (a.pen_stall_t > 4.0f || t > 90.0f ||
@@ -436,62 +413,74 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
     if (m.tws > 10.0f * KNOT && m.b.sails().spinnaker_flying() && !m.b.sails().busy()) x.w.drop_front(a.i);
     return true;
   }
-  auto why = [&](const char* reason) {  // the turn waits (for speed or clear water); the reason is for debugging
-    static constexpr const char* kWhy[] = {"man", "zone", "slow", "urgent-boat", "low", "slow2", "nextzone", "boat"};
-    a.dbg.pen_wait = 0;
-    for (std::int32_t k = 0; k < 8; ++k) {
-      if (std::string_view(kWhy[k]) == reason) a.dbg.pen_wait = k + 1;
-    }
+  auto why = [&](AiPenWait reason) {  // the turn waits (for speed or clear water); the reason is for debugging
+    a.dbg.pen_wait = reason;
     a.pen_prepare = true;
     return false;
   };
-  if (a.man != Man::straight) return why("man");
+  if (a.man != Man::straight) return why(kPenManoeuvre);
   // Direction: on a beat or a reach luff into a tack, on a run bear away into a gybe. In a match race the turn only
   // counts outside the zones of the next mark and the last one rounded: stay clear of them by the turn's diameter,
-  // turning the other way if only that keeps the turn out of them.
+  // turning the other way if only that keeps the turn out of them. In a fleet race either way counts: the other way
+  // when only that one is clear of the boats around.
   float dir_ = leg == Leg::run ? -m.tack : m.tack;
   if (zones) {
     if (!turn_clear_of_zones(x, m, next, dir_, R)) dir_ = -dir_;
     if (!turn_clear_of_zones(x, m, next, dir_, R)) {
       a.pen_zone = true;
-      return why("zone");
+      return why(kPenZone);
     }
   }
-  // Urgent from 45 s before the deadline (the turn must be completed by then, rules.md §9.4; it takes 10 to 25 s):
-  // then only the zones, a minimum of way and an immediate collision risk hold it back.
-  const bool urgent = br.deadline_s >= 0.0f && br.deadline_s < 45.0f;
+  // Urgent once the time left to the deadline (the turn must be completed by then, rules.md §9.4) is short against
+  // the turn's own length: a circle at the turn's helm, 2πR at the present speed, twice over for the speed it loses
+  // and the boats in the way, and never later than 45 s before it. A small keelboat's turn takes 10 to 15 s; a big
+  // one's 30 to 50 s, so she gets on with it sooner. Then only the zones, a minimum of way and an immediate collision
+  // risk hold it back.
   const float V = polar_speed(a, m, std::fabs(m.twa));
-  if (m.s.v < (urgent ? 0.4f : 0.75f) * V && x.now < a.low_until + 8.0f) return why("slow");
-  const float r_own = x.r_hull[static_cast<std::size_t>(a.i)];
-  if (urgent) {
-    for (std::size_t j = 0; j < x.w.boat_count(); ++j) {
-      if (static_cast<std::int32_t>(j) == a.i || !x.race.racing(j)) continue;
-      if (!turn_clear_of_boat(x, m, j, dir_, R, 0.0f, r_own)) {
-        a.pen_block = static_cast<std::int32_t>(j);
-        return why("urgent-boat");
+  const float t_turn = TWO_PI * R / max(0.7f * V, 1.0f);  // at the speed she turns with, not a slow moment's
+  const bool urgent = br.deadline_s >= 0.0f && br.deadline_s < max(45.0f, 2.0f * t_turn + 10.0f);
+  // Never from rest: a turn started without way stalls head to wind.
+  if (m.s.v < 0.4f * V || (m.s.v < 0.75f * V && x.now < a.low_until + 8.0f)) return why(kPenSlow);
+  // The first boat in the way of a turn in direction d (urgent: inside its circle soon; else also within 3 L ahead).
+  const Vec2 f = dir(m.s.psi);
+  auto blocked_by = [&](float d) -> std::int32_t {
+    // The turn's own track against the boats around over its first 6 s, with half a length to spare unless urgent
+    // (a boat across the circle has gone by the time she gets there; the whole circle clear of a fleet of big boats
+    // rarely comes in time). Not urgent, nobody within 3 L ahead either.
+    if (!urgent) {
+      for (std::size_t j = 0; j < x.w.boat_count(); ++j) {
+        if (static_cast<std::int32_t>(j) == a.i || !x.race.racing(j)) continue;
+        const Vec2 cj = x.race.boat(j).c;
+        if (v_dist(cj, m.c) < 3.0f * m.L + x.r_hull[j] && v_dot(v_sub(cj, m.c), f) > 0.0f) {
+          return static_cast<std::int32_t>(j);
+        }
       }
     }
-  } else {
-    if (x.now < a.low_until) return why("low");
-    if (m.s.v < 0.75f * V) return why("slow2");
+    return penalty_turn_blocked(x, a, m, d, penalty_helm(m), urgent ? 0.0f : 0.5f * m.L);
+  };
+  if (!urgent) {
+    if (x.now < a.low_until) return why(kPenLow);
+    if (m.s.v < 0.75f * V) return why(kPenSlow2);
     // Match race: not so close to the next zone that the turn could not be completed before it (about 20 s of
     // sailing).
     if (zones && next > 0 && next < static_cast<std::int32_t>(x.course.steps.size()) - 1 &&
         near_zone(x, m, next, 2.0f * R + 20.0f * max(1.0f, m.s.v))) {
-      return why("nextzone");
+      return why(kPenNextZone);
     }
-    // Clear of other boats: none within 1.5 L of the turn's reach, or 3 L ahead.
-    const Vec2 f = dir(m.s.psi);
-    for (std::size_t j = 0; j < x.w.boat_count(); ++j) {
-      if (static_cast<std::int32_t>(j) == a.i || !x.race.racing(j)) continue;
-      const Vec2 cj = x.race.boat(j).c;
-      const float d = v_dist(cj, m.c);
-      if (!turn_clear_of_boat(x, m, j, dir_, R, 0.5f * m.L, r_own) ||
-          (d < 3.0f * m.L + x.r_hull[j] && v_dot(v_sub(cj, m.c), f) > 0.0f)) {
-        a.pen_block = static_cast<std::int32_t>(j);
-        return why("boat");
-      }
-    }
+  }
+  // The clear-water check predicts every boat around; twice a second is enough (it costs the most of any check).
+  if (((x.n + static_cast<std::uint32_t>(a.i)) % 10u) != 0u) {
+    a.pen_block = held_block;
+    return why(urgent ? kPenUrgentBoat : kPenBoat);
+  }
+  std::int32_t blk = blocked_by(dir_);
+  if (blk != -1 && !zones && blocked_by(-dir_) == -1) {
+    dir_ = -dir_;
+    blk = -1;
+  }
+  if (blk != -1) {
+    a.pen_block = blk >= 0 ? blk : -1;
+    return why(urgent ? kPenUrgentBoat : kPenBoat);
   }
   // Start: on a beat or a reach luff into a tack, on a run bear away into a gybe.
   a.pen_on = true;
@@ -559,21 +548,6 @@ float route_time(AC& x, const AB& a, const Me& m, Vec2 R, bool beat, float s, fl
   return T1 + T2;
 }
 
-// Mean clean wind speed sampled along a heading (§3.3 reading the water).
-float read_track(AC& x, const AB& a, const Me& m, float psi) {
-  const WindField& wf = x.w.wind();
-  const WindTick& wt = wf.current_tick();
-  const Vec2 d = dir(psi);
-  float sum = 0.0f;
-  std::int32_t n = 0;
-  for (float r = 100.0f; r <= a.P.r_read + 0.5f; r = r + 100.0f) {
-    const Vec2 p = v_add(m.c, v_scale(d, r));
-    sum = sum + wf.wind_clean(wt, p.x, p.y).speed;
-    ++n;
-  }
-  return n > 0 ? sum / static_cast<float>(n) : 0.0f;
-}
-
 // §8: the source's peak blanket loss scaled to the threshold.
 float bad_threshold(AC& x, std::int32_t src) {
   const wm::Boat& b = x.w.boat(static_cast<std::size_t>(src));
@@ -581,50 +555,17 @@ float bad_threshold(AC& x, std::int32_t src) {
   return 0.35f * (b.sails().spinnaker_flying() ? p.blanket_depth_spinnaker : p.blanket_depth);
 }
 
-// §8 anticipation cost of sailing on a heading for 15 s.
-float anticipation_cost(AC& x, const AB& a, const Me& m, float psi, float d_bad) {
-  const float V = max(1.0f, m.s.v);
-  const Vec2 p = v_add(m.c, v_scale(dir(psi), 15.0f * V));
-  return 5.0f * predicted_deficit(x, a, p) / d_bad;
-}
-
-// §9 cover: returns true (and tacks) when covering asks for a tack now.
-bool cover(AC& x, AB& a, const Me& m, bool beat, Vec2 R) {
-  if (a.P.cover == AiCover::none) return false;
-  const bool match = x.race.race_type() == RaceType::match;
-  if (!match && a.P.cover != AiCover::all) return false;
+// §9 cover (a match race leader): returns true (and tacks or gybes) when covering asks for it now.
+bool cover(AC& x, AB& a, const Me& m, bool beat) {
+  if (!a.P.cover || x.race.race_type() != RaceType::match) return false;
   const std::size_t i = static_cast<std::size_t>(a.i);
-  const float D_me = m.rb.D;
   std::int32_t opp = -1;
-  float best = 1e30f;
-  if (match) {
-    for (std::size_t j = 0; j < x.w.boat_count() && j < 2; ++j) {
-      if (j != i && x.race.racing(j)) opp = static_cast<std::int32_t>(j);
-    }
-    if (opp < 0) return false;
-    const RaceBoat& o = x.race.boat(static_cast<std::size_t>(opp));
-    if (!(o.next == m.rb.next && o.D > D_me && o.D - D_me < 12.0f * m.L)) return false;
-  } else {
-    if (!beat || m.rb.rank > 3) return false;
-    // The last beat: no later step's leg is a beat.
-    bool last_beat = true;
-    const Vec2 w = dir(x.race.twd_mean());
-    for (std::size_t k = static_cast<std::size_t>(m.rb.next) + 1; k < x.course.steps.size(); ++k) {
-      const Vec2 d = v_sub(x.course.steps[k].ref, x.course.steps[k - 1].ref);
-      if (v_dot(d, w) > 0.707f * v_len(d)) last_beat = false;
-    }
-    if (!last_beat) return false;
-    for (std::size_t j = 0; j < x.w.boat_count(); ++j) {
-      if (j == i || !x.race.racing(j)) continue;
-      const RaceBoat& o = x.race.boat(j);
-      if (o.next != m.rb.next || !(o.D > D_me) || o.D - D_me > 10.0f * m.L) continue;
-      if (o.D - D_me < best) {
-        best = o.D - D_me;
-        opp = static_cast<std::int32_t>(j);
-      }
-    }
-    if (opp < 0) return false;
+  for (std::size_t j = 0; j < x.w.boat_count() && j < 2; ++j) {
+    if (j != i && x.race.racing(j)) opp = static_cast<std::int32_t>(j);
   }
+  if (opp < 0) return false;
+  const RaceBoat& o = x.race.boat(static_cast<std::size_t>(opp));
+  if (!(o.next == m.rb.next && o.D > m.rb.D && o.D - m.rb.D < 12.0f * m.L)) return false;
   const wm::Boat& ob = x.w.boat(static_cast<std::size_t>(opp));
   const float otwa = wrap_pi(water_wind_clean(x.w.env(static_cast<std::size_t>(opp))).from - ob.state().psi);
   const std::int8_t otk = static_cast<std::int8_t>(sgn(otwa));
@@ -638,12 +579,11 @@ bool cover(AC& x, AB& a, const Me& m, bool beat, Vec2 R) {
   const bool other = otk != static_cast<std::int8_t>(m.tack);
   a.opp_other_t = other ? a.opp_other_t + 2.0f * DT : 0.0f;
   const float gap = v_dist(m.c, x.race.boat(static_cast<std::size_t>(opp)).c);
-  const bool tight = match && beat && gap < 5.0f * m.L;
+  const bool tight = beat && gap < 5.0f * m.L;
   bool want = false;
   if (tight) want = other && x.now - a.opp_tacked_at < 2.0f && std::fabs(otwa) > 20.0f * DEG;
   if (!want) want = other && a.opp_other_t >= 10.0f;
   if (!want) return false;
-  (void)R;
   if (beat) return request_tack(x, a, m, AiTactic::Cover, false);
   return request_gybe(x, a, m, AiTactic::Cover, false);
 }
@@ -920,12 +860,6 @@ bool request_tack(AC& x, AB& a, const Me& m, AiTactic why, bool forced) {
   if (!manoeuvre_checks(x, a, m, forced)) return false;
   const float psi_new = heading_for(m.twd, -m.tack * m.theta_up);
   if (!tack_safe(x, a, m, psi_new, false)) return false;
-  if (a.P.anticipate && why != AiTactic::Layline && why != AiTactic::KeepClear && why != AiTactic::Land) {
-    const float d_bad = 0.35f * m.b.perf().dynamics.wind_shadow.blanket_depth;
-    const float c_new = anticipation_cost(x, a, m, psi_new, d_bad);
-    const float c_cur = anticipation_cost(x, a, m, m.s.psi, d_bad);
-    if (c_new - c_cur > 5.0f) return false;
-  }
   // §10: slow entry, first sail 5° lower for up to 8 s (unless forced).
   const float V = polar_speed(a, m, std::fabs(m.twa));
   if (!forced && m.s.v < 0.6f * V) {
@@ -1015,33 +949,16 @@ void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool tri
     };
     // §4.4, §9: a match-race leader's cover yields only to laylines and rules avoidance.
     const bool match_cover = x.race.race_type() == RaceType::match;
-    if (match_cover && cover(x, a, m, beat, R)) return;
+    if (match_cover && cover(x, a, m, beat)) return;
     const Vec2 w = dir(a.twd_ref);
     const float e = v_cross(w, v_sub(m.c, R));
     const float D_axis = beat ? v_dot(d, w) : -v_dot(d, w);
-    float Wc = max(4.0f * m.L, min(0.35f * D_axis, 500.0f));
-    // §9: a group leader does not split to the far side.
-    if (a.P.cover == AiCover::all) {
-      bool ahead = false;
-      for (std::size_t j = 0; j < x.w.boat_count(); ++j) {
-        if (static_cast<std::int32_t>(j) == a.i || !x.race.racing(j)) continue;
-        const RaceBoat& o = x.race.boat(j);
-        if (o.next == m.rb.next && o.D < m.rb.D && v_dist(o.c, m.c) < 8.0f * m.L) ahead = true;
-      }
-      if (!ahead) Wc = 0.5f * Wc;
-    }
+    const float Wc = max(4.0f * m.L, min(0.35f * D_axis, 500.0f));
     const float away = v_cross(w, dir(m.b.outputs().cog)) * e;
     const float brg_R = bearing(m.c, R);
     const bool headed = a.P.shifts && a.shift * sgn(wrap_pi(psi_cur - brg_R)) > 0.0f &&
                         std::fabs(a.shift) >= (beat ? a.P.h_up : a.P.h_dn);
     a.headed_t = headed ? a.headed_t + 2.0f * DT : 0.0f;
-    bool pressure = false;
-    if (a.P.r_read > 0.0f && ((x.n + static_cast<std::uint32_t>(a.i)) % 20u) == 0u) {  // §3.3, once a second
-      const float w_cur = read_track(x, a, m, psi_cur), w_oth = read_track(x, a, m, psi_oth);
-      const float unfav = a.shift * sgn(wrap_pi(psi_oth - brg_R));
-      pressure = w_oth >= 1.12f * w_cur && !(unfav > 3.0f * DEG);
-      a.pressure_t = pressure ? a.pressure_t + 1.0f : 0.0f;
-    }
     const bool not_overstand = A_ > 0.0f && B_ > 0.0f;
     // §4.7 stream and trend: the two routes to R (this tack first, or the other tack now), once a second.
     bool stay = false;
@@ -1068,9 +985,8 @@ void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool tri
     if (!stay) {
       if (std::fabs(e) >= Wc && away > 0.0f && man(AiTactic::Corridor)) return;
       if (a.headed_t >= 6.0f && not_overstand && man(AiTactic::Shift)) return;
-      if (a.pressure_t >= 10.0f && not_overstand && man(AiTactic::Pressure)) return;
     }
-    if (!match_cover && cover(x, a, m, beat, R)) return;
+    if (!match_cover && cover(x, a, m, beat)) return;
   }
   // §8 bad air on every beat and run (the zones excluded inside), also close to the mark.
   if (bad_air(x, a, m, beat ? Leg::beat : Leg::run) && a.man != Man::straight) return;
@@ -1099,10 +1015,17 @@ void sail_to_point(AC& x, AB& a, const Me& m, Vec2 p) {
   float psi = cog_heading_for(a, m, brg);
   const float twa = wrap_pi(m.twd - psi);
   if (std::fabs(twa) < m.theta_up) psi = heading_for(m.twd, sgn(twa) * m.theta_up);
-  // Never turn through the wind to get there: go the other way round.
+  // The other tack through the wind: racing with way on, a tack (§4.2: a boat past the layline on a reach tacks, it
+  // does not loop or turn through the wind on the helm alone); otherwise, before the start, slow or finished, go the
+  // other way round (through a gybe), never through the wind.
   const float e = wrap_pi(psi - m.s.psi);
   const float twa_mid = wrap_pi(m.twd - (m.s.psi + 0.5f * e));
   if (sgn(twa) != m.tack && std::fabs(twa_mid) < HALF_PI && a.man == Man::straight) {
+    const bool racing_now = m.rb.started && !m.rb.finished && !m.rb.ocs && !m.rb.ocs_i;
+    if (racing_now && m.s.v >= 0.6f * polar_speed(a, m, std::fabs(m.twa)) &&
+        request_tack(x, a, m, AiTactic::Layline, true)) {
+      return;
+    }
     a.turn_dir = static_cast<std::int8_t>(e > 0.0f ? -1 : 1);
   }
   a.psi_target = psi;
@@ -1116,7 +1039,6 @@ void racing(AC& x, AB& a, const Me& m) {
   if (a.leg_step != next) {
     a.leg_step = next;
     a.headed_t = 0.0f;
-    a.pressure_t = 0.0f;
     a.route_t = 0.0f;
     a.route_gain = 0.0f;
     a.route_stay = false;
@@ -1126,9 +1048,8 @@ void racing(AC& x, AB& a, const Me& m) {
   const CourseStep& st = x.course.steps[static_cast<std::size_t>(next)];
   MarkTarget t;
   Vec2 R;
-  bool finish_beat = false;
   if (st.kind == StepKind::finish) {
-    R = finish_aim(x, a, m, finish_beat);
+    R = finish_aim(x, a, m);
   } else {
     t = mark_target(x, a, m);
     R = t.M;
@@ -1183,7 +1104,6 @@ void racing(AC& x, AB& a, const Me& m) {
     }
     sails(x, a, m, false, t, leg);
   }
-  (void)finish_beat;
   // A penalty waiting for clear water: up to 15° away from the boat in the way (not above close-hauled).
   if (a.pen_prepare && a.pen_block >= 0 && a.man == Man::straight && a.tactic != AiTactic::Rounding) {
     const Vec2 cj = x.race.boat(static_cast<std::size_t>(a.pen_block)).c;
@@ -1336,7 +1256,7 @@ void ai_decide(AC& x, AB& a) {
   a.forced = false;
   if (a.man != Man::tack && a.man != Man::penalty) a.helm_fixed = NAN;
   if (a.man != Man::gybe) a.r_limit = NAN;
-  if (a.man == Man::gybe) a.r_limit = 15.0f * DEG;
+  if (a.man == Man::gybe) a.r_limit = kGybeRate;
   a.tactic = AiTactic::None;
   const Me m = me_of(x, a);
   if (!x.created) {

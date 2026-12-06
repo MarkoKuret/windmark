@@ -32,7 +32,7 @@ func _init() -> void:
 	var s := Settings.current()
 	s.welcomed = true
 	s.last_setup = {"mode": "race", "class_id": "wm7", "venue": "practice_waters", "course": "practice_waters/example_wl",
-		"fleet_size": 10, "ai_level": "expert", "weather": "local", "wind_kn": 14.0, "wind_from_deg": 30.0,
+		"fleet_size": 10, "ai_level": "hard", "weather": "local", "wind_kn": 14.0, "wind_from_deg": 30.0,
 		"shift": "shifty", "gusts": "standard"}
 	root.size = SIZE
 	m = (load("res://scenes/menu/main_menu.tscn") as PackedScene).instantiate() as MainMenu
@@ -161,7 +161,7 @@ func _race_end() -> void:
 	sim.create("practice_waters")
 	sim.add_entry("wm7", {"human": true})
 	for i in 7:
-		sim.add_ai("wm7", "intermediate")
+		sim.add_ai("wm7", "medium")
 	sim.create_race("practice_waters/example_wl")
 	var host := Host.new()
 	host.hud = Hud.new()

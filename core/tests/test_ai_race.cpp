@@ -31,15 +31,25 @@ void report(const char* name, const wm_test::AiRaceOutcome& o) {
 
 }  // namespace
 
-TEST_CASE("ai dev: one race of 10 Intermediate boats" * doctest::skip(std::getenv("AI_DEV") == nullptr)) {
+namespace {
+// The development sweeps' levels (WM-236): the three levels in turn, the middle one and the top one.
+wm::AiLevel rel_level(int k) {
+  const wm::AiLevel l[3] = {wm::AiLevel::easy, wm::AiLevel::medium, wm::AiLevel::hard};
+  return l[k % 3];
+}
+constexpr wm::AiLevel kRelMid = wm::AiLevel::medium;
+constexpr wm::AiLevel kRelTop = wm::AiLevel::hard;
+}  // namespace
+
+TEST_CASE("ai dev: one race of 10 Medium boats" * doctest::skip(std::getenv("AI_DEV") == nullptr)) {
   wm_test::AiRaceSpec sp;
   sp.seed = std::getenv("AI_SEED") != nullptr ? std::strtoull(std::getenv("AI_SEED"), nullptr, 10) : 1;
   sp.levels.assign(std::getenv("AI_N") != nullptr ? std::strtoul(std::getenv("AI_N"), nullptr, 10) : 10,
                    std::getenv("AI_LEVEL") != nullptr
-                       ? static_cast<wm::AiLevel>(std::strtoul(std::getenv("AI_LEVEL"), nullptr, 10))
-                       : wm::AiLevel::intermediate);
+                       ? wm::ai_level_from(static_cast<std::int32_t>(std::strtol(std::getenv("AI_LEVEL"), nullptr, 10)))
+                       : wm::AiLevel::medium);
   if (std::getenv("AI_MIXED") != nullptr) {
-    for (std::size_t k = 0; k < sp.levels.size(); ++k) sp.levels[k] = static_cast<wm::AiLevel>(k % 4);
+    for (std::size_t k = 0; k < sp.levels.size(); ++k) sp.levels[k] = rel_level(static_cast<int>(k));
   }
   if (std::getenv("AI_WM12") != nullptr) {
     for (std::size_t k = 0; k < sp.levels.size(); ++k) sp.classes.push_back(k % 2 == 1 ? "wm12" : "wm7");
@@ -47,7 +57,7 @@ TEST_CASE("ai dev: one race of 10 Intermediate boats" * doctest::skip(std::geten
   if (std::getenv("AI_WIND") != nullptr) sp.wind_kn = std::strtof(std::getenv("AI_WIND"), nullptr);
   if (std::getenv("AI_MATCH") != nullptr) {
     sp.course = &wm_test::ai_match_course();
-    sp.levels.assign(2, wm::AiLevel::expert);
+    sp.levels.assign(2, wm::AiLevel::hard);
     sp.shifts = wm::ShiftPreset::oscillating;
   }
   // AI_CLASS=<id>: every boat of that class (data/perf/<id>.perf.json)
@@ -73,7 +83,7 @@ TEST_CASE("ai dev: one race of 10 Intermediate boats" * doctest::skip(std::geten
   }
 }
 
-// The game scene's AI race (game/tests/course_land_test.gd): 6 Expert wm7 boats on the example course in 12 kn from
+// The game scene's AI race (game/tests/course_land_test.gd): 6 Hard wm7 boats on the example course in 12 kn from
 // 0°, the default shifts, 5 s of free sailing. AI_SEEDS=first,count (default 1,8); AI_N, AI_LEVEL, AI_WIND as above.
 // Prints per seed: first mark rounded, mark touches, penalties, DSQ, finished.
 TEST_CASE("ai dev: the scene fleet over seeds" * doctest::skip(std::getenv("AI_SCENE") == nullptr)) {
@@ -89,8 +99,8 @@ TEST_CASE("ai dev: the scene fleet over seeds" * doctest::skip(std::getenv("AI_S
     sp.free_sailing_s = 5.0f;
     sp.levels.assign(std::getenv("AI_N") != nullptr ? std::strtoul(std::getenv("AI_N"), nullptr, 10) : 6,
                      std::getenv("AI_LEVEL") != nullptr
-                         ? static_cast<wm::AiLevel>(std::strtoul(std::getenv("AI_LEVEL"), nullptr, 10))
-                         : wm::AiLevel::expert);
+                         ? wm::ai_level_from(static_cast<std::int32_t>(std::strtol(std::getenv("AI_LEVEL"), nullptr, 10)))
+                         : wm::AiLevel::hard);
     if (std::getenv("AI_FLEET") != nullptr) {
       // AI_FLEET=1: the ai_races fleet instead (11 kn from 0.3 rad, stable shifts, 10 s free sailing)
       sp.wind_kn = std::getenv("AI_WIND") != nullptr ? std::strtof(std::getenv("AI_WIND"), nullptr) : 11.0f;
@@ -151,13 +161,16 @@ TEST_CASE("ai dev: the scene fleet over seeds" * doctest::skip(std::getenv("AI_S
 }
 
 TEST_CASE("ai dev: fixed helm 360s"* doctest::skip(std::getenv("AI_DEV") == nullptr)) {
-  for (const char* cls : {"wm7", "wm12"}) {
+  // AI_CLASS=<class> turns another class (default wm7 and wm12).
+  std::vector<std::string> classes = {"wm7", "wm12"};
+  if (const char* c = std::getenv("AI_CLASS")) classes = {c};
+  for (const std::string& cls : classes) {
     for (const float kn : {6.0f, 11.0f, 16.0f, 22.0f}) {
       for (const float twa0 : {45.0f, 90.0f, 150.0f}) {
         for (const float hs : {0.6f, 0.8f, 1.0f}) {
           for (const float sgn_ : {1.0f, -1.0f}) {
             wm_test::AiRaceSpec sp;
-            sp.levels.assign(1, wm::AiLevel::intermediate);
+            sp.levels.assign(1, wm::AiLevel::medium);
             sp.classes = {cls};
             sp.wind_kn = kn;
             sp.puffs = false;
@@ -180,7 +193,7 @@ TEST_CASE("ai dev: fixed helm 360s"* doctest::skip(std::getenv("AI_DEV") == null
               psi_prev = psi;
               vmin = wm::min(vmin, w->boat(0).state().v);
             }
-            std::printf("%s %4.0f kn twa %4.0f h %+.1f %s: v0 %.2f %s in %5.1f s, vmin %.2f\n", cls,
+            std::printf("%s %4.0f kn twa %4.0f h %+.1f %s: v0 %.2f %s in %5.1f s, vmin %.2f\n", cls.c_str(),
                         static_cast<double>(kn), static_cast<double>(twa0), static_cast<double>(sgn_ * hs),
                         sgn_ > 0 ? "luff" : "bear", static_cast<double>(w->boat(0).state().v),
                         std::fabs(turned) >= 2.0f * wm::PI ? "done" : "STALL", static_cast<double>(k) * 0.05,
@@ -301,8 +314,8 @@ TEST_CASE("ai dev: the ai_races fleet over seeds" * doctest::skip(std::getenv("A
   unsigned long long s0 = 1, ns = 40;
   std::sscanf(std::getenv("AI_STATS"), "%llu,%llu", &s0, &ns);
   const wm::AiLevel lv = std::getenv("AI_LEVEL") != nullptr
-                             ? static_cast<wm::AiLevel>(std::strtoul(std::getenv("AI_LEVEL"), nullptr, 10))
-                             : wm::AiLevel::intermediate;
+                             ? wm::ai_level_from(static_cast<std::int32_t>(std::strtol(std::getenv("AI_LEVEL"), nullptr, 10)))
+                             : wm::AiLevel::medium;
   FleetStats st;
   for (unsigned long long seed = s0; seed < s0 + ns; ++seed) {
     wm_test::AiRaceSpec sp;
@@ -313,8 +326,8 @@ TEST_CASE("ai dev: the ai_races fleet over seeds" * doctest::skip(std::getenv("A
   st.print("STATS");
 }
 
-TEST_CASE("ai race: ten Intermediate boats on the default course, five seeds (ai.md §15)") {
-  const FleetStats s = fleet(std::vector<wm::AiLevel>(10, wm::AiLevel::intermediate), {1, 2, 3, 4, 5}, "intermediate");
+TEST_CASE("ai race: ten Medium boats on the default course, five seeds (ai.md §15)") {
+  const FleetStats s = fleet(std::vector<wm::AiLevel>(10, wm::AiLevel::medium), {1, 2, 3, 4, 5}, "medium");
   // Measured targets of this implementation (ai.md §15 records the spec's targets and the gaps).
   CHECK(s.finished >= s.boats * 8 / 10);
   CHECK(s.per_boat(s.penalties) <= 1.3);
@@ -328,7 +341,7 @@ TEST_CASE("ai race: ten Intermediate boats on the default course, five seeds (ai
 }
 
 TEST_CASE("ai race: a fleet completes races at every level (ai.md §13)") {
-  for (const wm::AiLevel l : {wm::AiLevel::easy, wm::AiLevel::intermediate, wm::AiLevel::expert, wm::AiLevel::pro}) {
+  for (const wm::AiLevel l : {wm::AiLevel::easy, wm::AiLevel::medium, wm::AiLevel::hard}) {
     const std::string name = std::string("level ") + std::to_string(static_cast<int>(l));
     const FleetStats s = fleet(std::vector<wm::AiLevel>(10, l), {21, 22}, name.c_str());
     CAPTURE(static_cast<int>(l));
@@ -338,13 +351,13 @@ TEST_CASE("ai race: a fleet completes races at every level (ai.md §13)") {
 }
 
 TEST_CASE("ai race: level separation in a mixed fleet and with speed-only levels (ai.md §13, §15)") {
-  // Mixed: 3 boats per level would need 12; 8 boats, 2 per level, 8 seeds (3 seeds was noise).
+  // Mixed: 9 boats, 3 per level, 8 seeds (3 seeds was noise).
   std::vector<wm::AiLevel> mixed;
-  for (int k = 0; k < 8; ++k) mixed.push_back(static_cast<wm::AiLevel>(k % 4));
-  double place[4] = {0, 0, 0, 0}, time_sum[4] = {0, 0, 0, 0};
-  int n[4] = {0, 0, 0, 0}, nt[4] = {0, 0, 0, 0};
+  for (int k = 0; k < 9; ++k) mixed.push_back(static_cast<wm::AiLevel>(k % 3));
+  double place[3] = {0, 0, 0}, time_sum[3] = {0, 0, 0};
+  int n[3] = {0, 0, 0}, nt[3] = {0, 0, 0};
   for (const bool speed_only : {false, true}) {
-    for (int k = 0; k < 4; ++k) place[k] = time_sum[k] = n[k] = nt[k] = 0;
+    for (int k = 0; k < 3; ++k) place[k] = time_sum[k] = n[k] = nt[k] = 0;
     for (const std::uint64_t seed : {31u, 32u, 33u, 34u, 35u, 36u, 37u, 38u}) {
       wm_test::AiRaceSpec sp;
       sp.seed = seed;
@@ -352,8 +365,8 @@ TEST_CASE("ai race: level separation in a mixed fleet and with speed-only levels
       sp.speed_only = speed_only;
       const wm_test::AiRaceOutcome o = wm_test::run_ai_race(sp);
       for (const wm::ResultRow& r : o.results) {
-        const int lv = r.boat % 4;
-        place[lv] += r.place > 0 ? r.place : 9;
+        const int lv = r.boat % 3;
+        place[lv] += r.place > 0 ? r.place : 10;
         ++n[lv];
         if (r.place > 0) {
           time_sum[lv] += static_cast<double>(r.t_finish_us) * 1e-6;
@@ -361,17 +374,16 @@ TEST_CASE("ai race: level separation in a mixed fleet and with speed-only levels
         }
       }
     }
-    std::printf("%s: mean place by level %.2f %.2f %.2f %.2f; mean finish time %.1f %.1f %.1f %.1f\n",
-                speed_only ? "speed only" : "mixed", place[0] / n[0], place[1] / n[1], place[2] / n[2], place[3] / n[3],
-                nt[0] ? time_sum[0] / nt[0] : 0.0, nt[1] ? time_sum[1] / nt[1] : 0.0, nt[2] ? time_sum[2] / nt[2] : 0.0,
-                nt[3] ? time_sum[3] / nt[3] : 0.0);
-    // Easy is behind Pro on average.
-    CHECK(place[0] / n[0] > place[3] / n[3]);
+    std::printf("%s: mean place by level %.2f %.2f %.2f; mean finish time %.1f %.1f %.1f\n",
+                speed_only ? "speed only" : "mixed", place[0] / n[0], place[1] / n[1], place[2] / n[2],
+                nt[0] ? time_sum[0] / nt[0] : 0.0, nt[1] ? time_sum[1] / nt[1] : 0.0, nt[2] ? time_sum[2] / nt[2] : 0.0);
+    // Easy is behind Hard on average.
+    CHECK(place[0] / n[0] > place[2] / n[2]);
   }
 }
 
 TEST_CASE("ai race: tacks on a 1 nm beat (ai.md §15)") {
-  const FleetStats s = fleet(std::vector<wm::AiLevel>(10, wm::AiLevel::intermediate), {41, 42}, "1 nm beat",
+  const FleetStats s = fleet(std::vector<wm::AiLevel>(10, wm::AiLevel::medium), {41, 42}, "1 nm beat",
                              &wm_test::ai_beat_course());
   CHECK(s.per_boat(s.tacks) >= 3.0);
   CHECK(s.per_boat(s.tacks) <= 14.0);
@@ -382,7 +394,7 @@ TEST_CASE("ai race: the match race leader covers (ai.md §9, §15)") {
   for (const std::uint64_t seed : {1u, 2u, 3u, 4u, 5u}) {
     wm_test::AiRaceSpec sp;
     sp.seed = seed;
-    sp.levels = {wm::AiLevel::expert, wm::AiLevel::expert};
+    sp.levels = {wm::AiLevel::hard, wm::AiLevel::hard};
     sp.course = &wm_test::ai_match_course();
     sp.shifts = wm::ShiftPreset::oscillating;
     const wm_test::AiRaceOutcome o = wm_test::run_ai_race(sp);
@@ -401,7 +413,7 @@ TEST_CASE("ai race: the match race leader covers (ai.md §9, §15)") {
   CHECK(finished >= 9);
 }
 
-// A tidal venue (WM-111): ten Intermediate boats at the Solent on its own conditions, the tide forced to a strong
+// A tidal venue (WM-111): ten Medium boats at the Solent on its own conditions, the tide forced to a strong
 // flood, a strong ebb and slack, two seeds each. The fleet finishes, nobody is pinned for long, the windward marks
 // are not overstood, and in the flood (foul upwind, weaker towards the shore on the left) the beats lean further
 // left than in the ebb (fair upwind, strongest mid-channel).
@@ -419,7 +431,7 @@ TEST_CASE("ai race: a fleet races the Solent tide (ai.md §4.3, §4.7, §6.5)") 
       sp.course = &wm_test::course_by_path("solent/cowes_wl");
       sp.local_weather = true;
       sp.tide = tide[k];
-      sp.levels.assign(10, wm::AiLevel::intermediate);
+      sp.levels.assign(10, wm::AiLevel::medium);
       const wm_test::AiRaceOutcome o = wm_test::run_ai_race(sp);
       st.add(o);
       ap.approaches += o.approach.approaches;
@@ -447,7 +459,7 @@ TEST_CASE("ai race: a fleet races the Solent tide (ai.md §4.3, §4.7, §6.5)") 
 TEST_CASE("ai race: an AI race reproduces, and saved mid-race it continues identically (race.md §12)") {
   wm_test::AiRaceSpec sp;
   sp.seed = 9;
-  sp.levels = std::vector<wm::AiLevel>(10, wm::AiLevel::intermediate);
+  sp.levels = std::vector<wm::AiLevel>(10, wm::AiLevel::medium);
   sp.keep_checksums = true;
   const wm_test::AiRaceOutcome a = wm_test::run_ai_race(sp);
   const wm_test::AiRaceOutcome b = wm_test::run_ai_race(sp);
@@ -465,7 +477,7 @@ TEST_CASE("ai race: an AI race reproduces, and saved mid-race it continues ident
 
 // A venue's own conditions (race.md §2.1, local mode) over seeds (WM-111): AI_VENUE=solent (fremantle, trieste, garda,
 // practice_waters), AI_COURSE (default the venue's windward-leeward), AI_TIDE=flood|ebb|slack (default the drawn
-// phase), AI_SEEDS=first,count (default 1,6), AI_N (default 10), AI_LEVEL (default Intermediate), AI_MIXED.
+// phase), AI_SEEDS=first,count (default 1,6), AI_N (default 10), AI_LEVEL (default Medium), AI_MIXED.
 // Prints per seed the finishes, DSQs, winner time, penalties, contacts, stuck time and the windward approaches.
 TEST_CASE("ai dev: a venue's fleet over seeds" * doctest::skip(std::getenv("AI_VENUE") == nullptr)) {
   const std::string venue = std::getenv("AI_VENUE");
@@ -485,13 +497,13 @@ TEST_CASE("ai dev: a venue's fleet over seeds" * doctest::skip(std::getenv("AI_V
   }
   const std::size_t n = std::getenv("AI_N") != nullptr ? std::strtoul(std::getenv("AI_N"), nullptr, 10) : 10;
   const wm::AiLevel lv = std::getenv("AI_LEVEL") != nullptr
-                             ? static_cast<wm::AiLevel>(std::strtoul(std::getenv("AI_LEVEL"), nullptr, 10))
-                             : wm::AiLevel::intermediate;
+                             ? wm::ai_level_from(static_cast<std::int32_t>(std::strtol(std::getenv("AI_LEVEL"), nullptr, 10)))
+                             : wm::AiLevel::medium;
   FleetStats st;
   wm_test::ApproachStats ap;
   std::map<std::string, int> rules_tally;
-  double lv_place[4] = {0, 0, 0, 0};
-  int lv_n[4] = {0, 0, 0, 0};
+  double lv_place[3] = {0, 0, 0};
+  int lv_n[3] = {0, 0, 0};
   double win_sum = 0.0, mean_sum = 0.0;
   int wins = 0;
   for (unsigned long long seed = s0; seed < s0 + ns; ++seed) {
@@ -504,7 +516,7 @@ TEST_CASE("ai dev: a venue's fleet over seeds" * doctest::skip(std::getenv("AI_V
     sp.no_current = std::getenv("AI_TIDE") != nullptr && std::string(std::getenv("AI_TIDE")) == "none";
     sp.levels.assign(n, lv);
     if (std::getenv("AI_MIXED") != nullptr) {
-      for (std::size_t k = 0; k < n; ++k) sp.levels[k] = static_cast<wm::AiLevel>(k % 4);
+      for (std::size_t k = 0; k < n; ++k) sp.levels[k] = rel_level(static_cast<int>(k));
     }
     if (std::getenv("AI_WM12") != nullptr) {
       for (std::size_t k = 0; k < n; ++k) sp.classes.push_back(k % 2 == 1 ? "wm12" : "wm7");
@@ -545,8 +557,9 @@ TEST_CASE("ai dev: a venue's fleet over seeds" * doctest::skip(std::getenv("AI_V
       }
       dsq += r.code == wm::ScoreCode::DSQ ? 1 : 0;
     }
-    double stuck = 0.0;
+    double stuck = 0.0, pinned = 0.0;
     int ocs = 0;
+    for (const float p : o.pinned_max) pinned = std::max(pinned, static_cast<double>(p));
     for (const wm::AiTelemetry& t : o.tel) {
       stuck = std::max(stuck, static_cast<double>(t.stuck_s));
       ocs += t.ocs;
@@ -564,16 +577,16 @@ TEST_CASE("ai dev: a venue's fleet over seeds" * doctest::skip(std::getenv("AI_V
     ap.side_sum += o.approach.side_sum;
     ap.side_n += o.approach.side_n;
     std::printf("seed %3llu tide %+.2f: finished %2d/%zu DSQ %d winner %6.1f s mean %6.1f s pen %d contacts %d "
-                "stuck max %5.1f s ocs %d | approaches %d overstood %.1f s/app (%d > 10 s) near tacks %d side %+.1f ostot %.1f\n",
+                "stuck max %5.1f s pinned %5.1f s ocs %d | approaches %d overstood %.1f s/app (%d > 10 s) near tacks %d side %+.1f ostot %.1f\n",
                 seed, static_cast<double>(o.tide_at_gun), fin, o.results.size(), dsq, win, fin > 0 ? mean / fin : 0.0,
-                o.penalties, o.contacts, stuck, ocs, o.approach.approaches,
+                o.penalties, o.contacts, stuck, pinned, ocs, o.approach.approaches,
                 o.approach.approaches > 0 ? o.approach.overstand_s / o.approach.approaches : 0.0, o.approach.overstood,
                 o.approach.near_tacks, o.approach.side_n > 0 ? o.approach.side_sum / o.approach.side_n : 0.0,
                 o.approach.overstand_s);
   }
   st.print(venue.c_str());
   std::printf("LEVELS mean place");
-  for (int k = 0; k < 4; ++k) std::printf(" %.2f", lv_n[k] > 0 ? lv_place[k] / lv_n[k] : 0.0);
+  for (int k = 0; k < 3; ++k) std::printf(" %.2f", lv_n[k] > 0 ? lv_place[k] / lv_n[k] : 0.0);
   std::printf("\n");
   std::printf("RULES");
   for (const auto& [k, v] : rules_tally) std::printf(" [%s %d]", k.c_str(), v);
@@ -605,8 +618,8 @@ TEST_CASE("ai dev: pinned probe" * doctest::skip(std::getenv("AI_PIN") == nullpt
     wm_test::AiRaceSpec d;
     sp.wind_kn = d.wind_kn;
     sp.levels.assign(10, std::getenv("AI_LEVEL") != nullptr
-                             ? static_cast<wm::AiLevel>(std::strtoul(std::getenv("AI_LEVEL"), nullptr, 10))
-                             : wm::AiLevel::intermediate);
+                             ? wm::ai_level_from(static_cast<std::int32_t>(std::strtol(std::getenv("AI_LEVEL"), nullptr, 10)))
+                             : wm::AiLevel::medium);
   } else if (const char* venue = std::getenv("AI_VENUE")) {
     // A venue's own conditions, as the venue sweep above (AI_VENUE, AI_TIDE, AI_N).
     std::string course = std::string(venue) + "/";
@@ -621,18 +634,18 @@ TEST_CASE("ai dev: pinned probe" * doctest::skip(std::getenv("AI_PIN") == nullpt
       sp.tide = t == "flood" ? 1.0f : (t == "ebb" ? -1.0f : (t == "slack" ? 0.0f : NAN));
     }
     sp.levels.assign(std::getenv("AI_N") != nullptr ? std::strtoul(std::getenv("AI_N"), nullptr, 10) : 10,
-                     wm::AiLevel::intermediate);
+                     wm::AiLevel::medium);
   } else if (kind == "match7" || kind == "match12") {
     sp.course = &wm_test::ai_match_course();
-    sp.levels.assign(2, wm::AiLevel::expert);
+    sp.levels.assign(2, wm::AiLevel::hard);
     sp.shifts = wm::ShiftPreset::oscillating;
     if (kind == "match12") sp.classes = {"wm12", "wm12"};
   } else if (kind == "big") {
-    sp.levels.assign(16, wm::AiLevel::intermediate);
+    sp.levels.assign(16, wm::AiLevel::medium);
   } else {
     for (int k = 0; k < 10; ++k) {
-      sp.levels.push_back(static_cast<wm::AiLevel>(k % 4));
-      sp.classes.push_back(kind == "fleet12" ? "wm12" : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
+      sp.levels.push_back(rel_level(k));
+      sp.classes.push_back(kind.rfind("fleet", 0) == 0 ? "wm" + kind.substr(5) : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
     }
   }
   const wm::CourseData& course = sp.course != nullptr ? *sp.course : wm_test::ai_default_course();
@@ -732,19 +745,22 @@ TEST_CASE("ai dev: pinned probe" * doctest::skip(std::getenv("AI_PIN") == nullpt
   }
 }
 
-// Development reliability sweep (WM-130): AI_REL=fleet7|fleet12|fleetc|mixed|match7|match12|big|bigmix over
-// AI_SEEDS=first,count. fleet7 / fleet12 / fleetc (the catamaran): 10 boats of one class, levels mixed (boat k at level k mod 4); mixed: 10 boats, wm7 and wm12
-// alternating, levels mixed; match7 / match12: two Expert boats on the match course, oscillating shifts; big: 16
-// Intermediate wm7 boats; bigmix: 16 boats, levels and classes mixed. The wind cycles 8, 11, 15, 19 kn over the seeds. One line per race: finished, DNF, DSQ,
+// Development reliability sweep (WM-130, WM-236): AI_REL=fleet<c>|mixed|match7|match12|big|bigmix over
+// AI_SEEDS=first,count. fleet<c> (c = 7, 9, 10, 12, 16, 21 or c: the class wm<c>): 10 boats of one class, levels
+// mixed (boat k at rel_level(k)); mixed: 10 boats, wm7 and wm12 alternating, levels mixed; match7 / match12: two
+// boats of the top level on the match course, oscillating shifts; big: 16 wm7 boats at the middle level; bigmix:
+// 16 boats, levels and classes mixed. The wind cycles 8, 11, 15, 19 kn over the seeds. One line per race: finished, DNF, DSQ,
 // the longest stuck time, contacts, penalties, mark touches and the skippers' cost (µs per tick, mean and worst).
 TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == nullptr)) {
   const std::string kind = std::getenv("AI_REL");
   unsigned long long s0 = 1, ns = 8;
   if (const char* e = std::getenv("AI_SEEDS")) std::sscanf(e, "%llu,%llu", &s0, &ns);
-  int t_fin = 0, t_boats = 0, t_dnf = 0, t_dsq = 0, t_con = 0, t_pen = 0, t_touch = 0, t_stuck60 = 0;
+  int t_fin = 0, t_boats = 0, t_dnf = 0, t_dsq = 0, t_con = 0, t_pen = 0, t_touch = 0, t_stuck60 = 0, t_pin30 = 0;
+  double t_pintot = 0.0, t_pinmax = 0.0;
   double t_stuck_max = 0.0, t_us = 0.0, t_us_max = 0.0;
   std::uint32_t t_ticks = 0;
   std::vector<float> t_all_us;
+  std::map<std::string, int> t_rules;  // penalties by rule, and before the gun
   for (unsigned long long seed = s0; seed < s0 + ns; ++seed) {
     wm_test::AiRaceSpec sp;
     sp.seed = seed;
@@ -753,22 +769,21 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
     sp.wind_kn = winds[seed % 4];
     if (kind == "match7" || kind == "match12") {
       sp.course = &wm_test::ai_match_course();
-      sp.levels.assign(2, wm::AiLevel::expert);
+      sp.levels.assign(2, kRelTop);
       sp.shifts = wm::ShiftPreset::oscillating;
       if (kind == "match12") sp.classes = {"wm12", "wm12"};
     } else if (kind == "big") {
-      sp.levels.assign(16, wm::AiLevel::intermediate);
+      sp.levels.assign(16, kRelMid);
     } else if (kind == "bigmix") {
       for (int k = 0; k < 16; ++k) {
-        sp.levels.push_back(static_cast<wm::AiLevel>(k % 4));
+        sp.levels.push_back(rel_level(k));
         sp.classes.push_back(k % 2 == 1 ? "wm12" : "wm7");
       }
     } else {
       for (int k = 0; k < 10; ++k) {
-        sp.levels.push_back(static_cast<wm::AiLevel>(k % 4));
-        sp.classes.push_back(kind == "fleetc"    ? "wmc"
-                             : kind == "fleet12" ? "wm12"
-                                                 : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
+        sp.levels.push_back(rel_level(k));
+        sp.classes.push_back(kind.rfind("fleet", 0) == 0 ? "wm" + kind.substr(5)
+                                                         : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
       }
     }
     sp.trace = std::getenv("AI_TRACE");
@@ -812,12 +827,28 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
                     e.boat, e.mark);
       if (e.kind == wm::RulesEventKind::disqualified)
         who += " dsq:b" + std::to_string(e.boat) + ":" + std::string(wm::rule_code_str(e.rule));
+      if (e.kind == wm::RulesEventKind::penalty) {
+        const bool pre = static_cast<double>(e.tick) * 0.05 < static_cast<double>(o.n_gun_s);
+        ++t_rules[std::string(pre ? "pre:" : "") + std::string(wm::rule_code_str(e.rule))];
+      }
     }
     const double us = o.ai_ticks > 0 ? o.ai_us_sum / o.ai_ticks : 0.0;
+    // Mean place by level (a boat that did not finish counts as last + 1).
+    double lvp[3] = {0, 0, 0};
+    int lvn[3] = {0, 0, 0};
+    for (const wm::ResultRow& r : o.results) {
+      const int lv = static_cast<int>(sp.levels[static_cast<std::size_t>(r.boat)]);
+      lvp[lv] += r.place > 0 ? r.place : static_cast<double>(o.results.size()) + 1.0;
+      ++lvn[lv];
+    }
     std::printf("REL %s seed %3llu wind %2.0f: fin %2d/%zu dnf %d dsq %d stuck %6.1f pinned %6.1f pintot %6.1f contacts %2d pen %2d touch %2d "
-                "ai us %6.1f max %7.1f%s\n",
+                "ai us %6.1f max %7.1f place %.2f %.2f %.2f%s\n",
                 kind.c_str(), seed, static_cast<double>(sp.wind_kn), fin, o.results.size(), dnf, dsq, stuck, pinned,
-                pinned_tot, o.contacts, o.penalties, touch, us, o.ai_us_max, who.c_str());
+                pinned_tot, o.contacts, o.penalties, touch, us, o.ai_us_max, lvn[0] ? lvp[0] / lvn[0] : 0.0,
+                lvn[1] ? lvp[1] / lvn[1] : 0.0, lvn[2] ? lvp[2] / lvn[2] : 0.0, who.c_str());
+    t_pin30 += pinned > 30.0 ? 1 : 0;
+    t_pintot += pinned_tot;
+    t_pinmax = std::max(t_pinmax, pinned);
     t_fin += fin;
     t_boats += static_cast<int>(o.results.size());
     t_dnf += dnf;
@@ -837,8 +868,12 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
     std::printf("RELCOST %s %zu ticks: mean %.1f us, p50 %.1f, p99 %.1f, p99.9 %.1f, max %.1f\n", kind.c_str(),
                 t_all_us.size(), t_us / static_cast<double>(t_ticks), pct(0.5), pct(0.99), pct(0.999), t_us_max);
   }
-  std::printf("RELTOTAL %s %llu races: fin %d/%d dnf %d dsq %d stuck>60 %d (max %.1f) contacts %d pen %d touch %d "
-              "ai us %.1f max %.1f\n",
-              kind.c_str(), ns, t_fin, t_boats, t_dnf, t_dsq, t_stuck60, t_stuck_max, t_con, t_pen, t_touch,
+  std::printf("RELRULES %s", kind.c_str());
+  for (const auto& [k, v] : t_rules) std::printf(" [%s %d]", k.c_str(), v);
+  std::printf("\n");
+  std::printf("RELTOTAL %s %llu races: fin %d/%d dnf %d dsq %d stuck>60 %d (max %.1f) pinned>30 races %d (max %.1f, "
+              "total %.0f s) contacts %d pen %d touch %d ai us %.1f max %.1f\n",
+              kind.c_str(), ns, t_fin, t_boats, t_dnf, t_dsq, t_stuck60, t_stuck_max, t_pin30, t_pinmax, t_pintot,
+              t_con, t_pen, t_touch,
               t_ticks > 0 ? t_us / t_ticks : 0.0, t_us_max);
 }

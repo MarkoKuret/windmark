@@ -31,7 +31,9 @@ const ENV_FIELDS := [
 ]
 
 ## AI levels by name, in the C API's order (WM_AI_*, ai.md §13)
-const AI_LEVELS := ["easy", "intermediate", "expert", "pro"]
+const AI_LEVELS := ["easy", "medium", "hard"]
+## the old four level names (and numbers 0..3) read as the new three (ai.md §13, menus.md §1)
+const OLD_AI_LEVELS := {"intermediate": "medium", "expert": "hard", "pro": "hard"}
 
 ## the CoreSim object (untyped: see above); null until create()
 var core: Object = null
@@ -181,8 +183,8 @@ func add_entry(id: String, entry := {}) -> int:
 
 
 ## Adds an AI boat of class `id` sailed by the core's AI skippers (ai.md) at `level` (an AI_LEVELS name or its
-## index); `speed_only`: Intermediate decisions with the level's performance_scale. Returns the boat index.
-func add_ai(id: String, level: Variant = "intermediate", speed_only := false) -> int:
+## index); `speed_only`: Medium decisions with the level's performance_scale. Returns the boat index.
+func add_ai(id: String, level: Variant = "medium", speed_only := false) -> int:
 	var lv := ai_level_index(level)
 	var b: int = core.add_ai_boat(BoatClassData.repo_path("data/perf/%s.perf.json" % id), lv, speed_only)
 	if b < 0:
@@ -197,12 +199,26 @@ func add_ai(id: String, level: Variant = "intermediate", speed_only := false) ->
 	return b
 
 
-## The C API level of a name ("expert") or index; unknown names give intermediate.
+## The C API level of a name ("hard") or index (ai.md §13): the old names and numbers map (intermediate 1 to
+## medium, expert 2 and pro 3 to hard); anything else gives medium.
 static func ai_level_index(level: Variant) -> int:
-	if level is int:
-		return clampi(level, 0, AI_LEVELS.size() - 1)
-	var i := AI_LEVELS.find(String(level).to_lower())
+	if level is int or level is float:
+		var n := int(level)
+		if n >= 0 and n <= 3:
+			return mini(n, AI_LEVELS.size() - 1)
+		return 1
+	if not (level is String or level is StringName):
+		return 1
+	var name := String(level).strip_edges().to_lower()
+	name = OLD_AI_LEVELS.get(name, name)
+	var i := AI_LEVELS.find(name)
 	return i if i >= 0 else 1
+
+
+## The level name of any saved, scenario or history value: "pro" gives "hard", "intermediate" "medium", unknown
+## "medium" (ai.md §13, menus.md §1).
+static func ai_level_name(level: Variant) -> String:
+	return AI_LEVELS[ai_level_index(level)]
 
 
 ## ai.md §14: an AI takes over boat b as it is (a disconnected human), release hands it back.
@@ -297,7 +313,7 @@ func scenario_place(b: int, x: float, y: float, psi: float, v: float, front_sail
 
 
 ## An AI skipper of `level` sails boat b from the next step on (wm_world_ai_add).
-func ai_add(b: int, level: Variant = "intermediate", speed_only := false) -> bool:
+func ai_add(b: int, level: Variant = "medium", speed_only := false) -> bool:
 	var lv := ai_level_index(level)
 	if not core.ai_add(b, lv, speed_only):
 		_err = core.last_error()

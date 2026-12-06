@@ -54,8 +54,10 @@ every screen: **a name, a number or a picture, not a sentence about it.**
   class livery and sails; the AI boats get the other sail numbers and names by the fleet rule of
   `data_format.md` §8.4.
 - Ranges: fleet size 2 to 40 boats including the player (default 10); AI level Easy (default: the first race is
-  against boats the player can beat while she learns the keys), Intermediate, Expert, Pro (`ai.md` §13). The
-  defaults hold until the player picks otherwise; her picks are remembered (below).
+  against boats the player can beat while she learns the keys), Medium, Hard (`ai.md` §13). The
+  defaults hold until the player picks otherwise; her picks are remembered (below). A remembered level, a history
+  entry or a scenario saved under the old four level names reads as the new three: `easy` as Easy, `intermediate`
+  as Medium, `expert` and `pro` as Hard (likewise the old numbers 0, 1, 2, 3); anything else as Medium.
 - The race runs on the course's race settings (`race.md` §2) with the finishing window off (`race.md` §7.3: no
   `DNF` for being slow in a race nobody waits for; the time limit still closes it) and the **P flag** (`race.md`
   §3.3: a boat over early dips back behind the line, nobody rounds an end in her first race; the course files keep
@@ -535,7 +537,7 @@ command line (`--resolution 1080x1920`).
 - A live sea backdrop, a light sail-cloth panel, navy text, one accent colour; no stock widgets' look.
 - **Live backdrop.** Behind the main menu runs the sail scene itself (`scenes/sail_test.tscn`, the renderer of a
   race): the example venue (`practice_waters`), the default class, 12 kn from the north with the venue's puffs and
-  shifts, a race on the venue's first course with **4 AI boats** of the Expert level and no player (the player's
+  shifts, a race on the venue's first course with **4 AI boats** of the Hard level and no player (the player's
   entry is taken over by the AI, `--watch`), the seed from the clock. The race starts from its sequence (the boats
   mill round the line, then beat up the course); 30 s after the first boat finishes it starts again. Nothing of the
   game's chrome shows: no HUD, no pause menu, no course guides on the water (laylines, start line, zone circles;
@@ -663,7 +665,7 @@ scene, then the next race or the menu.
   **table**, the **summary** under the table, and a footer with the actions. The table and the summary scroll
   (mouse wheel, or up and down on the actions) when they do not fit; the heading and the footer never scroll.
 - **Table**: Place, Sail (sail number), Boat (name), Skipper (`You` for the player; an AI boat shows the AI badge,
-  `AI · Expert`, here), Time (finish time, `h:mm:ss.ss`, `proj.` after a projected one), Gap (to the winner),
+  `AI · Hard`, here), Time (finish time, `h:mm:ss.ss`, `proj.` after a projected one), Gap (to the winner),
   Code, Points (low point, `race.md` §9). The player's row is the accent: a yellow bar with navy text and the navy
   edge on its left (the focus look of §4); the other rows navy on the cloth, a faint navy tint on every other row.
 - **Finishing** (before `RaceClosed`, e.g. while other humans race on): the heading reads `FINISHING` and the line
@@ -726,8 +728,8 @@ profile: that comes with networking.
 
 - **Results**: the last **50** results, oldest first; a new one past the cap drops the oldest. Each one:
   `date` (local, `2026-11-07 18:47`), `class`, `venue`, `course` (`<venue>/<id>`), `fleet` (boats including
-  her), `ai_level`, `weather` (`local`, `random`, `custom`), `place` (0 without one), `code` (`""`, `RET`, `DNF`,
-  `DSQ`, `OCS`, `DNS`, ...), `time` (her finishing time in seconds, −1 without one) and `gap` (to the winner in
+  her), `ai_level` (`easy`, `medium`, `hard`; an older entry's name is read as in §1), `weather` (`local`,
+  `random`, `custom`), `place` (0 without one), `code` (`""`, `RET`, `DNF`, `DSQ`, `OCS`, `DNS`, ...), `time` (her finishing time in seconds, −1 without one) and `gap` (to the winner in
   seconds, 0 for the winner, −1 without one).
 - **Bests**: the best finishing time per course and class (a race she finished with a place; a code such as a
   finish scored `OCS` does not count), kept past the cap of the results.

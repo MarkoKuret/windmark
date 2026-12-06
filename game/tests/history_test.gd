@@ -20,6 +20,7 @@ func _init() -> void:
 	test_best_line()
 	test_corrupt()
 	test_shape()
+	test_old_levels()
 	test_guard()
 	_clear()
 	t.finish(self, "history_test")
@@ -73,6 +74,8 @@ func test_round_trip() -> void:
 	t.near(g.best("practice_waters/example_wl", "wm7"), 1390.5, 1e-6, "the best here")
 	t.ok(is_nan(g.best("solent/round_the_cans", "wm9")), "no best without a finish")
 	t.ok(g.races == {"wm7": 2, "wm9": 1} and g.wins == {"wm7": 1}, "races %s, wins %s" % [g.races, g.wins])
+	t.ok(RaceHistory.entry("wm7", "v", "v/c", 4, "pro", "random", 3, "", 100.0, 5.0).get("ai_level") == "hard",
+		"an old level name is stored as the new one (pro: hard)")
 	t.ok(RaceHistory.entry("wm7", "v", "v/c", 4, "pro", "random", 3, "", 100.0, 5.0).get("date", "").length() == 16,
 		"a date from the clock")
 
@@ -202,6 +205,22 @@ func test_shape() -> void:
 	cf.set_value("history", "results", "not a list")
 	cf.save(TEST_PATH)
 	t.ok(RaceHistory.load_from().results.is_empty(), "results not a list: none")
+
+
+func test_old_levels() -> void:
+	t.begin("an entry saved under the old level names reads as the new three (menus.md §6, ai.md §13)")
+	_clear()
+	var list := []
+	for lv in ["pro", "expert", "intermediate", "easy", "hard"]:
+		var e := _e(2, 1500.0)
+		e["ai_level"] = lv
+		list.append(e)
+	var cf := ConfigFile.new()
+	cf.set_value("history", "version", RaceHistory.VERSION)
+	cf.set_value("history", "results", list)
+	cf.save(TEST_PATH)
+	var got := RaceHistory.load_from().results.map(func(e: Dictionary) -> String: return e["ai_level"])
+	t.ok(got == ["hard", "hard", "medium", "easy", "hard"], "levels: %s" % str(got))
 
 
 func test_guard() -> void:

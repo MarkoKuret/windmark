@@ -1,5 +1,5 @@
 // Rules-aware sailing (ai.md §7): keeping clear by candidate evaluation, the checks before gaining right of way,
-// holding course, rule 17, the emergency evasion; land and the race area (§4.6); the anticipated wind deficit.
+// holding course, rule 17, the emergency evasion; land and the race area (§4.6).
 #include <algorithm>
 #include <cmath>
 
@@ -11,6 +11,7 @@ namespace wm::ai_detail {
 namespace {
 
 constexpr std::int32_t kSamples = 60;  // 6 s at 0.1 s
+constexpr float kManClear = 0.4f;     // s: the clearance from course objects a tack or gybe keeps per m/s (§7.3)
 
 Motion motion_of(AC& x, std::size_t j) {
   const wm::Boat& b = x.w.boat(j);
@@ -96,8 +97,10 @@ bool escape(AC& x, std::size_t j, const Track& tj, std::int32_t k0, const Track&
   return false;
 }
 
-// The own track of a candidate: a heading (turning at |v|/R_full), a tack or gybe (helm 0.6), or braking.
-void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, bool manoeuvre, Track& out, float delay = 0.0f) {
+// The own track of a candidate: a heading (turning at |v|/R_full), a tack (helm 0.6) or a gybe (as the helm sails it,
+// §10: |v|/R_full, at most kGybeRate; a fast boat gybes on a wide arc), or braking.
+enum class Turn : std::uint8_t { heading, tack, gybe };
+void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind, Track& out, float delay = 0.0f) {
   Motion mo;
   mo.c = m.c;
   mo.psi = m.s.psi;
@@ -105,10 +108,9 @@ void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, bool mano
   mo.r = 0.0f;
   mo.cur = m.cur;
   float rate = 0.0f;
-  if (manoeuvre) {
-    const float R = radius_for_helm(m.b.perf().dynamics, 0.6f);
-    rate = max(0.5f, mo.v) / R;
-  }
+  const Dynamics& dy = m.b.perf().dynamics;
+  if (kind == Turn::tack) rate = max(0.5f, mo.v) / radius_for_helm(dy, 0.6f);
+  if (kind == Turn::gybe) rate = min(max(0.5f, mo.v) / dy.turn_radius_full, kGybeRate);
   OwnPlan p = plan_to(m, psi_to, turn, slow, rate);
   p.delay = delay;
   // A slow boat with the sails drawing picks up speed (boat.md §5.8): without it a stopped boat sees no way out.
@@ -129,15 +131,16 @@ struct Candidate {
 
 }  // namespace
 
-// The hull along a predicted track stays clear of every course object (a tack or gybe does not sweep into a mark).
-bool track_clear_of_objects(AC& x, const AB& a, const Track& own) {
+// The hull along a predicted track stays clear of every course object by `clear` metres (a tack or gybe does not sweep
+// into a mark).
+bool track_clear_of_objects(AC& x, const AB& a, const Track& own, float clear = 0.3f) {
   const std::vector<Vec2>& oh = hull(x, static_cast<std::size_t>(a.i));
   const float ro = x.r_hull[static_cast<std::size_t>(a.i)];
   for (const CourseObject& o : x.course.objects) {
     for (std::size_t k = 0; k < own.c.size(); k = k + 2) {
-      if (v_dist(own.c[k], o.c) - ro - o.r > 1.0f) continue;
+      if (v_dist(own.c[k], o.c) - ro - o.r > clear + 0.7f) continue;
       const std::span<const Vec2> placed = own.hull(oh, k).pts();
-      if (point_in_polygon(o.c, placed) || point_polygon_edge_dist(o.c, placed) < o.r + 0.3f) return false;
+      if (point_in_polygon(o.c, placed) || point_polygon_edge_dist(o.c, placed) < o.r + clear) return false;
     }
   }
   return true;
@@ -177,8 +180,10 @@ bool heading_clear_ahead(AC& x, const AB& a, const Me& m, Vec2 from, float psi) 
 
 bool tack_safe(AC& x, AB& a, const Me& m, float psi_new, bool gybe) {
   static thread_local Track own;
-  own_track(m, psi_new, static_cast<std::int8_t>(gybe ? -m.tack : m.tack), false, true, own);
-  if (!track_clear_of_objects(x, a, own)) return false;
+  own_track(m, psi_new, static_cast<std::int8_t>(gybe ? -m.tack : m.tack), false, gybe ? Turn::gybe : Turn::tack, own);
+  // §7.3: the predicted arc of a manoeuvre is only as good as its speed (the boat slows through it and the arc
+  // tightens): the clearance grows with the speed, kManClear seconds' worth.
+  if (!track_clear_of_objects(x, a, own, 0.3f + kManClear * max(0.0f, m.s.v))) return false;
   if (!heading_clear_ahead(x, a, m, own.c.back(), psi_new)) return false;
   if (!x.race.rules_live()) return true;
   static thread_local std::vector<std::size_t> nb;
@@ -204,8 +209,34 @@ bool tack_safe(AC& x, AB& a, const Me& m, float psi_new, bool gybe) {
     const bool we_gain = sgn(tj_twa) != new_tack || gybe;
     if (we_gain && g < 2.0f * m.L && !escape(x, j, tj, 30, own, oh, ro)) return false;
   }
-  (void)a;
   return true;
+}
+
+std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir_, float h, float extra) {
+  // The turn as the helm sails it: at |v| / R(h) the whole way round (a target heading 340° on, in `dir`).
+  Motion mo;
+  mo.c = m.c;
+  mo.psi = m.s.psi;
+  mo.v = max(0.0f, m.s.v);
+  mo.cur = m.cur;
+  OwnPlan p = plan_to(m, wrap_2pi(m.s.psi + dir_ * 340.0f * DEG), static_cast<std::int8_t>(dir_), false,
+                      max(0.5f, mo.v) / radius_for_helm(m.b.perf().dynamics, h));
+  static thread_local Track own;
+  predict_plan(mo, p, kSamples, own);
+  // Not into a course object either: a turn started beside a mark wedges her on it.
+  if (!track_clear_of_objects(x, a, own, 0.5f)) return kTurnHitsObject;
+  const std::size_t i = static_cast<std::size_t>(a.i);
+  const float mg = margin(x) + extra;
+  static thread_local std::vector<std::size_t> nb;
+  neighbours(x, a, m, extra + 2.0f * radius_for_helm(m.b.perf().dynamics, h) + 12.0f * max(1.0f, m.s.v) + 2.0f * x.r_hull[i], nb);
+  static thread_local Track tj;
+  for (const std::size_t j : nb) {
+    predict_ctrv(motion_of(x, j), kSamples, tj);
+    if (tracks_gap(hull(x, j), x.r_hull[j], tj, hull(x, i), x.r_hull[i], own, 0, kSamples, mg + 1.0f) < mg) {
+      return static_cast<std::int32_t>(j);
+    }
+  }
+  return -1;
 }
 
 bool holding_course(AC& x, AB& a, const Me& m) {
@@ -215,13 +246,6 @@ bool holding_course(AC& x, AB& a, const Me& m) {
     if (p->gap < 5.0f * m.L && p->kc_state != KcState::breach) return true;
   }
   return false;
-}
-
-float predicted_deficit(AC& x, const AB& a, Vec2 p) {
-  const WindField& wf = x.w.wind();
-  const WindSample ws = wf.wind_clean(wf.current_tick(), p.x, p.y);
-  const ShadowedWind sw = shadowed_wind(x.snap, a.i, p.x, p.y, ws.speed, ws.from);
-  return sw.loss;
 }
 
 bool land_check(AC& x, AB& a, const Me& m) {
@@ -269,8 +293,6 @@ bool land_check(AC& x, AB& a, const Me& m) {
   // Turn away: beat → tack, run → gybe, reach → away from the side of the obstruction.
   a.tactic = AiTactic::Land;
   const float twa_abs = std::fabs(m.twa);
-  const bool inside_area = !x.course.has_boundary || point_in_polygon(m.c, x.course.boundary);
-  (void)inside_area;
   if (twa_abs < m.theta_up + 15.0f * DEG) {
     if (request_tack(x, a, m, AiTactic::Land, true)) return true;
   } else if (twa_abs > m.theta_dn - 15.0f * DEG) {
@@ -313,7 +335,7 @@ float turn_gap(AC& x, const AB& a, const Me& m, float psi, std::int8_t turn, std
   }
   if (!near) return 1e9f;
   Track own;
-  own_track(m, psi, turn, false, false, own, reaction_time(m.b.perf().dynamics));
+  own_track(m, psi, turn, false, Turn::heading, own, reaction_time(m.b.perf().dynamics));
   own.c.resize(41);
   own.psi.resize(41);
   const std::vector<Vec2>& oh = hull(x, static_cast<std::size_t>(a.i));
@@ -380,7 +402,7 @@ bool rounding_track_check(AC& x, AB& a, const Me& m, const CourseObject& o, floa
   const float t_r = reaction_time(m.b.perf().dynamics);
   away = v_cross(dir(m.s.psi), v_sub(o.c, m.c)) > 0.0f ? 1.0f : -1.0f;  // on the left: away is clockwise
   Track own;
-  own_track(m, a.psi_target, 0, false, false, own, t_r);
+  own_track(m, a.psi_target, 0, false, Turn::heading, own, t_r);
   own.c.resize(41);
   own.psi.resize(41);
   if (!track_touches(x, a, own, o, clear)) return true;
@@ -388,7 +410,7 @@ bool rounding_track_check(AC& x, AB& a, const Me& m, const CourseObject& o, floa
     const float psi = wrap_2pi(a.psi_target + away * static_cast<float>(k) * 5.0f * DEG);
     const float twa = wrap_pi(m.twd - psi);
     if (std::fabs(twa) < m.theta_up - 2.0f * DEG) break;  // not sailable: the caller tacks or slows
-    own_track(m, psi, 0, false, false, own, t_r);
+    own_track(m, psi, 0, false, Turn::heading, own, t_r);
     own.c.resize(41);
     own.psi.resize(41);
     if (!track_touches(x, a, own, o, clear)) {
@@ -476,7 +498,7 @@ bool avoid_objects_plan(AC& x, AB& a, const Me& m, std::int32_t skip_mark) {
     if (on_this_tack(wrap_pi(m.twd - psi_o))) {
       // Only when the turn onto it keeps the hull off the mark: close to it, bearing away swings the bow into it.
       Track own;
-      own_track(m, psi_o, 0, false, false, own);
+      own_track(m, psi_o, 0, false, Turn::heading, own);
       own.c.resize(41);
       own.psi.resize(41);
       if (!track_touches(x, a, own, *hit, 0.3f)) {
@@ -485,8 +507,11 @@ bool avoid_objects_plan(AC& x, AB& a, const Me& m, std::int32_t skip_mark) {
       }
     }
     a.psi_target = heading_for(m.twd, m.tack * m.theta_up);
-    // Slowing needs way on, and not with the stream setting her towards the mark: there it only carries her onto it.
-    a.let_fly = m.s.v > 0.5f && v_dot(m.cur, v_sub(hit->c, m.c)) <= 0.0f;
+    // Slowing needs way on, and not with the stream setting her towards the mark, nor with the mark to leeward: a
+    // slow boat drifts to leeward (boat.md §6.4), so either only carries her onto it, where she stops with no way to
+    // steer off (WM-228). Pinching with the sails drawing she keeps her way and steerage.
+    const bool mark_leeward = v_cross(dir(m.s.psi), v_sub(hit->c, m.c)) * m.tack > 0.0f;
+    a.let_fly = m.s.v > 0.5f && !mark_leeward && v_dot(m.cur, v_sub(hit->c, m.c)) <= 0.0f;
   };
   if (rounding_mark && !on_this_tack(twa)) {
     away_or_round(std::fabs(twa) > HALF_PI && std::fabs(m.twa) > HALF_PI);
@@ -621,7 +646,7 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
           if (std::fabs(e) > 1.0f * DEG && sgn(e) == sgn(eb)) return false;
         }
         static thread_local Track own;
-        own_track(m, c.psi, c.turn, c.slow, c.manoeuvre, own);
+        own_track(m, c.psi, c.turn, c.slow, !c.manoeuvre ? Turn::heading : (upwind ? Turn::tack : Turn::gybe), own);
         if (!track_clear_of_objects(x, a, own)) return false;  // never into a mark or a committee boat
         const float gB = tracks_gap(hull(x, jB), x.r_hull[jB], tB, oh, x.r_hull[i], own, 0, kSamples, 4.0f * m.L);
         if (gB < mg) return false;
@@ -704,9 +729,9 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
         // Not into a course object (§6.4): a turn away that runs her onto a mark or a committee boat leaves her
         // pinned on it; then she holds her heading and brakes.
         static thread_local Track fb;
-        own_track(m, a.psi_target, 0, true, false, fb);
+        own_track(m, a.psi_target, 0, true, Turn::heading, fb);
         if (!track_clear_of_objects(x, a, fb)) {
-          own_track(m, m.s.psi, 0, true, false, fb);
+          own_track(m, m.s.psi, 0, true, Turn::heading, fb);
           if (track_clear_of_objects(x, a, fb)) a.psi_target = m.s.psi;
         }
         a.forced = true;

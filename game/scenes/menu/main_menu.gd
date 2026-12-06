@@ -239,7 +239,7 @@ func continue_last() -> void:
 		var list := MenuData.courses(g.venue, g.class_id)
 		g.course = str(list[0]["id"]) if not list.is_empty() else ""
 	g.fleet_size = int(last.get("fleet_size", d.fleet_size))
-	g.ai_level = str(last.get("ai_level", d.ai_level))
+	g.ai_level = CoreSimSource.ai_level_name(last.get("ai_level", d.ai_level))
 	g.wind_kn = float(last.get("wind_kn", d.wind_kn))
 	g.wind_from_deg = float(last.get("wind_from_deg", d.wind_from_deg))
 	g.shift = str(last.get("shift", d.shift))

@@ -37,7 +37,7 @@ func _init() -> void:
 	t.finish(self, "course land test")
 
 
-func _scene(race: bool, x := 0.0, y := -300.0, twa := 45.0, fleet := 1, level := "intermediate",
+func _scene(race: bool, x := 0.0, y := -300.0, twa := 45.0, fleet := 1, level := "medium",
 		free_course := "") -> Node:
 	var sc := (load("res://scenes/sail_test.tscn") as PackedScene).instantiate()
 	sc.auto_process = false
@@ -213,7 +213,7 @@ func test_reset_free() -> void:
 	fs.queue_free()
 	await process_frame
 	# free sail's laid course: placed at the race's spawn, and the reset key puts her back there
-	var lc := _scene(false, 0.0, -300.0, 45.0, 1, "intermediate", "practice_waters/example_wl")
+	var lc := _scene(false, 0.0, -300.0, 45.0, 1, "medium", "practice_waters/example_wl")
 	await process_frame
 	var lsim: CoreSimSource = lc.sim
 	var sp: Vector3 = lc.free_spawn
@@ -415,7 +415,7 @@ func _pose_err(sc: Node) -> float:
 
 func test_ai_race() -> void:
 	t.begin("race mode with 5 AI boats")
-	var sc := _scene(true, 0.0, -300.0, 45.0, 6, "expert")
+	var sc := _scene(true, 0.0, -300.0, 45.0, 6, "hard")
 	await process_frame
 	var sim: CoreSimSource = sc.sim
 	var n := sim.boat_count()
@@ -543,7 +543,7 @@ func test_setup() -> void:
 	var gs := GameSetup.new()
 	gs.mode = "race"
 	gs.fleet_size = 4
-	gs.ai_level = "pro"
+	gs.ai_level = "hard"
 	gs.class_id = "wm7"
 	gs.weather = "custom"
 	gs.wind_kn = 9.0

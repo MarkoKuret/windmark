@@ -299,7 +299,7 @@ func _ai_world() -> CoreSimSource:
 		return null
 	sim.add_entry("wm7", {"human": true})
 	for i in 3:
-		sim.add_ai("wm7", ["intermediate", "expert", 3][i])
+		sim.add_ai("wm7", ["medium", "expert", 3][i])  # old names and numbers map (ai.md §13)
 	return sim
 
 
@@ -310,11 +310,19 @@ func _ai() -> void:
 		return
 	t.ok(a.boat_count() == 4 and not a.ai_has(0) and a.ai_has(1) and a.ai_has(3) and a.core.ai_count() == 3,
 		"boats 1 to 3 AI, the player not")
-	t.ok(CoreSimSource.ai_level_index("pro") == 3 and CoreSimSource.ai_level_index(2) == 2
-		and absf(CoreSim.ai_performance_scale(3) - 1.04) < 1e-6 and CoreSim.ai_tactic_name(1) == "Start",
+	t.ok(CoreSimSource.ai_level_index("hard") == 2 and CoreSimSource.ai_level_index(2) == 2
+		and absf(CoreSim.ai_performance_scale(2) - 1.04) < 1e-6 and CoreSim.ai_tactic_name(1) == "Start",
 		"levels and tactic names")
+	# ai.md §13: the old four levels read as the new three; unknown gives medium
+	t.ok(CoreSimSource.ai_level_index("pro") == 2 and CoreSimSource.ai_level_index(3) == 2
+		and CoreSimSource.ai_level_index("expert") == 2 and CoreSimSource.ai_level_index("intermediate") == 1
+		and CoreSimSource.ai_level_index("Easy") == 0 and CoreSimSource.ai_level_index(0) == 0
+		and CoreSimSource.ai_level_index("medium") == 1 and CoreSimSource.ai_level_index("nonsense") == 1
+		and CoreSimSource.ai_level_index(7) == 1 and CoreSimSource.ai_level_index(-1) == 1
+		and CoreSimSource.ai_level_name("pro") == "hard" and CoreSimSource.ai_level_name("intermediate") == "medium",
+		"old level names and numbers map: pro and expert to hard, intermediate to medium")
 	var ctl: PackedFloat32Array = a.core.boat_controls(3)
-	t.ok(absf(ctl[4] - 1.04) < 1e-6, "the pro boat at its performance_scale")
+	t.ok(absf(ctl[4] - 1.04) < 1e-6, "the hard boat (old level 3) at its performance_scale")
 	t.ok(a.ai_telemetry(0).is_empty() and a.ai_telemetry(1).has("activations"), "telemetry only for AI boats")
 	t.ok(a.ai_take_over(0) and a.ai_has(0) and a.ai_release(0) and not a.ai_has(0), "take over and release")
 	var gun := int(a.core.race()["n_gun"])

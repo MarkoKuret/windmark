@@ -334,3 +334,37 @@ TEST_CASE("tick step 5: env_at_boat combines the clean wind, the shadows and the
   CHECK(ea.shadow_source == -1);
   CHECK(bits(ea.wind_speed) == bits(ea.wind_speed_clean));
 }
+
+TEST_CASE("§8.4 trim: a luffing sail plan casts luff_depth of the shadow, both zones, linear in the drive") {
+  const wm::ShadowClass cls = wm::make_shadow_class(wm_env::shadow_params_s());
+  const wm::ShadowSource full = make_source(&cls, 0.0f, 0.0f, upwind_psi(), 3.0f, kTws, kTwd);
+  const Frame fr = blanket_frame(full);
+  const float Lb = wm::shadow_blanket_length(cls, full.aws);
+  const wm::Vec2 stern = add({full.pos_x, full.pos_y}, wm::dir(full.psi), cls.p.stern_x);
+  // Points in the blanket (on and off its axis) and in the backwind astern.
+  std::vector<wm::Vec2> pts;
+  for (float s : {0.0f, 0.15f, 0.4f, 0.7f})
+    for (float e : {-2.0f, 0.0f, 2.0f}) pts.push_back(add(add(fr.ce, fr.a, s * Lb), fr.n, e));
+  const wm::Vec2 astern = wm::dir(full.psi + wm::PI);
+  for (float d : {1.0f, 3.0f, 6.0f}) pts.push_back(add(stern, astern, d));
+  for (const wm::Vec2 q : pts) {
+    const float l1 = wm::shadow(full, q.x, q.y).l;
+    for (const float drive : {0.0f, 0.5f}) {
+      wm::ShadowSource B = full;
+      B.drive = drive;
+      const wm::ShadowLoss l = wm::shadow(B, q.x, q.y);
+      const float k = cls.p.luff_depth + (1.0f - cls.p.luff_depth) * drive;
+      CAPTURE(q.x);
+      CAPTURE(q.y);
+      CAPTURE(drive);
+      CHECK(l.l == doctest::Approx(k * l1).epsilon(1e-5));
+      CHECK(l.delta == doctest::Approx(std::min(cls.p.header_coef * l.l, cls.p.header_max)));
+    }
+    CHECK(l1 > 0.0f);  // every point is in a zone
+  }
+  // Luffing at the blanket's peak: a quarter of the trimmed depth.
+  wm::ShadowSource luff = full;
+  luff.drive = 0.0f;
+  const wm::Vec2 pk = add(fr.ce, fr.a, cls.p.blanket_peak * Lb);
+  CHECK(wm::shadow(luff, pk.x, pk.y).l == doctest::Approx(0.25f * cls.p.blanket_depth).epsilon(1e-4));
+}

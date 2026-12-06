@@ -165,6 +165,7 @@ inline wm::WindShadowParams shadow_params_s() {
   p.turb_length = 0.2f; p.turb_depth = 0.20f; p.turb_width = 2.5f; p.turb_spread = 0.3f;
   p.turb_angle = 10.0f * wm::DEG; p.turb_awa_fade = 70.0f * wm::DEG; p.turb_awa_max = 75.0f * wm::DEG;
   p.header_coef = 0.4f; p.header_max = 3.0f * wm::DEG;
+  p.luff_depth = 0.25f;
   return p;
 }
 

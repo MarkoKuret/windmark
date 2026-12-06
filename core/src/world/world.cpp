@@ -357,6 +357,7 @@ void World::step() {
     src.awa = s.awa;
     src.twa = s.twa;
     src.spinnaker = b.sails().spinnaker_flying();
+    src.drive = b.shadow_drive();
     src.casts = setup_.shadows && (!created_ || race_.casts(i));
   }
 

@@ -349,9 +349,12 @@ TEST_CASE("validator refuses broken performance files with file, path and reason
       p.items[0] = num(std::to_string(x + 100.0f));
     }
   });
-  add("missing wind shadow key", "$.dynamics.wind_shadow.header_max", [](wm::json::Value& v) {
+  add("missing wind shadow key", "$.dynamics.wind_shadow.luff_depth", [](wm::json::Value& v) {
     auto& m = key(key(v, "dynamics"), "wind_shadow").members;
     m.pop_back();
+  });
+  add("luff_depth above 1", "$.dynamics.wind_shadow.luff_depth", [](wm::json::Value& v) {
+    key(key(key(v, "dynamics"), "wind_shadow"), "luff_depth") = num("1.5");
   });
   add("turn radius law without a positive turn_c", "$.dynamics.turn_radius_offset", [](wm::json::Value& v) {
     float r = 0;

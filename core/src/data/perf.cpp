@@ -264,6 +264,7 @@ class PerfReader {
         {"turb_awa_max", &s.turb_awa_max},
         {"header_coef", &s.header_coef},
         {"header_max", &s.header_max},
+        {"luff_depth", &s.luff_depth},
     };
     for (const Field& f : fields) {
       if (!read_float(w, p, f.key, *f.dst, sink_)) return false;
@@ -271,6 +272,7 @@ class PerfReader {
     if (!(s.height > 0.0f)) return fail(p + ".height", "must be > 0");
     if (!(s.length_knee > 0.0f)) return fail(p + ".length_knee", "must be > 0");
     if (!(s.turb_awa_fade <= s.turb_awa_max)) return fail(p + ".turb_awa_max", "must be >= turb_awa_fade");
+    if (!(s.luff_depth >= 0.0f && s.luff_depth <= 1.0f)) return fail(p + ".luff_depth", "must be in [0, 1]");
     return true;
   }
 

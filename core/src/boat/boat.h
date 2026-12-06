@@ -102,6 +102,9 @@ class Boat {
   // trim_speed the driving sail would give let fly at this tick's wind (sails.md §5.3): 0 where let fly stops the
   // boat (fully eased sail on the wind line), near 1 running (the fully eased sails still draw).
   float let_fly_drive() const;
+  // wind_shadow.md §3 `drive`: the trim_speed of the last step when the driving sail is eased past its optimum
+  // (luffing sails shed a weaker wake), else 1 (trimmed or over-sheeted).
+  float shadow_drive() const { return sails_.driving_trim_error() > 0.0f ? out_.trim_speed : 1.0f; }
   // Windage deceleration at this tick's apparent wind (boat.md §5.8 `wind`), m/s^2 >= 0.
   float decel_wind() const;
   // The sideways drift over the ground (boat.md §6.4): `sway` to starboard of the present heading, m/s east/north.

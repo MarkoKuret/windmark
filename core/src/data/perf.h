@@ -29,6 +29,7 @@ struct WindShadowParams {
   float blanket_depth, blanket_depth_spinnaker, blanket_peak, blanket_near, blanket_reach_up, blanket_spread;
   float turb_length, turb_depth, turb_width, turb_spread, turb_angle, turb_awa_fade, turb_awa_max;
   float header_coef, header_max;
+  float luff_depth;
 };
 
 // boat.md §4.1, computed once at load in the spec's order.

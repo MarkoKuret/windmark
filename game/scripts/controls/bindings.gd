@@ -115,7 +115,7 @@ static var _actions_online := false
 
 ## the online-only actions (controls.md §2): bound to their keys and kept in the code, but not listed, not in the
 ## conflict checks and without a HUD prompt until online play exists
-const ONLINE_ONLY := ["hail", "protest"]
+const ONLINE_ONLY := ["hail", "protest", "chat"]
 ## whether online play exists; off until it does (tests turn it on to reach the online code paths)
 static var online_play := false
 ## the device the player used last (controls.md §3 Prompts): true after a gamepad input; InputReader sets it

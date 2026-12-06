@@ -216,7 +216,7 @@ const CAMERA_NOTES := {
 	CameraRig.Mode.CHASE: "Camera: chase",
 	CameraRig.Mode.ONBOARD: "Camera: onboard",
 	CameraRig.Mode.AERIAL: "Camera: aerial",
-	CameraRig.Mode.FREE: "Camera: free. The boat keys fly it, R puts it back",
+	CameraRig.Mode.FREE: "Camera: free. The boat keys fly it, {key} puts it back",
 }
 ## the capture rate note (hud.md §16.6): on the overlay layer, so it shows with the HUD hidden too
 var _rate_note: Label
@@ -1298,8 +1298,20 @@ func _note_camera() -> void:
 	if m == _cam_noted or CameraRig.is_clip(m) or m == CameraRig.Mode.FINISH:
 		return
 	if _cam_noted >= 0 and CAMERA_NOTES.has(m):
-		hud.note(CAMERA_NOTES[m])
+		# the recentre key as the player's bindings name it now (cameras.md §6)
+		hud.note(String(CAMERA_NOTES[m]).replace("{key}", recentre_keys()))
 	_cam_noted = m
+
+
+## The recentre key as the player's bindings name it (cameras.md §6): the pad's button after a pad input, else the
+## keyboard keys, two at most ("Numpad 5 or R").
+static func recentre_keys() -> String:
+	if Bindings.pad_last:
+		return Bindings.prompt(&"camera_recentre", "R")
+	var s := Bindings.slots("camera_recentre")
+	var keys: Array = s.slice(0, maxi(s.size() - 1, 0)).filter(func(b: Array) -> bool: return not b.is_empty()) \
+		.map(func(b: Array) -> String: return Bindings.text(b))
+	return " or ".join(PackedStringArray(keys.slice(0, 2))) if not keys.is_empty() else Bindings.prompt(&"camera_recentre", "R")
 
 
 func _ui_actions(r: RawInput) -> void:

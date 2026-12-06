@@ -218,7 +218,7 @@ func test_start_panel() -> void:
 	sim.boats_d[0]["ocs_i"] = true
 	sim.race_ev = [_rev(RaceText.Ev.BOAT_OCS, {"boat": 0, "flag": RaceText.Flag.I})]
 	_refresh(h, sim)
-	t.ok(h.race.ocs and h.text_of("over") == "OVER  OCS: return around an end", "OCS-I: " + h.text_of("over"))
+	t.ok(h.race.ocs and h.text_of("over") == "OVER  OCS: return round an end", "OCS-I: " + h.text_of("over"))
 	t.ok(h.text_of("burn") == "", "no time to burn after the gun")
 	sim.race_ev = []
 	sim.boats_d[0]["ocs_i"] = false

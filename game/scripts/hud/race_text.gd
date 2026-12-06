@@ -119,7 +119,7 @@ static func signal_banner(kind: int, flag: int) -> String:
 
 ## hud.md §9.2 OCS instruction after the gun
 static func ocs_instruction(ocs_i: bool) -> String:
-	return "OCS: return around an end" if ocs_i else "OCS: return behind the line"
+	return "OCS: return round an end" if ocs_i else "OCS: return behind the line"
 
 
 ## hud.md §11 right of way in plain words (for the holder, while the other boat is in Warning)

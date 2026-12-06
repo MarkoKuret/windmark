@@ -99,6 +99,7 @@ class Canvas:
             if lay is None:
                 return
             r = [x * SS - at[0], y * SS - at[1], (x + w) * SS - at[0] - 1, (y + h) * SS - at[1] - 1]
+            r[2], r[3] = max(r[2], r[0]), max(r[3], r[1])  # a bar under a pixel wide (a gauge near zero)
             if k == "rect":
                 d.rectangle(r, fill=col(q["col"], a))
             else:

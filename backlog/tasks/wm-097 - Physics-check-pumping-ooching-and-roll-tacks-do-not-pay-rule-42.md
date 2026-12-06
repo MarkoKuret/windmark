@@ -4,10 +4,11 @@ title: 'Physics: check pumping, ooching and roll tacks do not pay (rule 42)'
 status: To Do
 assignee: []
 created_date: '2026-10-05 09:35'
-updated_date: '2026-10-15 17:30'
+updated_date: '2026-12-06 17:28'
 labels:
   - core
   - physics
+  - after-beta
 dependencies: []
 priority: low
 ordinal: 129000

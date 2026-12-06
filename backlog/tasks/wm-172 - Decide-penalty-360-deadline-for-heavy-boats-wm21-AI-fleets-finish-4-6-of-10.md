@@ -4,11 +4,12 @@ title: 'Decide: penalty 360 deadline for heavy boats (wm21 AI fleets finish 4-6 
 status: To Do
 assignee: []
 created_date: '2026-10-17 11:28'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-06 17:28'
 labels:
   - decide-later
   - ai
   - wm21
+  - beta
 dependencies: []
 priority: medium
 ordinal: 196000

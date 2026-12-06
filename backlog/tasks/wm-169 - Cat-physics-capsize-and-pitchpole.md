@@ -4,9 +4,11 @@ title: 'Cat physics: capsize and pitchpole'
 status: To Do
 assignee: []
 created_date: '2026-10-17 10:47'
+updated_date: '2026-12-06 17:28'
 labels:
   - boats
   - wmc
+  - after-beta
 dependencies: []
 priority: medium
 ordinal: 193000

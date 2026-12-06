@@ -4,10 +4,12 @@ title: 'Wind shadow: a luffing sail plan casts a weaker wake'
 status: To Do
 assignee: []
 created_date: '2026-11-08 17:25'
+updated_date: '2026-12-06 17:28'
 labels:
   - core
   - wind
   - ai
+  - beta
 dependencies: []
 priority: medium
 ordinal: 237000

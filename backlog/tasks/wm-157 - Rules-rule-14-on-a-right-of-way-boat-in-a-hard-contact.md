@@ -4,8 +4,10 @@ title: 'Rules: rule 14 on a right-of-way boat in a hard contact'
 status: To Do
 assignee: []
 created_date: '2026-10-16 20:40'
+updated_date: '2026-12-06 17:28'
 labels:
   - rules
+  - beta
 dependencies: []
 priority: medium
 ordinal: 182000

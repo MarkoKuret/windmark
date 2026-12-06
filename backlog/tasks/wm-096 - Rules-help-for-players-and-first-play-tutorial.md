@@ -4,10 +4,12 @@ title: Rules help for players and first-play tutorial
 status: To Do
 assignee: []
 created_date: '2026-10-05 09:35'
+updated_date: '2026-12-06 17:28'
 labels:
   - game
   - rules
   - tutorial
+  - beta
 dependencies:
   - WM-095
 priority: medium

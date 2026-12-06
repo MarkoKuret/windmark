@@ -4,9 +4,11 @@ title: 'HUD review leftovers: rounding split banner, flag line once, penalty ban
 status: To Do
 assignee: []
 created_date: '2026-11-07 18:05'
+updated_date: '2026-12-06 17:28'
 labels:
   - playability
   - hud
+  - beta
 dependencies: []
 priority: low
 ordinal: 217000

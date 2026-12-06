@@ -4,7 +4,9 @@ title: 'Owner check: windowed pass on tiers L, M and H after the 2026-10-17 revi
 status: To Do
 assignee: []
 created_date: '2026-10-17 14:33'
-labels: []
+updated_date: '2026-12-06 17:28'
+labels:
+  - beta
 dependencies: []
 priority: high
 ordinal: 207000

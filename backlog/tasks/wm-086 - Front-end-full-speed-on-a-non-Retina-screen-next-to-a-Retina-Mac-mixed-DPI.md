@@ -4,9 +4,11 @@ title: 'Front end: full speed on a non-Retina screen next to a Retina Mac (mixed
 status: To Do
 assignee: []
 created_date: '2026-10-04 10:54'
+updated_date: '2026-12-06 17:28'
 labels:
   - front-end
   - performance
+  - beta
 dependencies: []
 priority: low
 ordinal: 116000

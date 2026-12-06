@@ -4,9 +4,11 @@ title: 'Garda: check which side pays in the Ora with local sailors'
 status: To Do
 assignee: []
 created_date: '2026-10-06 12:57'
+updated_date: '2026-12-06 17:28'
 labels:
   - venues
   - decide-later
+  - after-beta
 dependencies: []
 priority: low
 ordinal: 154000

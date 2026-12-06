@@ -4,7 +4,9 @@ title: 'Rules: 18.2(d) also switches off 18.2(a) at the zone freeze'
 status: To Do
 assignee: []
 created_date: '2026-10-17 14:33'
-labels: []
+updated_date: '2026-12-06 17:28'
+labels:
+  - beta
 dependencies: []
 priority: medium
 ordinal: 201000

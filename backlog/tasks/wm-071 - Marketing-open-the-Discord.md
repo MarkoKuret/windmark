@@ -4,9 +4,10 @@ title: 'Marketing: open the Discord'
 status: To Do
 assignee: []
 created_date: '2026-09-29 22:17'
-updated_date: '2026-10-16 20:33'
+updated_date: '2026-12-06 17:28'
 labels:
   - marketing
+  - beta
 dependencies: []
 priority: high
 ordinal: 98000

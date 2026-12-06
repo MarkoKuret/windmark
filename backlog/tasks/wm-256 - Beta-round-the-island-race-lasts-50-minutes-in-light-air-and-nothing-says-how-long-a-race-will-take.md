@@ -3,9 +3,11 @@ id: WM-256
 title: >-
   Beta: round-the-island race lasts 50 minutes in light air, and nothing says
   how long a race will take
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - courses
@@ -23,5 +25,11 @@ WM-235 sweep: practice_waters/island_port (wm10, wm12) takes the leader 21 to 28
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The Start step shows an expected race time within 20 % of the sweep's leader time
+- [x] #1 The Start step shows an expected race time within 20 % of the sweep's leader time
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: Start step 'Duration  about N min' (or 'about A to B min' over the venue's wind range) from RaceEstimate: the course legs at the class's vpp.vmg speeds, scaled as courses.md §6.3; fitted to windmark_race_trace ai --course (every class and course at 6/9/12/16/20 kn): within 18 % on scaled courses, 10 % on the island. The island light-air course length is filed as WM-262 (Decide).
+<!-- SECTION:NOTES:END -->

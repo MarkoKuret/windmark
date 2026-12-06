@@ -3,9 +3,11 @@ id: WM-258
 title: >-
   Beta: setup pages wrap and centre values awkwardly (Start summary, Venue
   course line)
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 21:00'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - menus
@@ -22,5 +24,11 @@ Menu previews race_start.jpg and race_venue.jpg (1280 x 800): the Start summary'
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 No summary value wraps at 1280 x 800 for any class or venue
+- [x] #1 No summary value wraps at 1280 x 800 for any class or venue
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: Start summary as small caps label over value (as the Boat step's key numbers), so no value wraps (menus_test checks every class on every venue at 1280 x 800); Venue step course line left-aligned under its heading, its arrow in the row padding so it does not move. Kept: the bindings' '-' shows on the focused row only (an empty slot to pick), by design.
+<!-- SECTION:NOTES:END -->

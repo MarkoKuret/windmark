@@ -12,8 +12,10 @@ namespace {
 
 constexpr float kPenaltyHelm = 0.8f;  // §7.6
 
-// The tack (manoeuvre) duration constants of §4.3, scaled for longer boats.
-float t_manoeuvre(const Me& m, bool tack) { return (tack ? 6.0f : 5.0f) * (0.5f * (1.0f + m.L / 10.0f)); }
+// §4.3: the class's measured tack (gybe) at this wind (AiPolar, §3.1): how long it takes, and what it costs in seconds
+// of VMG.
+float t_manoeuvre(const AB& a, const Me& m, bool tack) { return a.pol->man_time(m.tws, tack); }
+float t_man_loss(const AB& a, const Me& m, bool tack) { return a.pol->man_loss(m.tws, tack); }
 
 bool is_zone(AC& x, const Me& m, std::int32_t step) {
   const ResolvedCourse& co = x.course;
@@ -984,7 +986,7 @@ void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool tri
       }
       return;
     }
-    const float trigger = 0.5f * Vp * t_manoeuvre(m, beat) - mlay * m.L;
+    const float trigger = 0.5f * Vp * t_manoeuvre(a, m, beat) - mlay * m.L;
     lay = A_ <= trigger;
   }
   // A pending slow-entry tack.
@@ -1051,7 +1053,7 @@ void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool tri
           // Tack when the other tack first is quicker by the margin and a tack; stay (no corridor, shift or
           // pressure tacks) while this tack first is quicker by 3 s.
           const float thr = a.P.route_margin * t_cur + 1.0f;
-          a.route_gain = t_cur - (t_oth + t_manoeuvre(m, beat));
+          a.route_gain = t_cur - (t_oth + t_man_loss(a, m, beat));
           a.route_t = a.route_gain > thr ? a.route_t + 1.0f : 0.0f;
           a.route_stay = t_oth - t_cur > 3.0f;
         } else {

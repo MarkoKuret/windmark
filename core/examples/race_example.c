@@ -10,7 +10,8 @@
  *
  * Exit code 0 when the races closed with every boat scored, both runs agree, the free-sailing boat moved, and the
  * AI race continued from its snapshot exactly. `quick` (the default test run) runs the scripted race once and the
- * AI race only to 20 s after the snapshot, and compares the continued runs there.
+ * AI race only to 60 s after the snapshot (two minutes after the gun, so the fleet has tacked on the beat), and
+ * compares the continued runs there.
  * The skipper is example code, not the computer skipper of ai.md; its own arithmetic is plain C floats. */
 #include <math.h>
 #include <stdio.h>
@@ -629,7 +630,7 @@ static int race_closed(wm_world* w) {
   return wm_world_race(w, &ri) == WM_OK && ri.state == WM_RACE_CLOSED;
 }
 
-/* To the close, or with `quick` to 20 s after the snapshot. */
+/* To the close, or with `quick` to 60 s after the snapshot. */
 static ai_outcome run_ai_race(const char* data, const char* courses, int quick) {
   ai_outcome o = {0, 0, 0};
   char path[1024];
@@ -653,7 +654,7 @@ static ai_outcome run_ai_race(const char* data, const char* courses, int quick) 
   wm_race_info ri;
   wm_world_race(w, &ri);
   const int64_t save_at = ri.n_gun + 1200; /* a minute after the gun */
-  const uint32_t stop = quick ? (uint32_t)(save_at + 400) : 0xFFFFFFFFu;
+  const uint32_t stop = quick ? (uint32_t)(save_at + 1200) : 0xFFFFFFFFu;
   for (int k = 0; k < 80000 && !race_closed(w) && wm_world_tick(w) < stop; ++k) {
     if ((int64_t)wm_world_tick(w) == save_at) {
       const uint8_t *a = NULL, *b = NULL;

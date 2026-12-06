@@ -324,8 +324,10 @@ void helm(AiSkippers::Ctx& x, AiSkippers::Boat& a) {
     hh = hh - (s.v < 0.0f ? -damp : damp);
     // Weather helm (boat.md §5.9 helm_luff) turns the boat with the helm centred: an integral of the turn rate
     // error holds the heading against it. It only integrates with way on.
-    // It is kept relative to the tack (the sail plan's balance flips with it).
-    const float tk = sgn(twa);
+    // It is kept relative to the tack (the sail plan's balance flips with it): the side the sails are on, which
+    // running by the lee is not the side of the wind (sails.md §5.4), so the bias does not flip at dead downwind.
+    const float bm = b.sails().sail(static_cast<std::size_t>(b.perf().main_sail)).beta;
+    const float tk = std::fabs(bm) >= 10.0f * DEG ? -sgn(bm) : sgn(twa);
     if (av > 0.3f) a.h_int = clamp(a.h_int + (tk * (1.0f * (r_star - turn_rate))) * DT, -0.6f, 0.6f);
     const float bias = tk * a.h_int;
     hh = hh + (s.v < 0.0f ? -bias : bias);

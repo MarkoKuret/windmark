@@ -319,7 +319,7 @@ inline AiRaceOutcome run_ai_race(const AiRaceSpec& sp) {
     if (t.free_s > 10.0) ++o.approach.overstood;
     o.approach.near_tacks += t.near_tacks;
   };
-  if (tf != nullptr) std::fprintf(tf, "t,i,x,y,psi,v,twa,tws,tact,man,psit,next,rank,pend,d,leg,helm,letfly,phi,phid,tr,sx,sy,ax,ay,why,pw,dl\n");
+  if (tf != nullptr) std::fprintf(tf, "t,i,x,y,psi,v,twa,tws,tact,man,psit,next,rank,pend,d,leg,helm,letfly,phi,phid,tr,sx,sy,ax,ay,why,pw,dl,mb\n");
   for (std::uint32_t k = 0; k < sp.max_ticks && w->race().state() != wm::RaceState::closed &&
                           w->race().state() != wm::RaceState::abandoned;
        ++k) {
@@ -342,7 +342,7 @@ inline AiRaceOutcome run_ai_race(const AiRaceSpec& sp) {
       for (std::size_t i = 0; i < w->boat_count(); ++i) {
         const wm::BoatState& bs = w->boat(i).state();
         const wm::AiDebug& d = ai->debug(static_cast<std::int32_t>(i));
-        std::fprintf(tf, "%.1f,%zu,%.1f,%.1f,%.1f,%.2f,%.1f,%.2f,%d,%d,%.1f,%d,%d,%zu,%.3f,%d,%.2f,%d,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.1f,%d,%d,%.0f\n",
+        std::fprintf(tf, "%.1f,%zu,%.1f,%.1f,%.1f,%.2f,%.1f,%.2f,%d,%d,%.1f,%d,%d,%zu,%.3f,%d,%.2f,%d,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.1f,%d,%d,%.0f,%.0f\n",
                      static_cast<double>(w->race().race_time(w->tick())), i, static_cast<double>(bs.pos_x),
                      static_cast<double>(bs.pos_y), static_cast<double>(bs.psi / wm::DEG), static_cast<double>(bs.v),
                      static_cast<double>(wm::wrap_pi(w->env(i).wind_from_clean - bs.psi) / wm::DEG),
@@ -354,7 +354,8 @@ inline AiRaceOutcome run_ai_race(const AiRaceSpec& sp) {
                      static_cast<double>(w->race().boat(i).phi_done[0] / wm::DEG),
                      static_cast<double>(w->boat(i).outputs().turn_rate / wm::DEG), static_cast<double>(d.spot.x),
                      static_cast<double>(d.spot.y), static_cast<double>(d.aim.x), static_cast<double>(d.aim.y), static_cast<int>(d.man_why), d.pen_wait,
-                     static_cast<double>(w->rules().boat(i).deadline_s));
+                     static_cast<double>(w->rules().boat(i).deadline_s),
+                     static_cast<double>(w->boat(i).sails().sail(static_cast<std::size_t>(w->boat(i).perf().main_sail)).beta / wm::DEG));
       }
     }
     w->step();

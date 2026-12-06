@@ -2,23 +2,24 @@
   "schema": "windmark.scenario/1",
   "id": "port_starboard",
   "name": "Port meets starboard",
-  "note": "Both boats close-hauled on the first beat, on a collision course. The port-tack boat (boat 1) must keep clear (rule 10) and takes the penalty. Her turns: she bears away as they touch, comes free of Kestrel's stern on a reach, then turns her 360 one way (a gybe, then a tack) back onto the beat; the turn is served about 38 s after the penalty.",
+  "note": "Both boats close-hauled on the first beat, on a collision course. The port-tack boat (boat 1) must keep clear (rule 10) and takes the penalty. Her turns: she bears away hard, too late, and her side brushes Kestrel's stern as she ducks (a touch, no damage: Kestrel is not penalised); on a broad reach she gybes, comes up close-hauled on starboard, tacks and bears away again (her 360, served about 22 s after the penalty), then heads back up onto the beat.",
   "class": "wm7",
   "course": "practice_waters/example_wl",
   "seed": 1,
   "wind": { "speed_kn": 12, "from_deg": 0, "shifts": "steady", "puffs": false },
   "lead": 20,
-  "after": 42,
+  "after": 27,
   "view": 0,
   "boats": [
     { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "starboard", "twa_deg": 45, "livery": "kestrel" },
-    { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "port", "twa_deg": 45, "livery": "sirocco",
+    { "at": { "bearing_deg": 0.2688, "dist": 301.418 }, "tack": "port", "twa_deg": 45, "livery": "sirocco",
       "turns": [
-        { "t": 19.2, "tack": "port", "twa_deg": 90 },
-        { "t": 42, "tack": "port", "twa_deg": 180 },
-        { "t": 46, "tack": "starboard", "twa_deg": 90 },
-        { "t": 50, "tack": "starboard", "twa_deg": 45 },
-        { "t": 52.5, "tack": "port", "twa_deg": 45 }
+        { "t": 16.5, "tack": "port", "twa_deg": 135 },
+        { "t": 24, "tack": "starboard", "twa_deg": 135 },
+        { "t": 27.5, "tack": "starboard", "twa_deg": 45 },
+        { "t": 31, "tack": "port", "twa_deg": 45 },
+        { "t": 34.5, "tack": "port", "twa_deg": 135 },
+        { "t": 41, "tack": "port", "twa_deg": 45 }
       ] }
   ]
 }

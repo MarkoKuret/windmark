@@ -1,6 +1,6 @@
 {
   "schema": "windmark.shot/1",
-  "note": "Port meets starboard (scenario port_starboard): the port boat (boat 1, viewed) is penalised under rule 10 at 18.85 s, contact at 19.2 s; she bears away, is tangled with boat 0 until about 37 s, comes free on a reach and from 42 s turns her 360 (a gybe, then a tack), served at 57 s, back on the beat. Long lens on the approach, chase for the contact in half speed, a wider chase for the turn, HUD on for the rule 10 panel, the penalty and the turn.",
+  "note": "Port meets starboard (scenario port_starboard): the port boat (boat 1, viewed) bears away hard at 16.5 s, too late: she is penalised under rule 10 at 18.4 s and brushes the stern of boat 0 at 19.95 s; on a broad reach she turns her 360 from 24 s (a gybe, then a tack), served at 40.25 s, back on the beat at about 45 s. Long lens on the approach, chase for the contact in half speed, a wider chase for the turn, HUD on for the rule 10 panel, the penalty and the turn.",
   "portrait": true,
   "hud": true,
   "world_tags": true,
@@ -8,10 +8,10 @@
     { "t": 0, "view": 1 },
     { "t": 0, "camera": "long_lens" },
     { "t": 12, "camera": "chase", "params": { "R": 38, "el_deg": 16, "az_deg": 35 } },
-    { "t": 17.5, "slow": 0.5 },
+    { "t": 16, "slow": 0.5 },
     { "t": 21.5, "slow": 1 },
     { "t": 22, "camera": "chase", "params": { "R": 45, "el_deg": 24, "az_deg": 0 } },
-    { "t": 40, "camera": "chase", "params": { "R": 70, "el_deg": 35, "az_deg": 0 } },
-    { "t": 60, "end": true }
+    { "t": 24, "camera": "chase", "params": { "R": 70, "el_deg": 35, "az_deg": 0 } },
+    { "t": 46, "end": true }
   ]
 }

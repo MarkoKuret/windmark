@@ -2,7 +2,7 @@
 
 The first four weekly rules quizzes (`social_plan.md` §5 to §7, backlog WM-073). Each is a scenario file in
 `game/data/scenarios/` (`race.md` §14, `data_format.md` §9): the same clip every run (25 s; port/starboard runs on to
-62 s for Sirocco's penalty turn), paused at the end, reset replays it. The engine's call for each is checked headlessly by `game/tests/run_scenario_test.sh` (the penalty, the
+47 s for Sirocco's penalty turn), paused at the end, reset replays it. The engine's call for each is checked headlessly by `game/tests/run_scenario_test.sh` (the penalty, the
 boat, the rule, the clip time, and any later penalty of the clip). Rule numbers and wording are those of the RRS 2025-2028 as `docs/specs/rules.md`
 explains them. **The owner checks every answer against `rules.md` and the RRS before it is posted.**
 
@@ -24,12 +24,15 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 `godot --path game res://scenes/sail_test.tscn -- --scenario=port_starboard`
 
 - **Set-up.** Kestrel (7, boat 0) close-hauled on starboard and Sirocco (23, boat 1) close-hauled on port, 300 m up
-  the first beat, sailing straight at the same point. Kestrel holds her course; Sirocco bears away only at 19.2 s,
-  too late, and after the contact sails clear and turns her 360 (served about 38 s after the penalty).
-- **Freeze frame:** 18.0 s. The two bows about 5 m apart, Sirocco on port about to cross Kestrel's bow.
-- **Engine's call:** Sirocco penalised, rule 10, at 18.85 s (the keep-clear warning shows from 15.4 s). They collide
-  at 19.4 s, hard (about 4.1 m/s closing), and at 19.45 s Kestrel is penalised too, rule 14: she held her course
-  into a damaging collision she could have avoided once it was clear Sirocco was not keeping clear (WM-157).
+  the first beat, on a collision course (Sirocco 2 m ahead of a dead-centre hit). Kestrel holds her course; Sirocco
+  bears away hard only at 16.5 s, too late: her side brushes Kestrel's stern at 19.95 s as she ducks (a touch for
+  half a second, no damage). On a broad reach she turns her 360 from 24 s, a gybe, then a tack (served at 40.25 s,
+  about 22 s after the penalty), and heads back up onto the beat.
+- **Freeze frame:** 16.4 s. The boats about 18 m apart, both still close-hauled, Sirocco on port heading for
+  Kestrel's bow.
+- **Engine's call:** Sirocco penalised, rule 10, at 18.40 s (the keep-clear warning shows from 15.2 s). Nobody else:
+  the touch at 19.95 s is a brush well under the damage speed, so Kestrel, who held her course, is exonerated
+  (rule 43.1(c)) and gets no rule 14 penalty.
 - **HUD rule text:** `Port tack keeps clear of starboard`; feed line `Sirocco penalised, rule 10 (Kestrel)`.
 - **Answer text:** Sirocco is wrong. She is on port tack (the wind comes over her left side), Kestrel is on
   starboard, and a port-tack boat must keep clear of a starboard-tack boat. Sirocco had to tack or bear away behind
@@ -39,11 +42,8 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 - **Trap.** "Kestrel should have avoided her": rule 14 asks every boat to avoid contact if reasonably possible, but a
   right-of-way boat need not act until it is clear the other is not keeping clear, and Kestrel is only penalised
   for not avoiding a contact that causes damage. "Kestrel changed course": she did not, she held her course
-  throughout (rule 16 is not in play). **Owner check:** this clip ends in a hard collision, and the engine gives
-  Kestrel a rule 14 penalty at the contact (a right-of-way boat is exonerated only when the contact causes no
-  damage, rule 43.1(c)). Either cut the answer clip before the contact and keep the answer "Sirocco", or make it a
-  two-part answer ("Sirocco broke rule 10; Kestrel, holding on into a hard collision, broke rule 14 as well"), or
-  re-set the scenario so the boats only brush.
+  throughout (rule 16 is not in play). The boats only brush (re-set 2026-12-06, WM-246: before, they collided
+  hard and the engine gave Kestrel rule 14 as well), so the answer is one boat: Sirocco.
 
 ## 2. Clear astern (rule 12)
 

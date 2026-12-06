@@ -3,14 +3,15 @@ extends SceneTree
 ##   - the scenario files of game/data/scenarios load; bad files are refused with the JSON path
 ##   - degrees and knots (`*_deg`, `*_kn`, data_format.md §9) load as the SI keys do; both keys of one field are refused
 ##   - port/starboard: every boat started, set up at clip time 0 on her heading, speed and front sail, then the
-##     port-tack boat is the one to keep clear under rule 10 and receives the rule 10 penalty, and the starboard boat,
-##     who held her course into the hard collision, rule 14 at the contact (rules.md §5.1, WM-157), in every run
-##     (two worlds), with the same checksum every tick; the port boat's `turns` script then sails her 360 and the
-##     rules engine reports the penalty served within the clip and well inside the 120 s deadline (WM-179)
+##     port-tack boat is the one to keep clear under rule 10 and receives the rule 10 penalty; her late bear-away
+##     only brushes the starboard boat's stern (a touch well under rules.md §5.1's damage speed, so no rule 14 for
+##     the starboard boat, WM-246), in every run (two worlds), with the same checksum every tick; the port boat's
+##     `turns` script then sails her 360 and the rules engine reports the penalty served within the clip and well
+##     inside the 120 s deadline (WM-179)
 ##   - windward/leeward: the windward boat keeps clear under rule 11 and receives the penalty
 ##   - the "Who's wrong?" quiz scenarios (docs/marketing/quiz_scenarios.md): each gives its penalty to the boat and
 ##     under the rule a real umpire would give (rules 10, 12, 18.2, 18.3), at the clip time the doc quotes, and no
-##     other penalty but the listed later ones (port/starboard: rule 14 on the starboard boat at the collision)
+##     other penalty but the listed later ones (none now: port/starboard's boats only brush, WM-246)
 ##   - `turns` (data_format.md §9.2): parsed in degrees, refused on a non-hold boat, out of order or past the clip;
 ##     a hold boat steers to the heading of her last turn begun
 ##   - the sail scene started with GameSetup mode scenario: the scenario's boats, the player watching, paused at the
@@ -20,21 +21,23 @@ extends SceneTree
 const RULE_10 := 1
 const RULE_11 := 2
 const RULE_12 := 3
-const RULE_14 := 5
 const RULE_18_2 := 10
 const RULE_18_3 := 11
 ## the quiz scenarios: id, the penalised boat, the other boat, the rule, the clip time of the penalty (s), and the
 ## later penalties of the clip (boat, other, rule, clip time)
 const QUIZ := [
-	["port_starboard", 1, 0, RULE_10, 18.85, [[0, 1, RULE_14, 19.45]]],
+	["port_starboard", 1, 0, RULE_10, 18.40, []],
 	["clear_astern", 1, 0, RULE_12, 19.00, []],
 	["mark_room", 0, 1, RULE_18_2, 20.85, []],
 	["tack_in_zone", 0, 1, RULE_18_3, 18.85, []],
 ]
 const REV_PENALTY := 2
 const REV_PENALTY_SERVED := 3
-## the clip of port_starboard in ticks: lead 20 s + after 42 s at 50 ms
-const PS_TICKS := 1240
+## the clip of port_starboard in ticks: lead 20 s + after 27 s at 50 ms
+const PS_TICKS := 940
+## port_starboard: the brush (clip time, s) and the largest closing speed it may have (m/s, under v_damage 1.5)
+const PS_BRUSH_T := 19.95
+const PS_BRUSH_MAX := 0.5
 
 var t := TestLog.new()
 
@@ -63,7 +66,7 @@ func test_files() -> void:
 	var s := Scenario.load_file("port_starboard")
 	t.ok(s.class_id == "wm7" and s.course == "practice_waters/example_wl" and s.venue == "practice_waters", "class, course")
 	t.ok(s.boats.size() == 2 and s.boats[0].tack == 1 and s.boats[1].tack == -1, "starboard and port boats")
-	t.ok(s.lead == 20.0 and s.after == 42.0 and s.shift_preset == 0 and not s.puffs, "lead, after, steady, no puffs")
+	t.ok(s.lead == 20.0 and s.after == 27.0 and s.shift_preset == 0 and not s.puffs, "lead, after, steady, no puffs")
 	t.ok(s.boats[0].helm == "hold" and s.boats[0].speed < 0.0 and s.boats[0].front_sail == "", "defaults")
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Scenario.file_of("port_starboard")))
 	var cases := [
@@ -154,10 +157,14 @@ func _both_speeds(d: Dictionary) -> void:
 
 ## Runs a scenario to the end of its clip: per tick checksums, the pairs' keep-clear rules seen and the penalties.
 func _run(run: ScenarioRun, cs: CoreSimSource) -> Dictionary:
-	var out := {"sums": PackedInt64Array(), "kc": {}, "penalties": [], "served": [], "first_kc_tick": -1}
+	var out := {"sums": PackedInt64Array(), "kc": {}, "penalties": [], "served": [], "first_kc_tick": -1,
+		"boat_contacts": []}
 	while not run.finished(cs):
 		cs.step()
 		out["sums"].append(cs.checksum())
+		for c in cs.contact_events():
+			if c["other_kind"] == 0:
+				out["boat_contacts"].append({"t": run.clip_time(cs), "closing": c["closing_speed"]})
 		for p in cs.pairs():
 			if p["kc_rule"] != 0:
 				var k := "%d>%d:%d" % [p["kc_giver"], p["kc_holder"], p["kc_rule"]]
@@ -188,9 +195,13 @@ func test_port_starboard() -> void:
 		t.ok(r["kc"].has("1>0:%d" % RULE_10), "run %d: the port boat keeps clear of the starboard boat under rule 10 (%s)"
 			% [k + 1, r["kc"].keys()])
 		var pen: Array = r["penalties"]
-		t.ok(pen.size() == 2 and pen[0]["boat"] == 1 and pen[0]["rule"] == RULE_10 and pen[1]["boat"] == 0
-			and pen[1]["rule"] == RULE_14,
-			"run %d: the port boat's rule 10, then the starboard boat's rule 14 at the collision: %s" % [k + 1, pen])
+		t.ok(pen.size() == 1 and pen[0]["boat"] == 1 and pen[0]["rule"] == RULE_10,
+			"run %d: the port boat's rule 10 and nothing else (no rule 14 for the starboard boat): %s" % [k + 1, pen])
+		var bc: Array = r["boat_contacts"]
+		t.ok(bc.size() > 0 and absf(bc[0]["t"] - PS_BRUSH_T) < 0.026 and bc.all(func(c: Dictionary) -> bool:
+				return c["closing"] < PS_BRUSH_MAX),
+			"run %d: the boats brush at %.2f s, never closing at %.1f m/s or more: %d contacts, first %s" % [k + 1,
+				PS_BRUSH_T, PS_BRUSH_MAX, bc.size(), bc[0] if bc.size() > 0 else {}])
 		if pen.size() > 0:
 			print("port/starboard run %d: penalty boat %d rule %d at clip time %.2f s" % [k + 1, pen[0]["boat"],
 				pen[0]["rule"], pen[0]["t"]])
@@ -219,10 +230,13 @@ func _check_setup(run: ScenarioRun, cs: CoreSimSource) -> void:
 		t.ok(cs.sails(i).front == cs.class_info(i).sails.map(func(x: SimSource.SailInfo) -> String: return x.name).find("jib"),
 			"boat %d has the class start sail up" % i)
 		t.ok(int(cs.boat_rules(i)["tack"]) == (1 if i == 0 else -1), "boat %d on her tack for the rules" % i)
-	# both would reach the incident point 300 m up the beat in `lead` seconds
+	# in `lead` seconds the starboard boat would reach the incident point 300 m up the beat and the port boat a point
+	# 2 m further along her course (she is 2 m ahead of a dead-centre collision, so her late bear-away only brushes)
 	var meet := run.setup_pos[0] + Vector2(sin(run.psi[0]), cos(run.psi[0])) * run.speed[0] * 20.0
 	var meet1 := run.setup_pos[1] + Vector2(sin(run.psi[1]), cos(run.psi[1])) * run.speed[1] * 20.0
-	t.ok(meet.distance_to(meet1) < 0.01, "both set up to meet at the same point")
+	var ahead := (meet1 - meet).dot(Vector2(sin(run.psi[1]), cos(run.psi[1])))
+	t.ok(absf(ahead - 2.0) < 0.01 and absf((meet1 - meet).length() - 2.0) < 0.01,
+		"the port boat set up 2 m along her course from the meeting point: %.3f m" % ahead)
 
 
 func test_windward_leeward() -> void:

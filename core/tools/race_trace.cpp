@@ -15,8 +15,9 @@
 // front sail (perf sail id, "-" for none; "*" while a sail change runs), helm, let fly, the AI's tactic and
 // manoeuvre, pending penalties, turning for a penalty, the deadline, the race status, and the AI's leg type
 // (0 beat, 1 reach, 2 run), target heading, the reason of its last tack or gybe, why a penalty turn waits and its
-// aim point. Rules events (penalties, served, late, mark touches, disqualifications) follow as "#ev" lines, and each
-// boat's splits at the end as "#split" lines (with the course distance still to sail when the boat last raced, and
+// aim point, the start flags (o OCS, i OCS-I, p seen on the pre-start side, s started) and the penalty turn's
+// progress (deg). The start line's ends come first as a "#line" line (A then B). Rules events (penalties, served, late, mark touches, disqualifications) follow as "#ev" lines, and
+// each boat's splits at the end as "#split" lines (with the course distance still to sail when the boat last raced, and
 // the speed at the close).
 //
 // Lines: "<tick> <checksum hex>" for the tick the step made (world.tick() after the step). A summary goes to stderr.
@@ -235,7 +236,7 @@ int main(int argc, char** argv) {
     tel = std::fopen(o.telemetry, "w");
     if (tel == nullptr) die(std::string("cannot write ") + o.telemetry);
     std::fprintf(tel, "t,i,cls,lvl,next,rank,x,y,psi,v,vt,twa,tws,heel,heel_t,front,helm,letfly,tactic,man,pend,"
-                 "pturn,deadline,status,leg,psi_t,why,pen_wait,aim_x,aim_y\n");
+                 "pturn,deadline,status,leg,psi_t,why,pen_wait,aim_x,aim_y,flags,turned\n");
   }
   auto write_telemetry = [&]() {
     const float t = w->race().race_time(w->tick());
@@ -248,10 +249,16 @@ int main(int argc, char** argv) {
       const std::int32_t f = b.sails().front();
       const std::string front = (f >= 0 ? b.perf().sails[static_cast<std::size_t>(f)].id : std::string("-")) +
                                 (b.sails().busy() ? "*" : "");
+      std::string flags;
+      if (rb.ocs) flags += 'o';
+      if (rb.ocs_i) flags += 'i';
+      if (rb.pre_seen) flags += 'p';
+      if (rb.started) flags += 's';
+      if (flags.empty()) flags = "-";
       const char* status = rb.finished ? "fin" : (rb.dsq || br.dsq ? "dsq" : (rb.ghost ? "ghost" : "race"));
       std::fprintf(tel,
                    "%.1f,%zu,%s,%d,%d,%d,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.2f,%.1f,%.1f,%s,%.2f,%d,%s,%d,%zu,%d,%.0f,%s,"
-                   "%d,%.1f,%s,%d,%.1f,%.1f\n",
+                   "%d,%.1f,%s,%d,%.1f,%.1f,%s,%.0f\n",
                    static_cast<double>(t), i, b.perf().class_id.c_str(),
                    static_cast<int>(wm_test::AiFleetRace::level(static_cast<int>(i))),
                    rb.next, rb.rank, static_cast<double>(s.pos_x), static_cast<double>(s.pos_y),
@@ -262,14 +269,23 @@ int main(int argc, char** argv) {
                    b.controls().let_fly ? 1 : 0, wm::ai_tactic_name(d.tactic), d.manoeuvre, br.pending.size(),
                    br.turning_for_penalty ? 1 : 0, static_cast<double>(br.deadline_s), status, d.leg,
                    static_cast<double>(d.psi_target / wm::DEG), wm::ai_tactic_name(d.man_why), d.pen_wait,
-                   static_cast<double>(d.aim.x), static_cast<double>(d.aim.y));
+                   static_cast<double>(d.aim.x), static_cast<double>(d.aim.y), flags.c_str(),
+                   static_cast<double>(br.turn_progress / wm::DEG));
     }
   };
 
   std::int32_t contacts = 0, penalties = 0;
+  bool line_written = false;
   std::uint64_t last = 0;
   std::vector<float> last_d;  // remaining course distance while racing (race.md §8.2)
   for (std::uint32_t k = 0; k < 80000 && w->race().state() != wm::RaceState::closed; ++k) {
+    if (tel != nullptr && w->race_created() && !line_written) {
+      const wm::ResolvedCourse& co = w->course();
+      const wm::Vec2 A = co.end_a(co.start()), B = co.end_b(co.start());
+      std::fprintf(tel, "#line,%.2f,%.2f,%.2f,%.2f\n", static_cast<double>(A.x), static_cast<double>(A.y),
+                   static_cast<double>(B.x), static_cast<double>(B.y));
+      line_written = true;
+    }
     if (tel != nullptr && w->race_created() && w->tick() % 10u == 0u) write_telemetry();
     if (tel != nullptr && w->race_created()) {
       last_d.resize(w->boat_count(), 0.0f);

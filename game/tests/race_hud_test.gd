@@ -576,7 +576,7 @@ func test_opponents() -> void:
 	r.names = {1: "Nora", 2: "Ivo", 3: "Kestrel"}
 	r.boat_names = {0: "Sirocco", 1: "Nora", 2: "Ivo", 3: "Kestrel"}
 	r.sail_numbers = {0: "7", 1: "12", 2: "3", 3: "21"}
-	r.ai_levels = {1: "Expert", 2: "Easy", 3: "Pro"}
+	r.ai_levels = {1: "Hard", 2: "Easy", 3: "Medium"}
 	h.density_auto = false
 	h.density = Hud.Density.RACE
 	_refresh(h, sim)
@@ -606,10 +606,10 @@ func test_opponents() -> void:
 	h.show_ranking = true
 	_refresh(h, sim)
 	var rows := h.ranking_text()
-	t.ok(rows.size() == 4 and rows[0] == "1  12  Nora  [AI · Expert]    " and rows[1].begins_with("2  21  Kestrel  [AI · Pro]  +50 m")
+	t.ok(rows.size() == 4 and rows[0] == "1  12  Nora  [AI · Hard]    " and rows[1].begins_with("2  21  Kestrel  [AI · Medium]  +50 m")
 		and rows[2].begins_with("3  7  Sirocco  [You]  +100 m"), "ranking rows: %s" % str(rows))
 	var tab := _page_texts(h.ranking_panel)
-	t.ok(tab.has("SAIL") and tab.has("SKIPPER") and tab.has("21") and tab.has("KESTREL") and tab.has("AI · Pro"),
+	t.ok(tab.has("SAIL") and tab.has("SKIPPER") and tab.has("21") and tab.has("KESTREL") and tab.has("AI · Medium"),
 		"ranking table: a Sail column: %s" % str(tab))
 	for rw in r.ranking_rows():
 		var b := int(rw["boat"])
@@ -937,7 +937,7 @@ func test_results_feed() -> void:
 		sim.put(b, 10.0 * b, 20.0, PI, 3.0)
 	var h := _hud(sim)
 	h.race.names = {1: "Nora", 2: "Ivo"}
-	h.race.ai_levels = {1: "Expert", 2: "Pro"}
+	h.race.ai_levels = {1: "Hard", 2: "Medium"}
 	sim.boats_d[1]["finished"] = true
 	sim.boats_d[1]["place"] = 1
 	sim.boats_d[1]["t_finish_us"] = 1400000000
@@ -969,11 +969,11 @@ func test_results_feed() -> void:
 	_refresh(h, sim, 0, RaceHudValues.CARD_TICKS)
 	var rows := h.results_text_rows()
 	t.ok(h.race.results_final and h.results_panel.visible and h.results_title == "Results", "final results shown")
-	t.ok(rows.size() == 3 and rows[0] == ["1", "", "Nora", "AI · Expert", "0:23:20.00", "", "", "1"],
+	t.ok(rows.size() == 3 and rows[0] == ["1", "", "Nora", "AI · Hard", "0:23:20.00", "", "", "1"],
 		"row 1 (place, sail, boat, skipper as on the results screen): %s" % str(rows[0]))
 	t.ok(rows[1][4] == "0:23:32.35" and rows[1][5] == "+0:12" and rows[1][2] == "You" and rows[1][3] == "You",
 		"row 2: %s" % str(rows[1]))
-	t.ok(rows[2][4] == "0:25:00.00 proj." and rows[2][3] == "AI · Pro", "projected AI finish marked: %s" % str(rows[2]))
+	t.ok(rows[2][4] == "0:25:00.00 proj." and rows[2][3] == "AI · Medium", "projected AI finish marked: %s" % str(rows[2]))
 	h.free()
 
 
@@ -1507,7 +1507,7 @@ func test_boat_card() -> void:
 	h.assist = Hud.Assist.FULL
 	h.race.names = {1: "Nora", 2: "Ivo", 3: "Maja"}
 	h.race.sail_numbers = {3: "slo 7"}
-	h.race.ai_levels = {1: "Pro", 3: "Expert"}
+	h.race.ai_levels = {1: "Medium", 3: "Hard"}
 	for i in 3:
 		sim.step()
 		h.tick(sim, 0)
@@ -1515,7 +1515,7 @@ func test_boat_card() -> void:
 	h.frame(0.3)
 	h.refresh_text()
 	var c := h.card
-	t.ok(c["head"] == "SLO 7 · AI EXPERT" and c["name"] == "MAJA", "header: %s / %s" % [c["head"], c["name"]])
+	t.ok(c["head"] == "SLO 7 · AI HARD" and c["name"] == "MAJA", "header: %s / %s" % [c["head"], c["name"]])
 	t.ok(c["place"] == "1" and c["fleet"] == 4, "place 1 / 4 from the shown order")
 	t.ok(not c.has("dist") and not c.has("brg") and not c.has("speed") and not c.has("hdg"),
 		"no distance, bearing, speed or heading cell (hud.md §16.7)")
@@ -1534,7 +1534,7 @@ func test_boat_card() -> void:
 	h.select(1)
 	h.refresh_text()
 	c = h.card
-	t.ok(c["head"] == "AI PRO" and c["rules"] == "SHE GIVES YOU ROOM · RULE 18.2 · BREACH" and not c.has("penalty"),
+	t.ok(c["head"] == "AI MEDIUM" and c["rules"] == "SHE GIVES YOU ROOM · RULE 18.2 · BREACH" and not c.has("penalty"),
 		"boat 1: %s, %s" % [c["head"], c["rules"]])
 	t.ok(c["course"] == "Next Windward · 25 m behind you", "boat 1 course: %s" % c["course"])
 	h.select(2)
@@ -1629,7 +1629,7 @@ func test_card_fits() -> void:
 					h.assist = Hud.Assist.FULL
 					h.race.names = {1: "Windflower", 2: "Ivo"}
 					h.race.sail_numbers = {1: "SLO 1234"}
-					h.race.ai_levels = {1: "Intermediate"}
+					h.race.ai_levels = {1: "Medium"}
 					h.set_density(lvl)
 					for i in 30:
 						sim.step()
@@ -2169,7 +2169,7 @@ func test_scene_race() -> void:
 	sc.set("sim_kind", 1)  # CORE
 	sc.set("race_mode", true)
 	sc.set("fleet_size", 4)
-	sc.set("ai_level", "expert")
+	sc.set("ai_level", "hard")
 	sc.set("with_pause_menu", false)
 	sc.set("apply_settings", false)
 	sc.set("core_settings", {"free_sailing_s": 5.0})
@@ -2199,7 +2199,7 @@ func test_scene_race() -> void:
 	t.ok(hud.text_of("clock").begins_with("Warning in") or hud.text_of("clock").begins_with("Start in"),
 		"countdown: " + hud.text_of("clock"))
 	t.ok(hud.ranking_panel.visible and rows.size() == 4, "ranking list held open through ui_input")
-	var badges := rows.filter(func(r: String) -> bool: return r.contains("[AI · Expert]"))
+	var badges := rows.filter(func(r: String) -> bool: return r.contains("[AI · Hard]"))
 	t.ok(badges.size() == 3, "AI badges from the sim (%d)" % badges.size())
 	t.ok(rows.all(func(r: String) -> bool: return r.split("  ")[1].is_valid_int()),
 		"every ranking row carries the sail number of her livery: %s" % str(rows))

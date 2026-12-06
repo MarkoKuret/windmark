@@ -4,8 +4,9 @@ extends RefCounted
 ## (data/venues), courses (game/data/courses/<venue>) and liveries (data/liveries). Each entry is {"id", "name"},
 ## sorted by name (liveries in file order).
 
-const AI_LEVELS := ["easy", "intermediate", "expert", "pro"]
-const AI_NAMES := ["Easy", "Intermediate", "Expert", "Pro"]
+## the AI levels (ai.md §13, CoreSimSource.AI_LEVELS) and their names in the menus
+const AI_LEVELS := ["easy", "medium", "hard"]
+const AI_NAMES := ["Easy", "Medium", "Hard"]
 
 ## venue id -> display name, filled by venues() and venue_name()
 static var _venue_names := {}

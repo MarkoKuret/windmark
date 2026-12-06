@@ -264,7 +264,7 @@ func test_live_and_final() -> void:
 	var sim := _racing(5)
 	var r := RaceHudValues.new()
 	r.names = {1: "Nora", 2: "Ivo", 3: "Maja", 4: "Tine"}
-	r.ai_levels = {1: "Expert", 2: "Expert", 3: "Pro", 4: "Easy"}
+	r.ai_levels = {1: "Hard", 2: "Hard", 3: "Medium", 4: "Easy"}
 	r.tick(sim, 0)
 	sim.order = PackedInt32Array([1, 0, 2, 3, 4])
 	_finish(sim, 1, 1, 1400000000)
@@ -316,7 +316,7 @@ class Host extends Node:
 		g.class_id = class_id
 		g.livery = "kestrel"
 		g.fleet_size = 5
-		g.ai_level = "pro"
+		g.ai_level = "hard"
 		g.wind_kn = 17.0
 		g.wind_from_deg = 45.0
 		g.seed = 4242
@@ -344,7 +344,7 @@ func _screen_host(sim: RaceStubSim) -> Host:
 	host.hud.results_table = false
 	var r := host.hud.race
 	r.names = {1: "Nora", 2: "Ivo", 3: "Maja", 4: "Tine"}
-	r.ai_levels = {1: "Expert", 2: "Expert", 3: "Pro", 4: "Easy"}
+	r.ai_levels = {1: "Hard", 2: "Hard", 3: "Medium", 4: "Easy"}
 	r.boat_names = {0: "Kestrel", 1: "Nora", 2: "Ivo", 3: "Maja", 4: "Tine"}
 	r.sail_numbers = {0: "7", 1: "12", 2: "3", 3: "21", 4: "9"}
 	return host
@@ -407,7 +407,7 @@ func test_screen() -> void:
 	var own_box := (rs.table.get_child(rs.own_row + 1) as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
 	t.ok(own_box.bg_color == MenuTheme.ACCENT and own_box.border_width_left == 0,
 		"the player's row in the accent, no edge bar")
-	t.ok(rs.shown_rows[0][3] == "AI · Expert" and rs.shown_rows[2][6] == "Racing", "AI badge, live status: %s" % str(rs.shown_rows[2]))
+	t.ok(rs.shown_rows[0][3] == "AI · Hard" and rs.shown_rows[2][6] == "Racing", "AI badge, live status: %s" % str(rs.shown_rows[2]))
 	# hud.md §10: the HUD's ranking list names every boat as the results do (sail, boat, skipper)
 	var by_boat := {}
 	for rw in host.hud.race.ranking_rows():
@@ -442,7 +442,7 @@ func test_screen() -> void:
 	t.ok(rs.recorded and hist.results.size() == 2, "recorded at the close: %d results" % hist.results.size())
 	t.ok(last_e.get("place") == 2 and absf(float(last_e.get("time", 0.0)) - 1412.35) < 1e-6
 		and absf(float(last_e.get("gap", 0.0)) - 12.35) < 1e-6 and last_e.get("fleet") == 5
-		and last_e.get("ai_level") == "pro" and last_e.get("class") == "wm7" and last_e.get("weather") == "local"
+		and last_e.get("ai_level") == "hard" and last_e.get("class") == "wm7" and last_e.get("weather") == "local"
 		and last_e.get("course") == "practice_waters/example_wl" and last_e.get("code") == "",
 		"the entry: %s" % str(last_e))
 	t.near(hist.best("practice_waters/example_wl", "wm7"), 1412.35, 1e-6, "the new best kept")
@@ -512,12 +512,12 @@ func test_screen() -> void:
 	rs.press("again")
 	var g := GameSetup.next
 	t.ok(g != null and g.mode == "race" and g.course == "practice_waters/example_wl" and g.fleet_size == 5
-		and g.ai_level == "pro" and g.livery == "kestrel" and absf(g.wind_kn - 17.0) < 1e-9
+		and g.ai_level == "hard" and g.livery == "kestrel" and absf(g.wind_kn - 17.0) < 1e-9
 		and absf(g.wind_from_deg - 45.0) < 1e-9, "Race again: the same setup")
 	t.ok(g != null and g.seed == 0, "Race again: a new seed (0, from the clock)")
 	rs.press("setup")
 	var last := Settings.current().last_setup
-	t.ok(MainMenu.open_on == "quick" and last.get("fleet_size") == 5 and last.get("ai_level") == "pro"
+	t.ok(MainMenu.open_on == "quick" and last.get("fleet_size") == 5 and last.get("ai_level") == "hard"
 		and last.get("mode") == "race", "Change setup: remembered, the race card next")
 	var saved := Settings.new()
 	saved.load_file(TEST_PATH)
@@ -538,7 +538,7 @@ func test_screen() -> void:
 	await process_frame
 	var q := m.quick
 	t.ok(m.page == "quick" and q.is_visible_in_tree() and MainMenu.open_on == "", "the main menu opens on the race card")
-	t.ok(int(q.rows["fleet_size"].value) == 5 and str(q.rows["ai_level"].value) == "pro"
+	t.ok(int(q.rows["fleet_size"].value) == 5 and str(q.rows["ai_level"].value) == "hard"
 		and absf(float(q.rows["wind_kn"].value) - 17.0) < 1e-9 and str(q.rows["livery"].value) == "kestrel",
 		"with the setup: fleet %s, %s, %s kn, %s" % [q.rows["fleet_size"].value, q.rows["ai_level"].value,
 		q.rows["wind_kn"].value, q.rows["livery"].value])
@@ -660,7 +660,7 @@ func _scene(fleet: int) -> Node:
 	sc.set("sim_kind", 1)  # CORE
 	sc.set("race_mode", true)
 	sc.set("fleet_size", fleet)
-	sc.set("ai_level", "expert")
+	sc.set("ai_level", "hard")
 	sc.set("core_settings", {"free_sailing_s": 5.0})
 	return sc
 
@@ -724,7 +724,7 @@ func test_scene_flow() -> void:
 	var hist := RaceHistory.load_from()
 	var e: Dictionary = hist.results[0] if hist.results.size() == 1 else {}
 	t.ok(rs.recorded and e.get("course") == str(sc.get("course")) and e.get("class") == str(sc.get("class_id"))
-		and e.get("fleet") == 3 and e.get("ai_level") == "expert" and int(e.get("place", 0)) == hud.race.own_place(),
+		and e.get("fleet") == 3 and e.get("ai_level") == "hard" and int(e.get("place", 0)) == hud.race.own_place(),
 		"recorded: %s" % str(e))
 	t.ok(rs.best_label.text == "First race here", "best line: %s" % rs.best_label.text)
 	# the pause menu over the results: Retire hidden, Resume back to them
@@ -748,7 +748,7 @@ func test_scene_flow() -> void:
 	rs.press("again")
 	var g := GameSetup.next
 	t.ok(g != null and g.mode == "race" and g.fleet_size == 3 and g.course == str(sc.get("course"))
-		and g.ai_level == "expert" and g.seed == 0 and old_seed != 0, "Race again: the setup, a new seed")
+		and g.ai_level == "hard" and g.seed == 0 and old_seed != 0, "Race again: the setup, a new seed")
 	sc.queue_free()
 	await process_frame
 	# Race again starts the scene from it: a new seed from the clock

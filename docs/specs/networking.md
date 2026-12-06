@@ -487,9 +487,10 @@ The connect request carries the protocol version and the core hash; a mismatch i
 ### 12.4 Filling with AI
 
 A quick race waits up to 30 s for humans, widening the rating window every 10 s, then starts with AI boats up to the
-target fleet size. The AI level is chosen from the humans' mean rating: bottom 30 % of the population Easy, next 40 %
-Intermediate, next 20 % Expert, top 10 % Pro; mixed fleets draw each AI's level from the neighbourhood of that level
-(±1 with 25 % probability each). AI boats never get a speed boost relative to their level (`ai.md` §13).
+target fleet size. The AI level is chosen from the humans' mean rating: bottom 30 % of the population Easy, next 50 %
+Medium, top 20 % Hard; mixed fleets draw each AI's level from the neighbourhood of that level (one step down and one
+step up with 25 % probability each; at Easy or Hard, where there is no step beyond, the one neighbour with 25 %).
+AI boats never get a speed boost relative to their level (`ai.md` §13).
 
 ### 12.5 Ratings
 

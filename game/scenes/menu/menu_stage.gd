@@ -14,7 +14,7 @@ const FLEET := 4
 ## tier L (menus.md §4): two boats, no sun shadows, at most 30 frames a second while the menu shows
 const FLEET_L := 2
 const FPS_L := 30
-const AI_LEVEL := "expert"
+const AI_LEVEL := "hard"
 const WIND_KN := 12.0
 ## the drift (menus.md §4): circling rate, distance and height ranges, the breathing period, the time on each
 ## boat and the easing time constant to the next

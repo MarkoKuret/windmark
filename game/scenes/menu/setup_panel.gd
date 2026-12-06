@@ -157,7 +157,7 @@ func build(race: bool, last: Dictionary) -> void:
 		_add(MenuRow.range_row("Fleet", "fleet_size", 2, 40, 1, float(last.get("fleet_size", g.fleet_size)),
 			func(v: float) -> String: return "%d boats" % int(v)))
 		_add(MenuRow.choice("AI level", "ai_level", MenuData.AI_LEVELS, MenuData.AI_NAMES,
-			last.get("ai_level", g.ai_level)))
+			CoreSimSource.ai_level_name(last.get("ai_level", g.ai_level))))
 	var vi := MenuData.venue_info(str(rows["venue"].value))
 	var modes := VenueWeather.modes(vi)
 	var cd := VenueWeather.custom_defaults(vi)
@@ -841,8 +841,10 @@ func load_from(last: Dictionary) -> void:
 	for k in last:
 		if rows.has(k) and k != "course" and k != "venue" and not LIGHT_ROWS.has(k):
 			var r: MenuRow = rows[k]
-			if r.kind != MenuRow.Kind.CHOICE or r.choices.has(last[k]):
-				r.set_value(last[k])
+			# a level saved under the old names reads as the new three (menus.md §1)
+			var v: Variant = CoreSimSource.ai_level_name(last[k]) if k == "ai_level" else last[k]
+			if r.kind != MenuRow.Kind.CHOICE or r.choices.has(v):
+				r.set_value(v)
 	_refresh_class()
 	_refresh_liveries()
 	if last.has("livery") and rows["livery"].choices.has(last["livery"]):

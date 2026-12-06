@@ -1192,7 +1192,7 @@ Distances stay in metres (`at.dist`) and times in seconds. Every other data form
 | `front_sail` | | class start sail | a sail id of the class's front sails, or `"none"` |
 | `auto_trim` | | `true` | the boat's auto trim |
 | `helm` | | `"hold"` | `hold` (keeps her set-up heading, `race.md` §14), `ai` (the core's AI skipper), `player` (boat 0 only: the player's controls) |
-| `ai_level` | | `intermediate` | `easy`, `intermediate`, `expert`, `pro` (`ai.md` §13), for `helm: ai` |
+| `ai_level` | | `medium` | `easy`, `medium`, `hard` (`ai.md` §13), for `helm: ai`; the old names still read: `intermediate` as `medium`, `expert` and `pro` as `hard` |
 | `livery` | | fleet rule | a boat id of the class's livery file (§8.4); boats with one take it as human entries do, the rest by the fleet rule |
 | `turns` | | `[]` | `hold` boats only: course changes during the clip, in order of `t`, each `{"t", "tack", "twa"}` (`twa_deg` in degrees in place of `twa`): from clip time `t` (s, 0 to `lead + after`, strictly increasing) the boat holds the heading of that tack and TWA instead (`race.md` §14 step 5). A tack, a gybe or a bear-away at a mark |
 

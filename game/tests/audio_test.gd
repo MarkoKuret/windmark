@@ -651,7 +651,7 @@ func test_scene_core_race() -> void:
 	sc.set("sim_kind", 1)  # CORE
 	sc.set("race_mode", true)
 	sc.set("fleet_size", 4)
-	sc.set("ai_level", "expert")
+	sc.set("ai_level", "hard")
 	sc.set("with_pause_menu", false)
 	sc.set("apply_settings", false)
 	sc.set("core_settings", {"free_sailing_s": 5.0})

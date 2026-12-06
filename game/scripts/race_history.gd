@@ -48,7 +48,8 @@ static func entry(class_id: String, venue: String, course: String, fleet: int, a
 	if date == "":
 		var d := Time.get_datetime_dict_from_system()
 		date = "%04d-%02d-%02d %02d:%02d" % [d["year"], d["month"], d["day"], d["hour"], d["minute"]]
-	return {"date": date, "class": class_id, "venue": venue, "course": course, "fleet": fleet, "ai_level": ai_level,
+	return {"date": date, "class": class_id, "venue": venue, "course": course, "fleet": fleet,
+		"ai_level": CoreSimSource.ai_level_name(ai_level),
 		"weather": weather, "place": maxi(place, 0), "code": code,
 		"time": time if not is_nan(time) and time >= 0.0 else -1.0,
 		"gap": gap if not is_nan(gap) and gap >= 0.0 else -1.0}
@@ -108,7 +109,8 @@ static func _entry_ok(e: Variant) -> Dictionary:
 			TYPE_STRING:
 				if typeof(x) != TYPE_STRING:
 					return {}
-				out[f] = x
+				# a level under the old names reads as the new three (menus.md §6, ai.md §13)
+				out[f] = CoreSimSource.ai_level_name(x) if f == "ai_level" else x
 			TYPE_INT:
 				if typeof(x) != TYPE_INT and typeof(x) != TYPE_FLOAT:
 					return {}

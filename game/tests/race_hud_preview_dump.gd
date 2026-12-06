@@ -222,7 +222,7 @@ func _incident() -> void:
 	get_root().add_child(hud)
 	hud.screen_size = WIDE
 	hud.race.names = {1: "Nora", 2: "Ivo", 3: "Maja", 4: "Tine"}
-	hud.race.ai_levels = {1: "Expert", 2: "Intermediate", 3: "Pro", 4: "Easy"}
+	hud.race.ai_levels = {1: "Hard", 2: "Medium", 3: "Medium", 4: "Easy"}
 	for i in 60:
 		sim.step()
 		hud.tick(sim, 0)
@@ -317,7 +317,7 @@ func _results() -> void:
 	get_root().add_child(hud)
 	hud.screen_size = WIDE
 	hud.race.names = {1: "Nora", 2: "Ivo", 3: "Maja"}
-	hud.race.ai_levels = {1: "Expert", 2: "Intermediate", 3: "Pro"}
+	hud.race.ai_levels = {1: "Hard", 2: "Medium", 3: "Medium"}
 	var pilot := RacePilot.new(sim)
 	var n := 0
 	var card_done := false

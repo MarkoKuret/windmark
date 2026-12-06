@@ -9,7 +9,6 @@ assignee:
 created_date: '2026-12-06 19:18'
 updated_date: '2026-12-06 21:04'
 labels:
-  - beta
   - decide-later
   - marketing
 dependencies: []

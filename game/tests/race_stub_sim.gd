@@ -40,7 +40,7 @@ func _init(n := 2) -> void:
 		for nm in ["main", "jib", "code_zero"]:
 			var si := SailInfo.new()
 			si.name = nm
-			si.type = "main" if nm == "main" else "jib"
+			si.type = nm if nm != "jib" else "jib"
 			info.sails.append(si)
 		info.main_sail = 0
 		info.front_sails = PackedInt32Array([1, 2])

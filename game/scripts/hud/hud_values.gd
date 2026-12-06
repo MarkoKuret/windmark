@@ -28,6 +28,8 @@ enum Colour { NONE, GREEN, YELLOW, RED }
 class Gauge:
 	var sail := -1
 	var name := ""
+	## the sail's display name (hud.md §1 sail name): the gauge's title
+	var title := ""
 	var eps := 0.0
 	var e := 0.0  # normalised error, [-2, 2]
 	var needle := 0.0  # e, 0 with auto trim
@@ -56,6 +58,9 @@ var let_fly := false
 ## front sail up ("" = main only), the sail being hoisted and its progress
 var sail_up := ""
 var sail_hoisting := ""
+## their display names (hud.md §1 sail name: Jib, Code zero, Kite, ...)
+var sail_up_name := ""
+var sail_hoisting_name := ""
 var hoist_progress := 0.0
 var gauges: Array[Gauge] = []
 ## hud.md §5.2: one word for how the sails work ("" = nothing to say)
@@ -119,12 +124,15 @@ func tick(sim: SimSource, boat: int) -> void:
 	awa = s.awa
 	polar_speed = o.polar_speed if o.polar_speed >= POLAR_MIN else NAN
 	sail_up = info.sails[sv.front].name if sv.front >= 0 else ""
+	sail_up_name = HudFormat.sail_name(info.sails[sv.front].type, sail_up) if sv.front >= 0 else ""
 	sail_hoisting = ""
+	sail_hoisting_name = ""
 	hoist_progress = 0.0
 	var run := sv.running()
 	if run != null and run.sail != sv.front and (run.phase == SimSource.Phase.PREPARE_HOIST \
 			or run.phase == SimSource.Phase.HOISTING):
 		sail_hoisting = info.sails[run.sail].name
+		sail_hoisting_name = HudFormat.sail_name(info.sails[run.sail].type, sail_hoisting)
 		hoist_progress = sv.sails[run.sail].progress
 	var vm := sim.polar_vmg(boat, s.tws)
 	vmg_up_twa = float(vm.get("up_twa", NAN))
@@ -161,7 +169,8 @@ func _state() -> void:
 func _slots(sv: SimSource.SailsView, info: SimSource.ClassInfo) -> void:
 	slot_names.resize(info.front_sails.size())
 	for k in info.front_sails.size():
-		slot_names[k] = info.sails[info.front_sails[k]].name.capitalize()
+		var si: SimSource.SailInfo = info.sails[info.front_sails[k]]
+		slot_names[k] = HudFormat.sail_name(si.type, si.name)
 	slot_up = info.front_sails.find(sv.front)
 	slot_change.clear()
 	for i in range(sv.queue_pos, sv.queue_len):
@@ -185,6 +194,7 @@ func _gauges(sim: SimSource, boat: int, s: SimSource.BoatState, sv: SimSource.Sa
 			g = Gauge.new()
 			g.sail = i
 			g.name = info.sails[i].name
+			g.title = HudFormat.sail_name(info.sails[i].type, g.name)
 		keep.append(g)
 	gauges = keep
 	var tol := trim_tolerance(sim, boat, s.tws, absf(s.awa))

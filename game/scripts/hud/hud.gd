@@ -676,10 +676,10 @@ func refresh_text() -> void:
 	_put("twd", "TWD  %s" % HudFormat.compass_deg(v.twd), HudStyle.PAPER, HudFormat.compass_deg(v.twd))
 	var awa := HudFormat.side_angle(v.awa, "S", "P")
 	_put("awa", "AWA  %s" % awa, HudStyle.PAPER, awa)
-	var sail := _sail_name(v.sail_up) if v.sail_up != "" else "Main only"
+	var sail := v.sail_up_name if v.sail_up != "" else "Main only"
 	_put("sail", "Sail  %s" % sail, HudStyle.PAPER, sail.to_upper())
 	# hud.md §5.1: the one hoist cue
-	_put("hoist", "HOISTING %s" % _sail_name(v.sail_hoisting).to_upper() if v.sail_hoisting != "" else "")
+	_put("hoist", "HOISTING %s" % v.sail_hoisting_name.to_upper() if v.sail_hoisting != "" else "")
 	_put("rudder", "Helm  %s" % _signed_pct(v.h), HudStyle.PAPER, _signed_pct(v.h))
 	var sheet := "AUTO" if v.auto_trim else "%s %%" % HudFormat.percent(100.0 * v.sheet_cmd)
 	_put("sheet", "Sheet  %s%s" % [sheet, "   LET FLY" if v.let_fly else ""], HudStyle.PAPER,
@@ -703,10 +703,6 @@ func sail_strip_shown() -> bool:
 ## hud.md §5.3 the busy flash: the running change's slots blink while it lasts (on at the flash's start)
 func busy_flash_on() -> bool:
 	return _flash_t > 0.0 and fmod(FLASH_TIME - _flash_t, 0.25) < 0.125
-
-
-static func _sail_name(n: String) -> String:
-	return n.capitalize()
 
 
 static func _signed_pct(h: float) -> String:
@@ -734,7 +730,7 @@ func _bars() -> void:
 		if i >= v.gauges.size():
 			continue
 		var g: HudValues.Gauge = v.gauges[i]
-		var title := g.name.capitalize()
+		var title := g.title if g.title != "" else g.name.capitalize()
 		if gv.title != title:
 			gv.title = title
 			gv.name = "Gauge" + title.replace(" ", "")
@@ -833,7 +829,7 @@ func _paint_ranking(b: HudCanvas) -> void:
 		if int(rw.get("boat", -1)) == race.boat:
 			own = rows.size()
 		rows.append([str(rw["rank"]), rw["sail"], rw["name"], rw["skipper"], rw["gap"], rw["status"]])
-	HudPaint.table(b, "Ranking", ["", "Sail", "Boat", "Skipper", "Gap", "Status"], rows, RANK_W, own)
+	HudPaint.table(b, "Rankings", ["", "Sail", "Boat", "Skipper", "Gap", "Status"], rows, RANK_W, own)
 
 
 func _paint_results(b: HudCanvas) -> void:
@@ -852,8 +848,8 @@ func results_text_rows() -> Array:
 	for r in race.result_rows:
 		var place := str(r["place"]) if int(r["place"]) > 0 else ""
 		var t := "" if is_nan(r["time"]) else HudFormat.finish_time(r["time"])
-		if bool(r["projected"]) and t != "":
-			t += " proj."
+		if bool(r["projected"]) and not is_nan(r["time"]):
+			t = HudFormat.projected_time(r["time"])
 		var g := "" if is_nan(r["gap"]) or float(r["gap"]) <= 0.0 else HudFormat.gap(r["gap"])
 		var pts := ""
 		if not is_nan(r["points"]):

@@ -1,8 +1,8 @@
 # "Who's wrong?" quiz scenarios 1 to 4
 
 The first four weekly rules quizzes (`social_plan.md` §5 to §7, backlog WM-073). Each is a scenario file in
-`game/data/scenarios/` (`race.md` §14, `data_format.md` §9): the same 25 s clip every run, paused at the end, reset
-replays it. The engine's call for each is checked headlessly by `game/tests/run_scenario_test.sh` (the penalty, the
+`game/data/scenarios/` (`race.md` §14, `data_format.md` §9): the same clip every run (25 s; port/starboard runs on to
+62 s for Sirocco's penalty turn), paused at the end, reset replays it. The engine's call for each is checked headlessly by `game/tests/run_scenario_test.sh` (the penalty, the
 boat, the rule, the clip time, and any later penalty of the clip). Rule numbers and wording are those of the RRS 2025-2028 as `docs/specs/rules.md`
 explains them. **The owner checks every answer against `rules.md` and the RRS before it is posted.**
 
@@ -24,10 +24,11 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 `godot --path game res://scenes/sail_test.tscn -- --scenario=port_starboard`
 
 - **Set-up.** Kestrel (7, boat 0) close-hauled on starboard and Sirocco (23, boat 1) close-hauled on port, 300 m up
-  the first beat, sailing straight at the same point. Neither changes course.
+  the first beat, sailing straight at the same point. Kestrel holds her course; Sirocco bears away only at 19.2 s,
+  too late, and after the contact sails clear and turns her 360 (served about 38 s after the penalty).
 - **Freeze frame:** 18.0 s. The two bows about 5 m apart, Sirocco on port about to cross Kestrel's bow.
 - **Engine's call:** Sirocco penalised, rule 10, at 18.85 s (the keep-clear warning shows from 15.4 s). They collide
-  at 19.45 s, hard (about 3.9 m/s closing), and at 19.5 s Kestrel is penalised too, rule 14: she held her course
+  at 19.4 s, hard (about 4.1 m/s closing), and at 19.45 s Kestrel is penalised too, rule 14: she held her course
   into a damaging collision she could have avoided once it was clear Sirocco was not keeping clear (WM-157).
 - **HUD rule text:** `Port tack keeps clear of starboard`; feed line `Sirocco penalised, rule 10 (Kestrel)`.
 - **Answer text:** Sirocco is wrong. She is on port tack (the wind comes over her left side), Kestrel is on
@@ -105,7 +106,7 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
   from astern and has to luff above close-hauled (she luffs from 18.8 s).
 - **Freeze frame:** 17.5 s. Bora has just finished her tack, on starboard and slow, Mistral about 1 m behind her
   and closing.
-- **Engine's call:** Bora penalised, rule 18.3, at 18.9 s (a rule 10 warning while Bora is on port from 12.55 s,
+- **Engine's call:** Bora penalised, rule 18.3, at 18.85 s (a rule 10 warning while Bora is on port from 12.55 s,
   rule 13 while she tacks). No contact: Mistral luffs clear.
 - **HUD rule text:** `Tacked in the zone: keep clear`; banner on Bora `PENALTY: Tacked in the zone: keep clear
   (Mistral)`.

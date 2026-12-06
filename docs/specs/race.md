@@ -443,7 +443,8 @@ every hull point is more than `2·L` beyond the line, whichever is first (RRS: r
 clears the finishing line and marks). Then she becomes a **ghost** (§6.3). Her controls stay with the player, who
 can sail freely; offline and for AI boats an autopilot sails her 5 L beyond the line and 2·(i+1)·L along it
 (`i` = finishing place) so finished boats spread out and leave the line clear, and stops her there (luffed, sails let
-fly, the spinnaker down). Offline the front end gives the player's boat this autopilot (`wm_world_ai_add_autopilot`) on the tick her race
+fly, the spinnaker down); stopped, she stays so while she creeps on, and sails back only when she is more than 4·L
+from the point. Offline the front end gives the player's boat this autopilot (`wm_world_ai_add_autopilot`) on the tick her race
 is over (`hud.md` §13.2: her finish, or she becomes a ghost; a ghost that did not finish stops where she is,
 luffed), so the boat sails on safely while the finish view and the results run (`menus.md` §5); before that the
 helm is the player's alone and the computer skippers' draws are those of a race without it.

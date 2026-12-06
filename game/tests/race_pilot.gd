@@ -1,9 +1,10 @@
 class_name RacePilot
 extends RefCounted
 ## A small scripted skipper for every boat of a CoreSimSource race in tests (the C API example's skipper,
-## core/examples/race_example.c): holds below the line, times the start, returns when over early, beats on the
-## laylines, orbits marks on the rounding side, takes penalty turns, and sails through the finish. It sets the
-## helm through CoreSim before each step. Not the computer skipper of ai.md.
+## core/examples/race_example.c): holds below the line (luffed with the sheets let fly when early), times the start,
+## returns when over early, beats on the laylines, orbits marks on the rounding side, takes penalty turns, and sails
+## through the finish. It sets the helm and the let-fly through CoreSim before each step. Not the computer skipper of
+## ai.md.
 
 const DEG := PI / 180.0
 
@@ -15,7 +16,7 @@ func _init(source: CoreSimSource) -> void:
 	sim = source
 	for i in sim.boat_count():
 		_k.append({"tack": 1, "turning": false, "ret_stage": 0, "turn_dir": 1.0, "turn_started": 0.0,
-			"slow_time": 0.0, "unstick_until": -INF})
+			"slow_time": 0.0, "unstick_until": -INF, "let_fly": false})
 
 
 ## Once before each step.
@@ -74,6 +75,9 @@ func _steer(i: int, t: float) -> void:
 	var u := (b - a).normalized()
 	var up := Vector2(-u.y, u.x)  # towards the course side
 	var c := Vector2(s.pos_x, s.pos_y)
+	if k["let_fly"]:  # only the let-fly the pilot set itself is cleared (a finished boat's autopilot keeps its own)
+		sim.core.set_let_fly(i, false)
+		k["let_fly"] = false
 	if bool(rb["ghost"]) or bool(rb["finished"]):
 		_helm_to(i, s, Frames.compass(up.x, up.y), 0.6)
 		return
@@ -133,6 +137,10 @@ func _steer(i: int, t: float) -> void:
 			var tgt := sp + up * 20.0
 			_sail_to(i, s, tgt.x, tgt.y, twd, tws)
 		elif d > -30.0:
+			# early and near the line: luff with the sheets let fly and wait (close-hauled with the sails drawing she
+			# would sail on over the line and into the I flag's triangle)
+			sim.core.set_let_fly(i, true)
+			k["let_fly"] = true
 			_helm_to(i, s, Frames.wrap_2pi(twd - 30.0 * DEG), 0.4)
 		else:
 			var tgt := sp - up * 25.0

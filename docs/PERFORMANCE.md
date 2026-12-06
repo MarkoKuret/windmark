@@ -592,3 +592,123 @@ frames after the fade in are free of compilation stutter can only be checked in 
 compilation; `warm_pipelines` shows what was compiled under the navy, `warm_frames` and `warm_ms` how long it
 held). The first start after a driver or engine update compiles the most (the shader cache is empty then).
 
+
+## Graphics cost on the M5 (2026-12-06, WM-240)
+
+The owner: the game pushes the M5 MacBook Pro hard while it does not look that good. Measured headless on the dev
+Mac (M5, Godot 4.6.3, the GDExtension's debug build) while other builds kept the machine busy (load average 18 to
+30 on 10 cores), so single CPU runs spread by 10 to 20 % and only differences above that count. Headless the GPU and
+the render thread read 0, so the GPU columns come from three sources, each marked: **W** the windowed ablation of
+2026-10-05 above (M5, 1920 x 1080, Vulkan timestamps, 16 boats), **P** the offline proxy measured now on the M5's GPU
+(`tests/water_cost.py`: the sea's own shading through OpenGL on Metal, one sample per pixel, good for ratios), **E**
+estimates from the pass's pixel count and shader. The race: `--race --fleet=10 --watch --seed=7 --skip=185`, the
+chase camera; `tests/perf_matrix.py` runs it (headless by default; `--window` for the GPU, below).
+
+### What the owner's machine was running
+
+The owner's settings file (`user://settings.cfg`, version 1): **tier H, render scale 100 %, vsync on, no frame rate
+limit**. On a 14-inch MacBook Pro that is every Retina pixel (3024 x 1964 fullscreen, 5.9 M pixels, 2.9 times
+1080p) on the heaviest tier, at the ProMotion screen's **120 Hz**. The render scale had no row since 2026-11-10, so
+the 100 % saved by an older build's row could not be undone from the menus. The frame rate cap, the render scale
+and one wasted sea pass explain the heat; the scene itself has no expensive features (no volumetric fog or clouds,
+no glow, no TAA or MSAA, no positional lights, sky radiance redrawn only when the light steps).
+
+### Cost per feature and tier
+
+GPU ms per frame at 1920 x 1080 unless noted; "busy" is ms x frames per second (a GPU busy 60 % of the time runs hot).
+
+| Feature | L | M | H | Source | What it buys on screen |
+| --- | --- | --- | --- | --- | --- |
+| Whole frame, GPU (start / open leg) | 4.6 / 4.0 | 5.0 / 4.0 | 9.5 / 6.7 | W | |
+| Frame rate 120 Hz against 60 | x2 | x2 | x2 | | nothing a sailing camera needs; the frames are smoother on a 120 Hz screen |
+| Render scale 100 % on Retina against Auto (5.9 M against 2.33 M pixels) | about x2.3 on the pixel work | x2.3 | x2.3 | E | a sharper image on a 2x screen, where the eye barely resolves the difference at this distance |
+| Sea's own shading, whitecaps off (game default), 1930 x 1206 | 0.78 + **0.66 wasted** | 0.84 + **0.76 wasted** | 0.93 + **0.79 wasted** | P | the wasted part drew nothing: the whitecap sums ran with the caps off (fixed) |
+| the same at 3024 x 1964 | 1.57 + **1.64** | 1.70 + **1.87** | 1.96 + **1.90** | P | |
+| Sun shadows (cascades, atlas, filter) | 1, 2048, hard: about 0.1 | 2, 2048, soft low: 0.2 to 0.5 | 4, 4096, soft medium, the sea receives them: about 1 to 2 | W (M), E | boat and sail shadows on the boats; on H on the water too (L and M draw the boats' shadows on the water instead) |
+| Boats casting sun shadows | | 0.3 | | W | |
+| Boats drawn | | 1 to 1.5 | | W | the boats |
+| Sails | | about 0.5 | | W | |
+| Wakes, bow waves, spray, mist | | noise (under 0.3) | | W | wakes; GPU cheap, CPU below |
+| Wake normal buffer (512 x 512 view) | none | under 0.2 | under 0.2 | W, E | the wake's ripples on the sea |
+| Screen-space reflections | none | none | about 1 to 2 | E | boats and sails mirrored in the sea |
+| SSAO (half size) | none | none | 0.3 to 0.6 | E | contact shading under fittings and in the cockpit |
+| Depth of field | none | clip cameras only | clip cameras only | | nothing in the chase camera |
+| Glow | off | off | off | | |
+| Distance fog | in the main pass | | | | haze |
+| Sky with cumulus | half-res pass | full res, under 0.3 | under 0.3 | W | clouds; the radiance map is redrawn only when the light steps |
+| SMAA | under 0.3 | under 0.3 | under 0.3 | W | smooth edges on rigging and sails |
+| FSR 1 upscale (scale under 1) | 0.2 to 0.4 at native output | | | E | |
+| Sea grid vertices | negligible | | | | |
+
+Main thread (CPU, headless, medians of 3 runs of 10 s, ms per frame; the render thread's draw submission adds about
+3.2 (L), 3.5 (M) and 5.9 (H) ms per frame, W):
+
+| Section | L | M | H |
+| --- | --- | --- | --- |
+| Main thread total | 2.36 | 2.48 | 2.50 |
+| HUD | 0.62 | 0.61 | 0.62 |
+| Sails | 0.46 | 0.38 | 0.48 |
+| Wakes | 0.28 | 0.53 | 0.45 |
+| Audio | 0.26 | 0.25 | 0.26 |
+| Course | 0.17 | 0.17 | 0.17 |
+| Sim, sea, camera | 0.10 each | 0.10 each | 0.10 each |
+| Boats | 0.06 | 0.06 | 0.06 |
+
+The whole process (headless, tier M, 30 s of race after loading): 10.3 s of CPU at 120 fps, 7.2 s at 60 fps; in a
+window the render thread and the GPU halve as well.
+
+### What changed (no look change)
+
+1. **60 fps limit by default on laptop-class GPUs** (Apple, integrated, Steam Deck; `menus.md` §3 device defaults):
+   a new settings file starts with it, and a version 1 file whose limit is off takes it once (off was the only
+   default before). The Frame rate limit row in Advanced still offers Off, 90, 120 and 144.
+2. **30 fps while the window has no focus** (or the player's lower limit), the player's limit back with the focus.
+3. **Render scale back to Auto** for a version 1 file (the value came from a row the menus no longer have). Auto
+   draws at most 2.33 M pixels (1930 x 1206) and FSR 1 upscales to the window. This one changes the look a little on
+   a Retina screen: the owner judges it (below).
+4. **The sea skips the whitecap step when the whitecaps are off**: pixel-identical (offline preview, max difference 0
+   on L, M and H) and the sea's own shading 1.6 to 0.9 ms (M, 1930 x 1206; 3.6 to 1.7 ms at 3024 x 1964), every
+   tier, every wind over 10 kn.
+5. `--fps-limit=N` for measured runs; `tests/perf_matrix.py` runs a per-feature plan headless or in a window.
+
+### Before and after (estimates from the table, 14-inch MacBook Pro, 10 boats at the start)
+
+GPU work per frame scaled from the 1080p figures with about 70 % of the frame proportional to the pixels.
+
+| Setup | GPU ms per frame | Frames per second | GPU busy |
+| --- | --- | --- | --- |
+| The owner's before: H, 100 % (5.9 M px), 120 Hz, no limit | about 22 + 1.9 wasted | GPU bound, about 40 to 45 | 100 % |
+| The owner's after: H, Auto (2.33 M px), 60 fps | about 9.5 | 60 | about 57 % |
+| M at Auto, 120 Hz (a new Apple player before) | about 5.4 + 0.8 wasted | 120 | about 74 % |
+| M at Auto, 60 fps (a new Apple player after) | about 5.4 | 60 | about 32 % |
+
+The CPU follows the frame rate: main thread 2.5 ms and render thread 3.5 to 6 ms per frame, so about 0.7 of a core at
+120 fps and 0.35 at 60.
+
+### For the owner to check in a window
+
+The GPU only reads in a window (Godot's Metal driver reports 0, so these run on Vulkan through MoltenVK). On AC power,
+Low Power Mode off, nothing else running:
+
+```
+python3 game/tests/perf_matrix.py --window --driver vulkan --resolution 3024x1964 --tiers M,H --reps 2 --csv perf_window.csv
+```
+
+about 25 minutes, one window at a time; it fills the per-feature GPU column of the table above for this machine. To
+see the heat itself, Metal, the game's own settings, with the GPU's busy share and power in a second terminal:
+
+```
+godot --path game res://scenes/sail_test.tscn -- --race --fleet=10 --watch --seed=7 --skip=185 --perf --fps-limit=0 --render-scale=1.0 --quality=H
+godot --path game res://scenes/sail_test.tscn -- --race --fleet=10 --watch --seed=7 --skip=185 --perf --fps-limit=60 --quality=H
+sudo powermetrics --samplers gpu_power -i 1000 -n 30
+```
+
+### Options that change the look (the owner decides)
+
+| Option | Saves (M5) | Loses | Preview |
+| --- | --- | --- | --- |
+| Render scale Auto on Retina (applied with the settings migration; put `render_scale=1.0` back in `settings.cfg` to undo) | about 55 % of the pixel work | a little sharpness; the offline stand-in shows thin stays a touch softer | `game/tests/previews/wm240_render_scale_crop.jpg` (side by side), `_native.jpg`, `_auto.jpg` |
+| Play on M instead of H on the M5 | about half the GPU (9.5 to 5.0 ms at 1080p) | sea reflections of the boats (SSR), contact shading, real shadows on the water (drawn ones instead), 4 cascades, the per-pixel slope of faded waves, wakes of every boat (7 on M) | windowed: the commands above with `--quality=M` |
+| SSAO off on H | 0.3 to 0.6 ms | contact shading in the cockpit and under fittings | windowed: `--ssao=off` |
+| 2 shadow cascades on H | about 0.5 to 1 ms | crisper near shadows | windowed: `--shadow-splits=2` |
+| Sky cumulus in the half-resolution pass on M and H (as L) | 0.1 to 0.3 ms | slightly softer cloud edges | windowed: `--quality=L` shows the L sky |

@@ -1207,7 +1207,11 @@ to it (`race.md` §14 step 5), so a turn from port to starboard close-hauled is 
 from close-hauled to a reach on the same tack is a bear-away.
 
 Example (`game/data/scenarios/port_starboard.scenario.json`): the starboard boat and the port boat close-hauled,
-meeting 300 m up the first beat 20 s after the set-up, written in degrees and knots.
+meeting 300 m up the first beat 20 s after the set-up, written in degrees and knots. The port boat is penalised
+under rule 10 at 18.85 s; her `turns` bear her away as they touch (she comes free of the starboard boat's stern on
+a reach at about 40 s), then sail her penalty turn one way, each step less than 180° so the hold helm keeps turning
+the same way: a gybe to starboard, a tack back to port and onto the beat. The turn is served at about 57 s, and
+`after` runs the clip a few seconds past it.
 
 ```json
 {
@@ -1218,9 +1222,17 @@ meeting 300 m up the first beat 20 s after the set-up, written in degrees and kn
   "course": "practice_waters/example_wl",
   "wind": { "speed_kn": 12, "from_deg": 0 },
   "lead": 20,
+  "after": 42,
   "boats": [
     { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "starboard", "twa_deg": 45 },
-    { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "port", "twa_deg": 45 }
+    { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "port", "twa_deg": 45,
+      "turns": [
+        { "t": 19.2, "tack": "port", "twa_deg": 90 },
+        { "t": 42, "tack": "port", "twa_deg": 180 },
+        { "t": 46, "tack": "starboard", "twa_deg": 90 },
+        { "t": 50, "tack": "starboard", "twa_deg": 45 },
+        { "t": 52.5, "tack": "port", "twa_deg": 45 }
+      ] }
   ]
 }
 ```

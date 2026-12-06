@@ -4,7 +4,8 @@ extends SceneTree
 ##   - degrees and knots (`*_deg`, `*_kn`, data_format.md §9) load as the SI keys do; both keys of one field are refused
 ##   - port/starboard: every boat started, set up at clip time 0 on her heading, speed and front sail, then the
 ##     port-tack boat is the one to keep clear under rule 10 and receives the rule 10 penalty, in every run (two
-##     worlds), with the same checksum every tick
+##     worlds), with the same checksum every tick; her `turns` script then sails her 360 and the rules engine
+##     reports the penalty served within the clip and well inside the 120 s deadline (WM-179)
 ##   - windward/leeward: the windward boat keeps clear under rule 11 and receives the penalty
 ##   - the "Who's wrong?" quiz scenarios (docs/marketing/quiz_scenarios.md): each gives exactly one penalty, to the
 ##     boat and under the rule a real umpire would give (rules 10, 12, 18.2, 18.3), at the clip time the doc quotes
@@ -27,6 +28,9 @@ const QUIZ := [
 	["tack_in_zone", 0, 1, RULE_18_3, 18.90],
 ]
 const REV_PENALTY := 2
+const REV_PENALTY_SERVED := 3
+## the clip of port_starboard in ticks: lead 20 s + after 42 s at 50 ms
+const PS_TICKS := 1240
 
 var t := TestLog.new()
 
@@ -55,7 +59,7 @@ func test_files() -> void:
 	var s := Scenario.load_file("port_starboard")
 	t.ok(s.class_id == "wm7" and s.course == "practice_waters/example_wl" and s.venue == "practice_waters", "class, course")
 	t.ok(s.boats.size() == 2 and s.boats[0].tack == 1 and s.boats[1].tack == -1, "starboard and port boats")
-	t.ok(s.lead == 20.0 and s.after == 5.0 and s.shift_preset == 0 and not s.puffs, "lead, after, steady, no puffs")
+	t.ok(s.lead == 20.0 and s.after == 42.0 and s.shift_preset == 0 and not s.puffs, "lead, after, steady, no puffs")
 	t.ok(s.boats[0].helm == "hold" and s.boats[0].speed < 0.0 and s.boats[0].front_sail == "", "defaults")
 	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Scenario.file_of("port_starboard")))
 	var cases := [
@@ -146,7 +150,7 @@ func _both_speeds(d: Dictionary) -> void:
 
 ## Runs a scenario to the end of its clip: per tick checksums, the pairs' keep-clear rules seen and the penalties.
 func _run(run: ScenarioRun, cs: CoreSimSource) -> Dictionary:
-	var out := {"sums": PackedInt64Array(), "kc": {}, "penalties": [], "first_kc_tick": -1}
+	var out := {"sums": PackedInt64Array(), "kc": {}, "penalties": [], "served": [], "first_kc_tick": -1}
 	while not run.finished(cs):
 		cs.step()
 		out["sums"].append(cs.checksum())
@@ -158,6 +162,8 @@ func _run(run: ScenarioRun, cs: CoreSimSource) -> Dictionary:
 			if e["kind"] == REV_PENALTY:
 				out["penalties"].append({"boat": e["boat"], "other": e["other"], "rule": e["rule"],
 					"t": run.clip_time(cs)})
+			elif e["kind"] == REV_PENALTY_SERVED:
+				out["served"].append({"boat": e["boat"], "t": run.clip_time(cs)})
 	return out
 
 
@@ -183,7 +189,13 @@ func test_port_starboard() -> void:
 		if pen.size() > 0:
 			print("port/starboard run %d: penalty boat %d rule %d at clip time %.2f s" % [k + 1, pen[0]["boat"],
 				pen[0]["rule"], pen[0]["t"]])
-	t.ok(runs[0]["sums"] == runs[1]["sums"] and runs[0]["sums"].size() == 500,
+		var sv: Array = r["served"]
+		t.ok(sv.size() == 1 and sv[0]["boat"] == 1 and pen.size() > 0 and sv[0]["t"] - pen[0]["t"] < 120.0,
+			"run %d: her turns script serves the penalty in the clip (rules.md §9.3, §9.4): %s" % [k + 1, sv])
+		if sv.size() > 0 and pen.size() > 0:
+			print("port/starboard run %d: penalty served at clip time %.2f s, %.2f s after the penalty" % [k + 1,
+				sv[0]["t"], sv[0]["t"] - pen[0]["t"]])
+	t.ok(runs[0]["sums"] == runs[1]["sums"] and runs[0]["sums"].size() == PS_TICKS,
 		"two runs: the same checksum every tick (%d ticks)" % runs[0]["sums"].size())
 
 
@@ -291,10 +303,11 @@ func test_scene() -> void:
 	t.ok(not sc.racing and sc.can_spectate() and sc.viewed == 0, "the player watches boat 0")
 	t.ok(sc.scenario_run.clip_time(sim) == 0.0, "the scene starts at clip time 0")
 	var tick0 := sim.tick()
-	for k in 600:
+	for k in PS_TICKS + 100:
 		sc.step_frame(SimSource.DT)
-	t.ok(sc.runner.paused and sim.tick() - tick0 == 500, "paused at the clip's end: %d ticks" % (sim.tick() - tick0))
-	t.ok(int(sim.boat_rules(1)["received"]) == 1, "the port boat was penalised in the scene")
+	t.ok(sc.runner.paused and sim.tick() - tick0 == PS_TICKS, "paused at the clip's end: %d ticks" % (sim.tick() - tick0))
+	t.ok(int(sim.boat_rules(1)["received"]) == 1 and int(sim.boat_rules(1)["served"]) == 1,
+		"the port boat was penalised in the scene and served her turn")
 	sc.reset_boat()
 	var sim2: CoreSimSource = sc.sim
 	t.ok(sim2 != sim and not sc.runner.paused and sc.scenario_run.clip_time(sim2) == 0.0, "reset runs it again")

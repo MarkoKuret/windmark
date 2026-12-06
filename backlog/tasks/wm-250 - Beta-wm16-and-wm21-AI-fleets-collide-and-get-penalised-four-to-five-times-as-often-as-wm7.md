@@ -4,8 +4,10 @@ title: >-
   Beta: wm16 and wm21 AI fleets collide and get penalised four to five times as
   often as wm7
 status: To Do
-assignee: []
+assignee:
+  - '@ai-quality'
 created_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 22:53'
 labels:
   - beta
   - ai
@@ -24,3 +26,9 @@ WM-235 sweep (8 AI boats, 15 races per class over 5 courses and 3 winds): contac
 <!-- AC:BEGIN -->
 - [ ] #1 wm16 and wm21 contacts per race within 2x of wm12 in the same sweep
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ai-quality, paused. Most big-boat penalties come while the AI is already in KeepClear (often vs a Rounding boat). WIP: keep-clear trigger horizon = level H_avoid + time to turn 60 deg at her speed beyond 2.2 s (max +6 s), candidate horizon up to 12 s, own candidate tracks with the class reaction time (yaw lag + helm travel), others' turn held 6 s then straight. Small set: contacts/race wm21 7.1 -> 6.5, wm16 4.2 -> 3.9 (vs wm12 4.2: AC within 2x met on this set). Next: spec ai.md §7.2; consider the AI coasting law (WM-244 note) for the slow candidate.
+<!-- SECTION:NOTES:END -->

@@ -4,8 +4,10 @@ title: >-
   Beta: AI starts late in the big boats (wm16 and wm21 cross the line 30 to 45 s
   after the gun)
 status: To Do
-assignee: []
+assignee:
+  - '@ai-quality'
 created_date: '2026-12-06 21:00'
+updated_date: '2026-12-06 22:53'
 labels:
   - beta
   - ai
@@ -24,3 +26,9 @@ WM-235 sweep, time from the gun to each AI boat's start (race split 0), median p
 <!-- AC:BEGIN -->
 - [ ] #1 Sweep: median start within 10 s of the gun for every class, Hard no later than Easy
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ai-quality, paused. Causes found (wm16/wm21 late starts): (1) hover loops 'never tack' -> a wm21 gybe loop at the gentle helm takes 30 s and 100 m to leeward, twice when the -75 s spot reassignment moves S; (2) time_to_spot assumed the short turn at full helm, capped at 8 s; (3) on a pin-biased 250 m line (12 L for wm21) boats end below the starboard layline of a spot near the pin and sail past the end, then loop round. WIP: turn time the way the helm turns (port: bear away) at the gentle helm, no cap; spot out of reach on starboard -> beat up to it (go time adds two measured tacks); before the gun a hovering boat with way on may tack; after the gun in the band, take the other tack when this one meets the line beyond the end. Small set (84 races): median start wm21 54 -> 26 s, wm16 34 -> 20 s, overall 12 -> 10 s; Hard wm21 still ~30 s. Next: spec ai.md §5.4-5.7, check OCS rate (rose for wm21), Hard not later than Easy.
+<!-- SECTION:NOTES:END -->

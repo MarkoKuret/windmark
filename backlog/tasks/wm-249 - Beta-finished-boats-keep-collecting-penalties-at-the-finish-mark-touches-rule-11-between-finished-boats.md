@@ -4,8 +4,10 @@ title: >-
   Beta: finished boats keep collecting penalties at the finish (mark touches,
   rule 11 between finished boats)
 status: To Do
-assignee: []
+assignee:
+  - '@ai-quality'
 created_date: '2026-12-06 20:58'
+updated_date: '2026-12-06 22:53'
 labels:
   - beta
   - ai
@@ -25,3 +27,9 @@ WM-235 sweep: 18 penalties in 111 races came after the penalised boat had finish
 <!-- AC:BEGIN -->
 - [ ] #1 Sweep: no penalty on a boat after her finish
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ai-quality, not in this batch (left for follow-up). Tried and reverted: rules engine does not judge a pair when both boats have finished, and the finished-boat autopilot runs avoid_objects and the rules overlay until cleared: post-finish penalties 26 -> 6 in 168 races; the 6 left are with boats still racing (rule 10/11 within 10 s of the finish), legit. A finished boat's pending penalty never disqualifies (deadline only checked while racing), so it only shows in the feed.
+<!-- SECTION:NOTES:END -->

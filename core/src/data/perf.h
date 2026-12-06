@@ -44,7 +44,8 @@ struct Dynamics {
   float helm_rate, rudder_max, turn_radius_full, turn_radius_offset;
   float yaw_time;  // s, the hull's yaw-rate time constant (boat.md §4, §5.9)
   float decel_linear, decel_const;
-  float decel_windage;  // 1/m, windage deceleration per aws^2 head to wind (boat.md §4, §5.8)
+  float decel_windage;  // 1/s, windage deceleration per m/s of aws head to wind, the secant law (boat.md §4, §5.8)
+  float decel_windage_sq = -1.0f;  // 1/m, the square law per (m/s)^2 of aws; optional, absent (< 0): the secant
   Table heel_speed_factor;  // (heel_abs) -> 1
   Table rudder_drag_luff;   // (boat_speed_abs, helm_abs) -> m/s2
   Table rudder_drag_bear;
@@ -57,6 +58,9 @@ struct Dynamics {
   OptionalTable heel_trim;  // (heel_abs) -> rad, + bow up
   OptionalTable speed_rise;  // (boat_speed_abs) -> m: how the hull sits at speed (boat.md §5.6)
   OptionalTable speed_trim;  // (boat_speed_abs) -> rad, + bow up
+  // boat.md §5.8: the upright hull's resistance over the effective mass, the coast law above the target; optional
+  // (absent: the linear law decel_linear)
+  OptionalTable coast_decel;  // (boat_speed_abs) -> m/s2
   // Sideways drift (boat.md §4, §6.4): optional, both or neither; absent, the boat never drifts sideways.
   bool has_drift = false;
   float drift_grip = 0.0f;    // keel grip: grip speed over the drift speed
@@ -111,6 +115,7 @@ struct ConfigPerf {
   Table heel;                    // (tws, twa_abs) -> rad
   Table accel;                   // (tws, twa_abs) -> m/s2
   OptionalTable accel_rest;      // (tws, twa_abs) -> m/s2, absent: accel
+  OptionalTable accel_k;         // (tws, twa_abs) -> 1/s, the build-up's tail near the target (boat.md §5.8); absent: none
   OptionalTable trim_speed;      // (tws, awa_abs, trim_error) -> 1, absent: 1
   OptionalTable trim_heel;       // (tws, awa_abs, trim_error) -> 1, absent: 1
   OptionalTable weather_helm;    // (tws, twa_abs) -> rad/s, absent: 0

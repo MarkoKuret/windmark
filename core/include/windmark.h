@@ -403,6 +403,7 @@ typedef struct wm_boat_state {
   float contact_vx, contact_vy, contact_yaw_rate;
   float twd_from, awd_from, tws, twa, aws, awa;
   float v_filt, sog_filt_x, sog_filt_y;
+  float v_sea;
 } wm_boat_state;
 
 /* boat.md §2 as the boat holds them (queued controls apply at the next step). */

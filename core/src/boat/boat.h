@@ -29,6 +29,7 @@ struct BoatState {
   float twd_from = 0.0f, awd_from = 0.0f;
   float tws = 0.0f, twa = 0.0f, aws = 0.0f, awa = 0.0f;
   float v_filt = 0.0f, sog_filt_x = 0.0f, sog_filt_y = 0.0f;
+  float v_sea = 0.0f;     // the part of v the waves have put on or taken off (boat.md §5.8)
 };
 
 // boat.md §2 controls; they persist until changed.
@@ -107,6 +108,7 @@ class Boat {
   float shadow_drive() const { return sails_.driving_trim_error() > 0.0f ? out_.trim_speed : 1.0f; }
   // Windage deceleration at this tick's apparent wind (boat.md §5.8 `wind`), m/s^2 >= 0.
   float decel_wind() const;
+  float decel_wind_secant() const;  // the windage secant (boat.md §5.8, the waves' share)
   // The sideways drift over the ground (boat.md §6.4): `sway` to starboard of the present heading, m/s east/north.
   Vec2 drift_velocity() const;
 

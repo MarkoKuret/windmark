@@ -76,6 +76,13 @@ WINDAGE_AWS_REF = 3.4
 # accel (README "Output"): the constant acceleration that reproduces the time to build speed between these shares
 # of the polar (a boat comes out of a tack or a gybe at about half its speed; the tack test measures 90 %)
 ACCEL_FROM, ACCEL_TO = 0.5, 0.9
+# accel_k (README "Output"): the slope of the net force at the polar speed, taken from this share of it to the speed
+ACCEL_K_FROM = 0.97
+# accel_k where the build-up has no tail of its own (no-go zone, broached cells, no wind): fast enough that the ramp
+# reaches the target (1/s)
+ACCEL_K_NONE = 10.0
+# coast_decel (README "dynamics"): boat speeds of the hull's coasting table, m/s
+COAST_SPEEDS = np.array([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 7, 8, 9, 10, 12, 14, 17, 20.0])
 # Turning (README "dynamics"): in a steady turn about this share of the rudder angle reaches the blade as angle of
 # attack (the rest is the flow curving round the stern and the drift the turn needs); the rudder stalls at the helm
 # where that incidence reaches the stall of its lift line.
@@ -260,7 +267,7 @@ class Generator:
         # sternway in irons: windage balance, capped at the 0.15 TWS a boat reaches before it falls off
         drift = self.solver.sternway(rig, self.tws[:, None], np.array([0.0, 7 * DEG, edge])[None, :])
         drift = np.maximum(drift, -0.15 * self.tws[:, None])
-        acc = self._accel(r)
+        acc, acck = self._accel(r)
         acc0 = self._accel_rest(r)
         pol = np.zeros((T, len(twa_axis)))
         heel = np.zeros_like(pol)
@@ -273,6 +280,8 @@ class Generator:
         heel[1:, 4:] = np.where(b, bh[:, keep], r.heel[:, keep])
         accel[1:, :] = 0.005
         accel[1:, 4:] = np.maximum(np.where(b, ba[:, keep], acc[:, keep]), 0.005)
+        accel_k = np.full_like(pol, ACCEL_K_NONE)
+        accel_k[1:, 4:] = np.where(b | (acc[:, keep] < 0.005) | (acck[:, keep] <= 0), ACCEL_K_NONE, acck[:, keep])
         accel0 = np.zeros_like(pol)
         accel0[1:, :] = 0.005
         _, _, ba0 = self._broached(r, acc0)
@@ -287,6 +296,7 @@ class Generator:
             "heel": table([("tws", TWS), ("twa_abs", twa_axis)], "rad", np.clip(heel, 0, math.pi / 2)),
             "accel": table([("tws", TWS), ("twa_abs", twa_axis)], "m/s2", accel),
             "accel_rest": table([("tws", TWS), ("twa_abs", twa_axis)], "m/s2", accel0),
+            "accel_k": table([("tws", TWS), ("twa_abs", twa_axis)], "1/s", accel_k),
             "trim_speed": table([("tws", TWS), ("awa_abs", AWA), ("trim_error", EPS)], "1", ts),
             "trim_heel": table([("tws", TWS), ("awa_abs", AWA), ("trim_error", EPS)], "1", th),
             "weather_helm": table([("tws", TWS), ("twa_abs", twa_axis)], "rad/s", self._weather_helm(r, twa_axis)),
@@ -463,21 +473,50 @@ class Generator:
         return out
 
     def _accel(self, r: ConfigResult):
+        """``accel`` and ``accel_k`` (boat.md 5.8): the build-up law a = min(accel, accel_k (V - v)).
+
+        The net force (drive - resistance, heel in equilibrium) falls to 0 at the polar speed V, so a boat nears its
+        target along an exponential tail: ``accel_k`` is the slope of the net force over the effective mass at V
+        (from 97 % to 100 %), 1/s; ``accel`` the ramp that, with that tail, reproduces the integrated time to build
+        from ACCEL_FROM to ACCEL_TO of V. Where the tail alone is slower than the integrated time, the tail's slope
+        is raised to match it (``accel`` then never binds above ACCEL_FROM)."""
         S = self.solver
         rig = r.rig
         tws = self.tws[:, None, None]
         twa = self.twa[None, :, None]
         x, w = np.polynomial.legendre.leggauss(8)
         f0, f1 = ACCEL_FROM, ACCEL_TO
-        frac = f0 + (f1 - f0) * (x + 1) / 2
+        frac = np.concatenate([f0 + (f1 - f0) * (x + 1) / 2, [ACCEL_K_FROM]])
         Vn = r.V[..., None] * frac[None, None, :]
         fi = r.fi[..., None]
         rf = r.reef[..., None]
         heel, _ = S.solve_heel(rig, fi, rf, tws, twa, Vn)
         f, _ = S.net_force(rig, fi, rf, tws, twa, Vn, heel)
-        f = np.maximum(f, 1e-3 * self.boat.mass)
+        fk = f[..., -1]
+        f = np.maximum(f[..., :-1], 1e-3 * self.boat.mass)
         t = np.sum(w[None, None, :] * self.mass_eff / f, axis=-1) * (f1 - f0) * r.V / 2
-        return np.where(r.V > 0.05, (f1 - f0) * r.V / np.maximum(t, 1e-6), 0.0)
+        moving = r.V > 0.05
+        Vs = np.maximum(r.V, 1e-6)
+        k = np.maximum(fk, 0.0) / self.mass_eff / ((1 - ACCEL_K_FROM) * Vs)
+        # the tail alone from f0: ln((1 - f0)/(1 - f1)) / k; never slower than the integrated time
+        span = math.log((1 - f0) / (1 - f1))
+        t = np.maximum(t, 1e-6)
+        k = np.maximum(k, span / t)
+        # the ramp: a = accel up to v* = V - accel/k, then the tail; time(accel) falls with accel; bisect
+        lo = np.full_like(t, 1e-6)
+        hi = k * (1 - f0) * Vs
+        for _ in range(60):
+            a = 0.5 * (lo + hi)
+            vs = Vs - a / k                                  # where the ramp meets the tail (>= f0 V by hi)
+            t_ramp = np.maximum(vs - f0 * Vs, 0.0) / a
+            t_tail = np.where(vs < f1 * Vs, np.log(np.maximum(Vs - np.maximum(vs, f0 * Vs), 1e-9) / ((1 - f1) * Vs)) / k,
+                              0.0)
+            t_ramp = np.where(vs < f1 * Vs, t_ramp, (f1 - f0) * Vs / a)
+            slow = t_ramp + t_tail > t
+            lo = np.where(slow, a, lo)
+            hi = np.where(slow, hi, a)
+        accel = np.where(moving, 0.5 * (lo + hi), 0.0)
+        return accel, np.where(moving, k, 0.0)
 
     def _accel_rest(self, r: ConfigResult):
         """Acceleration from rest (m/s^2): the drive of the trimmed sail plan in the true wind over the effective
@@ -678,7 +717,15 @@ class Generator:
         k_ce = float(wind_at(1.0, rig_s.ce_height(1.0))) ** 2
         w_ref = np.array([WINDAGE_AWS_REF])
         decel_windage = float(k_ce * rig_s.windage_force(w_ref, np.zeros(1))[0] / (WINDAGE_AWS_REF * me))
+        # decel_windage_sq: the same drag as the square law it is, per (m/s)^2 of apparent wind (boat.md 5.8); the
+        # core charges it in place of the secant when present
+        decel_windage_sq = float(k_ce * rig_s.windage_force(w_ref, np.zeros(1))[0] / (WINDAGE_AWS_REF ** 2 * me))
         decel_linear = self._coast_rate(decel_const)
+        # coast_decel: the upright hull's own resistance over the effective mass at each speed (boat.md 5.8): the
+        # core's coast law above the target speed; 0 at rest (decel_const is charged on top)
+        v_c = COAST_SPEEDS
+        coast = self.hull.resistance(v_c, 0 * v_c, 0 * v_c) / me
+        coast = np.maximum.accumulate(np.maximum(np.where(v_c > 0, coast - coast[0], 0.0), 0.0))
 
         # heel speed factor: 1 up to the VPP heel limit, beyond it the surge equilibrium with the heel held there
         # (rig power falling with the heeled apparent wind, heeled hull and deck-edge drag), relative to the limit;
@@ -732,6 +779,8 @@ class Generator:
             "decel_linear": decel_linear,
             "decel_const": decel_const,
             "decel_windage": decel_windage,
+            "decel_windage_sq": decel_windage_sq,
+            "coast_decel": table([("boat_speed_abs", COAST_SPEEDS)], "m/s2", coast),
             "heel_speed_factor": table([("heel_abs", hk)], "1", hsf),
             "rudder_drag_luff": self._rudder_drag(turn_full, turn_offset, 0.0),
             "rudder_drag_bear": self._rudder_drag(turn_full, turn_offset, 0.75),
@@ -989,12 +1038,14 @@ def apply_handling(out: Dict, feel: Dict[str, float]):
     dyn = out["dynamics"]
     if ka != 1.0:
         for c in out["configs"]:
-            for k in ("accel", "accel_rest"):
+            for k in ("accel", "accel_rest", "accel_k"):
                 c[k]["values"] = [x * ka for x in c[k]["values"]]
     if kd != 1.0:
         dyn["decel_linear"] *= kd
         dyn["decel_const"] *= kd
         dyn["decel_windage"] *= kd
+        dyn["decel_windage_sq"] *= kd
+        dyn["coast_decel"]["values"] = [x * kd for x in dyn["coast_decel"]["values"]]
         for c in out["configs"]:
             c["flog_drag"]["values"] = [x * kd for x in c["flog_drag"]["values"]]
     if kt != 1.0:
@@ -1046,6 +1097,7 @@ def running_attitude(lwl: float):
 # validation of the written file (data_format.md 5)
 
 RANGES = {"polar": (-5, 40), "heel": (0, math.pi / 2), "accel": (0, None), "accel_rest": (0, None),
+          "accel_k": (0, None), "coast_decel": (0, None),
           "fall_off": (0, None), "flog_drag": (0, None), "drift": (0, None), "drift_flog": (0, None), "trim_speed": (0, 3), "trim_heel": (0, 3),
           "heel_speed_factor": (0, 3), "optimal_angle": (-math.pi / 16, math.pi), "heel_rise": (-1, 1),
           "heel_trim": (-math.pi / 8, math.pi / 8), "speed_rise": (-1, 1),
@@ -1072,7 +1124,7 @@ def validate_table(t: Dict, path: str):
         n *= len(p)
     if len(t["values"]) != n:
         raise ValueError(f"{path}: {len(t['values'])} values for {n}")
-    if t["unit"] not in ("m", "m/s", "rad", "m/s2", "rad/s", "s", "1"):
+    if t["unit"] not in ("m", "m/s", "rad", "m/s2", "rad/s", "s", "1", "1/s"):
         raise ValueError(f"{path}: unit {t['unit']}")
 
 

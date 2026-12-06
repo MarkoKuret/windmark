@@ -234,6 +234,43 @@ def test_accel_rest(generated):
         assert a0[i, j] > a[i, j]
 
 
+def test_accel_tail_and_coast(generated):
+    """boat.md 5.8 (WM-244): the build-up law min(accel, accel_k (V - v)) reproduces the VPP's time from 50 % to 90 %
+    of the polar; coast_decel is the upright hull's resistance over the effective mass, rising with speed and steep
+    past the hull speed; decel_windage_sq is the secant's square law (the same force at 3.4 m/s)."""
+    b, p = generated
+    g = perf.Generator(b)
+    g.results = [g._solve(front, rig) for front, rig in g.rigs]
+    r = g.results[1]
+    acc, k = g._accel(r)
+    i = int(np.argmin(abs(g.tws - 12 * KNOT)))
+    j = int(np.argmin(abs(g.twa - 40 * DEG)))
+    V, a, kk = r.V[i, j], acc[i, j], k[i, j]
+    # integrate the core's law from 0.5 V to 0.9 V against the VPP's own net force
+    S = g.solver
+    x, w = np.polynomial.legendre.leggauss(32)
+    v = V * (0.5 + 0.4 * (x + 1) / 2)
+    heel, _ = S.solve_heel(r.rig, np.full(v.shape, r.fi[i, j]), np.full(v.shape, r.reef[i, j]),
+                           np.full(v.shape, g.tws[i]), np.full(v.shape, g.twa[j]), v)
+    f, _ = S.net_force(r.rig, np.full(v.shape, r.fi[i, j]), np.full(v.shape, r.reef[i, j]),
+                       np.full(v.shape, g.tws[i]), np.full(v.shape, g.twa[j]), v, heel)
+    t_vpp = float(np.sum(w * g.mass_eff / f) * 0.4 * V / 2)
+    t_core = float(np.sum(w / np.minimum(a, kk * (V - v))) * 0.4 * V / 2)
+    assert t_core == pytest.approx(t_vpp, rel=0.03)
+    assert 0.02 < kk < 1.0                                    # a tail of 1 to 50 s
+    for c in p["configs"]:
+        _, _, ak = _t2(c["accel_k"])
+        assert np.all(ak >= 0) and np.all(ak[0] == perf.ACCEL_K_NONE)
+    d = p["dynamics"]
+    cv = np.array(d["coast_decel"]["axes"][0]["points"])
+    cd = np.array(d["coast_decel"]["values"])
+    assert cd[0] == 0 and np.all(np.diff(cd) >= 0)
+    lin = d["decel_linear"] * cv + d["decel_const"]
+    hi = cv > 1.2 * math.sqrt(9.81 * b.lwl) * 0.4             # past about Fn 0.48
+    assert np.all(cd[hi] > lin[hi])
+    assert d["decel_windage_sq"] * perf.WINDAGE_AWS_REF == pytest.approx(d["decel_windage"], rel=1e-6)
+
+
 def test_weather_helm(generated):
     """boat.md 5.9, sails.md 6: the helm balance is ~0 close-hauled at the balance breeze with the upwind config,
     0 in the no-go zone and in no wind; a spinnaker broad reaching in a strong breeze has weather helm (broach), and

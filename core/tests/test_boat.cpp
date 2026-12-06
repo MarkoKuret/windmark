@@ -339,8 +339,8 @@ TackResult tack(const wm::PerfData& p, float tws, float helm) {
 
 }  // namespace
 
-// §10.3: a tack at 10 kn with helm 0.5 gets an S boat back to 90 % speed within 12 s; boat.md §7.2: a slammed
-// full-helm tack costs more than a smooth one. On the shipped classes at handling 1.0; the other wind speeds are
+// §10.3: a tack at 10 kn with helm 0.5 gets an S boat back to 90 % speed within 14 s; boat.md §7.2: in light and
+// moderate air a slammed full-helm tack costs more than a smooth one. On the shipped classes at handling 1.0; the other wind speeds are
 // reported (the class targets are for 10 kn).
 TEST_CASE("boat: tack on the shipped classes") {
   for (const std::string cls : kClasses) {
@@ -355,8 +355,10 @@ TEST_CASE("boat: tack on the shipped classes") {
       CHECK_MESSAGE(hard.completed, cls, " ", tws, " kn: full helm does not get round");
       CHECK(r.time_to_90 > 0.0f);
       CHECK(r.distance_lost > 0.0f);
-      CHECK_MESSAGE(hard.distance_lost > r.distance_lost, cls, " ", tws, " kn: full-helm tack is not slower");
-      if (cls == "wm7" && tws == 10.0f) CHECK(r.time_to_90 < 12.0f);
+      // In a breeze the quicker full-helm turn spends less time head to wind in the windage (boat.md §7.2).
+      if (tws <= 10.0f)
+        CHECK_MESSAGE(hard.distance_lost > r.distance_lost, cls, " ", tws, " kn: full-helm tack is not slower");
+      if (cls == "wm7" && tws == 10.0f) CHECK(r.time_to_90 < 14.0f);
     }
   }
 }
@@ -693,7 +695,7 @@ TEST_CASE("boat: calm, current and invalid commands") {
   CHECK(monotonic);
   CHECK(sim.s().v >= 0.0f);
   MESSAGE("wm7 coasting in a calm: 3 m/s to " << sim.s().v << " m/s in 30 s");
-  CHECK(sim.s().v < 0.5f);  // 3 m/s to about 0.45 m/s in 30 s on the upright hull's coast law (WM-223)
+  CHECK(sim.s().v < 1.0f);  // 3 m/s to about 0.76 m/s in 30 s on the upright hull's coast table (WM-244)
 
   // A current of 1 m/s toward the north in a calm: the boat drifts with the water and feels 1 m/s of true wind
   // from the north (the air over the water).

@@ -27,6 +27,8 @@ constexpr float kTwsCoverage = 20.6f;
 const TableSpec kPolar{{Quantity::tws, Quantity::twa_abs}, Unit::m_s, -5.0f, 40.0f};
 const TableSpec kHeel{{Quantity::tws, Quantity::twa_abs}, Unit::rad, 0.0f, HALF_PI};
 const TableSpec kAccel{{Quantity::tws, Quantity::twa_abs}, Unit::m_s2, 0.0f, kInf};
+const TableSpec kAccelK{{Quantity::tws, Quantity::twa_abs}, Unit::per_s, 0.0f, kInf};
+const TableSpec kCoastDecel{{Quantity::boat_speed_abs}, Unit::m_s2, 0.0f, kInf};
 const TableSpec kTrim{{Quantity::tws, Quantity::awa_abs, Quantity::trim_error}, Unit::one, 0.0f, 3.0f};
 const TableSpec kWeatherHelm{{Quantity::tws, Quantity::twa_abs}, Unit::rad_s, -kInf, kInf};
 const TableSpec kFallOff{{Quantity::boat_speed, Quantity::twa_abs}, Unit::rad_s, 0.0f, kInf};
@@ -133,6 +135,7 @@ class PerfReader {
         ranged(d, p, "decel_linear", y.decel_linear, 0.0f, kInf) &&
         ranged(d, p, "decel_const", y.decel_const, 0.0f, kInf) &&
         ranged(d, p, "decel_windage", y.decel_windage, 0.0f, kInf) &&
+        (d.find("decel_windage_sq") == nullptr || ranged(d, p, "decel_windage_sq", y.decel_windage_sq, 0.0f, kInf)) &&
         table(d, p, "heel_speed_factor", kHeelSpeedFactor, y.heel_speed_factor) &&
         table(d, p, "rudder_drag_luff", kRudderDrag, y.rudder_drag_luff) &&
         table(d, p, "rudder_drag_bear", kRudderDrag, y.rudder_drag_bear) &&
@@ -150,7 +153,8 @@ class PerfReader {
         optional_table(d, p, "heel_rise", kHeelRise, y.heel_rise) &&
         optional_table(d, p, "heel_trim", kHeelTrim, y.heel_trim) &&
         optional_table(d, p, "speed_rise", kSpeedRise, y.speed_rise) &&
-        optional_table(d, p, "speed_trim", kSpeedTrim, y.speed_trim) && positive(d, p, "lwl", y.lwl) &&
+        optional_table(d, p, "speed_trim", kSpeedTrim, y.speed_trim) &&
+        optional_table(d, p, "coast_decel", kCoastDecel, y.coast_decel) && positive(d, p, "lwl", y.lwl) &&
         positive(d, p, "bwl", y.bwl) && positive(d, p, "loa", y.loa);
     if (!scalars) return false;
 
@@ -409,6 +413,7 @@ class PerfReader {
       if (!config_table(c, p, "polar", kPolar, cfg.polar) || !config_table(c, p, "heel", kHeel, cfg.heel) ||
           !config_table(c, p, "accel", kAccel, cfg.accel) ||
           !config_optional(c, p, "accel_rest", kAccel, cfg.accel_rest) ||
+          !config_optional(c, p, "accel_k", kAccelK, cfg.accel_k) ||
           !config_optional(c, p, "trim_speed", kTrim, cfg.trim_speed) ||
           !config_optional(c, p, "trim_heel", kTrim, cfg.trim_heel) ||
           !config_optional(c, p, "weather_helm", kWeatherHelm, cfg.weather_helm) ||

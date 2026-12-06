@@ -72,7 +72,14 @@ tick; it is a pure function of the performance file, rebuilt with the tables and
 (§16). These replace the fixed 6 s tack / 5 s gybe scaled by length that the AI used before: the cost is the
 class's own, from its data. Measured at 12 kn (wm7 / wm12 / wm21): tack lost 0.9 / 0.7 / 1.6 s, turn 3.4 / 4.8 /
 7.3 s; gybe lost 0.2 / 0.8 / 1.7 s, turn 4.8 / 5.1 / 4.6 s (the full tables: `boat.md` §7.3, and
-`MANOEUVRE_PROBE=1`). The turn times are close to the old constants (wm7 5.2 s tack, 4.3 s gybe; wm21 9.2 s,
+`MANOEUVRE_PROBE=1`). Since the hull's laws of `boat.md` §5.8 (WM-244, 2026-12-06) the same measurement gives tack
+lost 2.6 / 2.6 / 3.8 s, turn 3.6 / 5.2 / 7.6 s; gybe lost 1.1 / 1.9 / 3.4 s, turn 4.9 / 5.1 / 4.6 s; in 25 kn a
+keelboat's tack costs 8 to 12 s (wm7 10.4 s, wm12 11.9 s): the AI picks it up from the tables and needs no change.
+Tacks and gybes per boat in 63 AI_DEV races (seven classes, 8 / 12 / 16 kn, seeds 1 to 3) stayed 6.6 / 4.5 before
+and 6.5 / 4.5 after; penalties per boat 0.48 and 0.47. Disqualifications (three unserved penalties at once, mostly
+from pile-ups at marks) rose from 65 to 82 of 630 boats, with more rule 21.2 penalties (a boat taking a penalty
+fouling another: 95 to 134): a 360 now loses more speed and takes longer, while the clear-water test of §7.6
+predicts the turn at constant speed. The turn times are close to the old constants (wm7 5.2 s tack, 4.3 s gybe; wm21 9.2 s,
 7.7 s), so the layline timing barely moves; the losses are much smaller than the old constants, which priced a tack
 at its whole duration.
 `θ_CH` (close-hauled, as used by the rules) is `θ_up` of the best upwind config. The polar already includes the

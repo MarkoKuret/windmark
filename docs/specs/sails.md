@@ -326,6 +326,7 @@ Each config (main only, main + each front sail) has these tables in the performa
 | `heel` | `tws`, `twa_abs` | rad | steady heel magnitude at optimal trim |
 | `accel` | `tws`, `twa_abs` | m/s² | acceleration toward the polar when below it |
 | `accel_rest` | `tws`, `twa_abs` | m/s² | acceleration from rest (optional, `accel`) |
+| `accel_k` | `tws`, `twa_abs` | 1/s | the build-up's tail: acceleration per m/s of speed still to gain near the polar (optional, none) |
 | `trim_speed` | `tws`, `awa_abs`, `trim_error` | – | speed factor for a trim error `eps` (optional, 1) |
 | `trim_heel` | `tws`, `awa_abs`, `trim_error` | – | heel and weather-helm factor for `eps` (optional, 1) |
 | `weather_helm` | `tws`, `twa_abs` | rad/s | helm balance: turning rate the sail plan imposes, + toward the wind (optional, 0) |
@@ -358,10 +359,17 @@ Semantics and reference shapes:
 - **heel**: reference S main + genoa at 10 kn: 14° at 39°, peaking about 18° at 40°, 0 at 180°; spinnaker at
   10 kn: 13° at 80°, 5° at 136°.
 - **accel**: small close to the wind (0.005 m/s² from 15° to 30°), larger reaching (S jib at 10 kn: 0.09 m/s² at
-  40°, 0.23 at 60°, 0.34 at 90°; spinnaker 0.35 m/s² at 90°, 0.5 at 120°), growing with TWS. It is the constant
-  acceleration that takes the boat from half its polar speed to 90 % of it in the time the physics does (the speeds
-  a boat rebuilds through after a tack or a gybe); the approach to the polar is still limited by `err/DT`
-  (`boat.md` §5.8).
+  40°, 0.23 at 60°, 0.34 at 90°; spinnaker 0.35 m/s² at 90°, 0.5 at 120°), growing with TWS. With `accel_k` it is
+  the ramp of the build-up law `min(accel, accel_k·err)` (`boat.md` §5.8) that takes the boat from half its polar
+  speed to 90 % of it in the time the physics does (the speeds a boat rebuilds through after a tack or a gybe);
+  without `accel_k` (an older file) the constant acceleration that does so on its own.
+- **accel_k** (2026-12-06, WM-244): the slope of the net force (drive less resistance, heel in equilibrium) over the
+  mass with added mass at the polar speed, from 97 % to 100 % of it: near its target a boat gains speed in proportion
+  to what it still lacks, so the last tenth of the speed comes back along an exponential tail of time constant
+  `1/accel_k`, not at the ramp's rate. wm7 jib in 12 kn at 36°: 0.17/s (5.8 s); wm12 jib at 40°: 0.14/s (7.4 s);
+  wm21 genoa at 36°: 0.06/s (18 s); downwind under the kite three to four times faster. Where the tail alone would be
+  slower from 50 % to 90 % than the physics, it is raised to match (the ramp then never binds above half speed);
+  no-go, broached and windless cells hold 10/s (no tail).
 - **accel_rest**: the drive of the trimmed sail plan in the true wind at rest over the mass with added mass (the
   hull has no resistance ahead at rest), with the no-go and floor rules of `accel`. Reference S jib at 10 kn:
   0.2 m/s² at 40°, 0.36 at 60°, 0.5 at 90°. The core blends from it to `accel` below half the target speed

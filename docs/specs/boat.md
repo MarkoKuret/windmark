@@ -69,6 +69,7 @@ Carried from tick to tick and serialised in this order (`conventions.md` §9). T
 | 13 | `twd_from`, `awd_from` | rad | computed | last true and apparent wind directions; kept when the wind vanishes (§5.1) |
 | 14 | `tws`, `twa`, `aws`, `awa` | m/s, rad | computed | last wind triangle; the wind shadow of the next tick is cast from these (`wind_shadow.md` §3) |
 | 15 | `v_filt`, `sog_filt_x`, `sog_filt_y` | m/s | `v`, ground velocity | filtered outputs for HUD and AI (§5.10) |
+| 15a | `v_sea` | m/s | 0 | the part of `v` the waves have put on or taken off (§5.8) |
 | 16 | controls | | | `h_cmd`, `sheet_cmd`, `auto_trim`, `let_fly`, `performance_scale` |
 
 Derived outputs (recomputed each tick, not state): `target_speed`, `polar_speed`, `vmg`, `sog`, `cog`,
@@ -89,7 +90,9 @@ monohull. They are targets for the VPP/boat generator, not constants.
 | `yaw_time` | s | 0.35 | 0.6 | time constant of the hull's yaw rate: yaw inertia against the hull's yaw damping (§5.9) |
 | `decel_linear` | 1/s | 0.039 | 0.026 | deceleration per m/s of excess speed (the hull coasting with the drive gone) |
 | `decel_const` | m/s² | 0.018 | 0.009 | constant part of the deceleration (the hull at a crawl) |
-| `decel_windage` | 1/s | 0.0077 | 0.0050 | windage deceleration per m/s of apparent wind, head to wind: hull, rig and the sails luffing on their sheets (§5.8) |
+| `decel_windage` | 1/s | 0.0077 | 0.0050 | windage deceleration per m/s of apparent wind, head to wind: hull, rig and the sails luffing on their sheets, the secant of the square law through 3.4 m/s (§5.8: the waves' share and older files) |
+| `decel_windage_sq` | 1/m | 0.0023 | 0.0015 | the same windage as the square law it is, per (m/s)² of apparent wind (§5.8); optional, absent the secant |
+| `coast_decel` | Table1D(`boat_speed_abs`) → m/s² | see below | | the upright hull's own resistance over the mass with added mass: how fast the boat slows at each speed with the drive gone (§5.8); optional, absent the linear law |
 | `heel_speed_factor` | Table1D(`heel_abs`) | see below | | speed multiplier from heel |
 | `rudder_drag_luff`, `rudder_drag_bear` | Table2D(`boat_speed_abs`, `helm_abs`) → m/s² | see below | | speed loss from the rudder when turning toward / away from the wind |
 | `heel_max` | rad | 0.87 | 1.13 | clamp of the heel target |
@@ -112,6 +115,11 @@ monohull. They are targets for the VPP/boat generator, not constants.
 Reference shapes:
 - `heel_speed_factor(|φ|)`: S: (0°, 1.0) (30°, 1.0) (50°, 0.8) (60°, 0.2); L: (33°, 1.0) (40°, 0.6) (60°, 0.1).
   Over-heeling costs speed hard beyond the design heel.
+- `coast_decel(v)` (m/s², at 3 / 5 / 7 / 9 / 12 kn): wm7 0.04 / 0.14 / 0.42 / 0.84 / 1.30; wm12 0.02 / 0.07 /
+  0.17 / 0.41 / 0.89; wm21 0.01 / 0.03 / 0.07 / 0.20 / 0.94. Low at a crawl, steep past the hull speed (a
+  displacement boat driven over it, or a planing hull, loses speed fast when the drive goes); the linear law it
+  replaces (`decel_linear·v + decel_const`) is its secant from the close-hauled speed to half of it and gave a wm7
+  at 9 kn a quarter of its real deceleration.
 - `rudder_drag_*` (m/s², rows = speed, columns = |h| at 0, 0.2, 0.3, 0.4, 0.6, 1.0), L class:
 
   | speed (kn) | 0 | 0.2 | 0.3 | 0.4 | 0.6 | 1.0 |
@@ -192,6 +200,7 @@ polar_speed = c.polar(tws, ta)                 // m/s, negative inside the no-go
 heel_mag    = c.heel(tws, ta)                  // rad, >= 0
 accel       = c.accel(tws, ta)                 // m/s², >= 0
 accel_rest  = c.accel_rest ? c.accel_rest(tws, ta) : accel     // m/s², >= 0: from rest
+accel_k     = c.accel_k ? c.accel_k(tws, ta) : 0                // 1/s, >= 0: the build-up's tail (§5.8)
 trim_speed  = c.trim_speed ? c.trim_speed(tws, aa, eps) : 1
 aws_p = aws ; aa_p = aa                        // the trimmed boat's apparent wind, at the polar speed
 if polar_speed > 0:
@@ -294,28 +303,43 @@ theta_w   = wave_pitch_gain*wave_pitch                           // the wave par
 surf_coef = upwind ? (theta_w > 0 ? max(0, 1 - surf_gain*theta_w) : 1)
                    : (theta_w < 0 ? 1 + 0.5f*surf_gain*(-theta_w) : 1)
 trim_drive = polar_speed > 0 ? trim_speed : 1                    // trim scales the drive, not the no-go drift
-target_speed = ((((polar_speed * trim_drive) * man_coef) * heel_coef) * surf_coef) * performance_scale
+target_flat = (((polar_speed * trim_drive) * man_coef) * heel_coef) * performance_scale   // all but the waves
 // a kite flown beyond its usable angle flogs (below): its drag lowers the speed the boat can hold and brakes it
 f_k = kite up ? clamp((polar_main(tws, ta) - polar_speed) / polar_main(tws, ta), 0, 1) * w_a : 0   // polar_main:
                                                                  // the main-only config's; 0 where it is <= 0
 w_a = 1 - smoothstep((ta - 60°) / 20°)                           // close-hauled to a close reach only
 D_k = f_k * max(flog_drag(aws, aa) - flog_drag_main(aws, aa), 0) // m/s², the kite's own flogging drag
-if target_speed > 0: target_speed = max(target_speed - D_k / decel_linear, 0)
-err = target_speed - v
-if err > 0:
-    a = accel
-    if target_speed > 0:                                         // from rest: accel_rest, blending into accel
-        v_b = ACCEL_BLEND*target_speed                           // ACCEL_BLEND = 0.5
-        if v < v_b: a = accel_rest + (accel - accel_rest)*(max(v, 0)/v_b)
-    if err < DT*a: a = err / DT                                  // never overshoot the target
-else:
-    err_d = (v > 0 ? max(target_speed, 0) : target_speed) - v    // coast before drifting
-    wind = (decel_windage*aws)*max(cos(awa), 0)                  // windage, 0 with the apparent wind abaft the beam
-    a = (decel_linear*err_d - decel_const) - wind
-    free = let_fly || !auto_trim                                 // the sheets are free
-    if free and v > 0 and eps > 0: a = a - (1 - trim_speed)*flog // flogging sails brake the boat
-    if v > 0: a = a - D_k                                         // and a flogging kite, sheets free or not
-    if fabsf(err_d) < DT*fabsf(a): a = err_d / DT
+free = let_fly || !auto_trim                                     // the sheets are free
+law(T, u, hull):                                                 // the speed law toward target T at speed u
+    if T > 0: T = max(T - D_k / decel_linear, 0)
+    err = T - u
+    if err > 0:
+        a = accel
+        if T > 0:                                                // from rest: accel_rest, blending into accel
+            v_b = ACCEL_BLEND*T                                  // ACCEL_BLEND = 0.5
+            if u < v_b: a = accel_rest + (accel - accel_rest)*(max(u, 0)/v_b)
+            if hull and accel_k > 0: a = min(a, accel_k*err)     // the build-up's tail near the target
+        if err < DT*a: a = err / DT                              // never overshoot the target
+    else:
+        err_d = (u > 0 ? max(T, 0) : T) - u                      // coast before drifting
+        if hull and coast_decel and u > 0:
+            a = ((coast_decel(max(T, 0)) - coast_decel(u)) - decel_const) - wind_sq   // the hull's own resistance
+        else:
+            a = (decel_linear*err_d - decel_const) - (hull ? wind_sq : wind)
+        if free and u > 0 and eps > 0: a = a - (1 - trim_speed)*flog   // flogging sails brake the boat
+        if u > 0: a = a - D_k                                    // and a flogging kite, sheets free or not
+        if fabsf(err_d) < DT*fabsf(a): a = err_d / DT
+    return a
+wind    = (decel_windage*aws)*max(cos(awa), 0)                   // windage secant, 0 abaft the beam
+wind_sq = decel_windage_sq ? ((decel_windage_sq*aws)*aws)*max(cos(awa), 0) : wind   // the square law
+a_flat = law(target_flat, v - v_sea, true)                       // flat water: the hull's laws
+a_sea = 0
+if surf_coef != 1 or v_sea != 0:                                 // the waves' share: the reference laws
+    a_sea = law(target_flat*surf_coef, target_flat + v_sea, false)
+    v_sea = v_sea + DT*a_sea
+    if surf_coef == 1 and fabsf(v_sea) < 1e-4f: v_sea = 0
+a = a_flat + a_sea
+target_speed = target_flat*surf_coef, less D_k / decel_linear as above   // the output
 v = v + DT*a
 turning_up = (h * tack) > 0                                      // helm turns the bow toward the wind
 drag = (turning_up ? rudder_drag_luff : rudder_drag_bear)(fabsf(v), fabsf(h))
@@ -325,9 +349,26 @@ v = clamp(v, -V_MAX, V_MAX)                                      // V_MAX = 40 m
 Uses the heel just updated. Bow-up wave pitch sailing upwind (climbing a wave) costs speed, bow-down wave pitch
 sailing downwind (running down a wave face) adds speed: this is the surfing and the "chop slows you upwind"
 feel. Only the waves count: the attitude wobble (§6.5) moves the hull but not the speed, so on flat water the
-steady speed is the table's. The target is reached along the acceleration table from below and along the
-linear-plus-constant law from above, so boats carry their way through tacks and slow gradually when the wind
-drops.
+steady speed is the table's. The target is reached along the acceleration table and its tail from below and along
+the hull's resistance from above, so boats carry their way into a tack and slow gradually when the wind drops.
+- **The hull's laws** (2026-12-06, WM-244). Three terms are the physics the VPP already computes, where the core
+  had stand-ins fitted to keep a tack cheap: (1) **the build-up's tail**: near its target a boat gains speed in
+  proportion to what it still lacks (the net force falls to 0 at the polar speed), so below the target the rate is
+  `min(accel, accel_k·err)`, a ramp and then an exponential tail with time constant `1/accel_k` (wm12 upwind in
+  12 kn: 7.4 s); the constant `accel` alone brought the last tenth back as fast as the first. (2) **the coast
+  table**: above the target the boat slows by the hull's own resistance at its speed less that at the target, which
+  the drive still meets; the linear law was its secant over the close-hauled half and gave a boat at speed a third
+  to a quarter of its real deceleration. (3) **the square windage**: hull, rig and luffing sails head to wind brake
+  by `aws²`; the secant through 3.4 m/s charged a 12 kn tack about 40 % of it. Together they make a tack and a
+  gybe cost what boats lose (§7.3); none of them changes the steady speed, and the handling multipliers stay 1.
+- **The waves' share** (WM-244): the waves (surfing, chop) act on the target through `surf_coef`, whose gain was
+  set with the reference laws (the constant build-up, the linear coast, the secant). Following the waves with the
+  hull's laws changed the speed a boat holds in a seaway (wm7 upwind in 16 kn and a 0.8 m sea: 0.99 of the polar
+  to 0.88). So the speed is split: `v − v_sea` is the flat-water speed, carried by the hull's laws toward the
+  flat-water target; `v_sea` (state, §3) is what the waves have put on or taken off, following the reference laws
+  as if the flat-water speed sat on its target, where they give 0 without waves, so it dies away on flat water.
+  The mean speed in a seaway stays within about 1 % of what it was (`probe: mean speed in waves`, §10), wmc upwind
+  in a breeze 2 % faster; tacks and gybes in waves cost what they cost on flat water plus the waves' share.
 - **Trim scales the drive only**: inside the no-go zone the (negative) polar is the windage drift of the rig,
   which flogging sails do not remove, so `trim_speed` (0 with the sails on the wind line) does not stop a boat
   head to wind from gathering sternway (§7.4).
@@ -335,16 +376,16 @@ drops.
   the no-go zone, let fly, in a calm) loses its way toward 0 along the deceleration law; only a stopped or backing
   boat is pulled toward the negative drift. The law lands exactly on 0 (the overshoot clamp), and the drift takes
   over from the next tick.
-- **Windage**: `decel_linear` and `decel_const` are the hull coasting; the `wind` term is the drag of hull, rig
-  and the sails luffing on their sheets (a tack, a luff head to wind) along the heading, which grows with this
-  tick's apparent wind (§5.1) and is 0 with the apparent wind abaft the beam (there it pushes the boat along,
-  which the polar and the let-fly share of `trim_speed` hold). A boat head to wind therefore stops faster in more
-  wind: an S boat luffing head to wind at 5 m/s apparent is braked by about 0.065 m/s² at a crawl, at 10 m/s by
-  about 0.11 m/s², at 14 m/s (a tack in 22 kn) by about 0.14 m/s². The law is linear in the apparent wind, the
-  secant of the square drag law through a light-air reference (`tools/vpp/README.md`): the coast law gives the
-  sails no drive anywhere in the no-go zone, where real sails still draw until close to head to wind, and the
-  whole square law there made a tack in a breeze lose most of its way. The apparent wind is taken at the 10 m
-  reference height; `decel_windage` carries the wind profile factor at the rig's centre of effort.
+- **Windage**: `coast_decel` (or `decel_linear`) and `decel_const` are the hull coasting; the `wind_sq` term is
+  the drag of hull, rig and the sails luffing on their sheets (a tack, a luff head to wind) along the heading, which
+  grows with the square of this tick's apparent wind (§5.1) and is 0 with the apparent wind abaft the beam (there it
+  pushes the boat along, which the polar and the let-fly share of `trim_speed` hold). A boat head to wind therefore
+  stops much faster in more wind: an S boat head to wind at 5 m/s apparent is braked by about 0.06 m/s², at 10 m/s
+  by about 0.23 m/s², at 14 m/s (a tack in 22 kn) by about 0.44 m/s², so a tack in a breeze costs more than one in
+  a moderate wind, and turning quickly through the wind pays (§7.2). Until WM-244 the law was the secant through
+  3.4 m/s (`decel_windage`, still the waves' share and the law of older files), which charged a tack in 22 kn a
+  third of its windage. The apparent wind is taken at the 10 m reference height; the coefficients carry the wind
+  profile factor at the rig's centre of effort.
 - **Flogging sails**: with the sheets free (let fly held, or the manual sheet eased past the
   optimum) a sail eased toward the wind line flogs, and its drag (`flog_drag`, which grows with the square of the
   apparent wind and is 0 with the apparent wind abaft the beam) brakes the boat in proportion to the drive the
@@ -367,8 +408,8 @@ drops.
   shiver (`sails.md` §7), so the drawn kite flogs (`sail_visuals.md` §6.5) and the sound and the rumble follow. On
   wm7 at 12 kn: close-hauled (TWA 45) the kite costs all but a crawl of way where the main alone sails 5 kn; on a
   close reach (TWA 60) a little; from TWA 70 nothing.
-- **From rest**: the acceleration table is fitted to the build-up from half the polar to 90 % of it (the speeds a
-  boat rebuilds through after a tack or a gybe). From rest the drive meets no hull resistance ahead, so the boat
+- **From rest**: the acceleration table and its tail are fitted to the build-up from half the polar to 90 % of
+  it (the speeds a boat rebuilds through after a tack or a gybe). From rest the drive meets no hull resistance ahead, so the boat
   starts faster: below half its target speed the rate blends linearly from `accel_rest` at rest (and in sternway
   with the sails drawing) to `accel` at half the target.
 
@@ -568,17 +609,22 @@ Nothing special is coded; a tack emerges from the tables.
 1. Helm over: the boat turns on its arc, the rudder drag table takes speed, harder helm takes more. Past the
    rudder's stall (§5.9, about 70 % helm) the boat turns little faster while the drag keeps growing.
 2. Inside the no-go zone the polar target drops to about zero, then negative (§7.4): the boat coasts, `v` falling
-   along `decel_linear·v + decel_const` plus the windage (coast before drifting, §5.8), so it carries its way
-   through the wind; a light boat loses it faster than a heavy one, and every boat faster in a stronger wind. The
+   by the hull's own resistance (`coast_decel`) plus the square-law windage (coast before drifting, §5.8), so it
+   carries its way through the wind; a light boat loses it faster than a heavy one, and every boat faster in a
+   stronger wind. The
    sails luff on their sheets, they do not flog (§5.8), unless the sheet was eased or let fly.
 3. The wind crosses the bow: `tack` flips, the sails' targets flip sides and the sails swing across at their
    sheet rates (`sails.md` §5.5); until they settle, their trim error keeps the drive down.
-4. On the new tack the boat accelerates along the acceleration table, which is small close to the wind: bearing
-   away a little to build speed and then heading up is faster than turning straight to close-hauled.
-A good tack at 10 kn TWS (helm about 0.5) gets an S boat back to 90 % speed in about 11.5 s and costs it about 0.4
-of a boat length of upwind progress (about 0.9 lengths in 6 kn, where the boat is slow, and in 22 kn, where the
-windage stops it faster); an L boat carries its way better and loses about a quarter of a length. A slammed
-full-helm tack costs noticeably more: about 1.7 times the distance for S, twice for L.
+4. On the new tack the boat accelerates along the acceleration table, which is small close to the wind, and the
+   last tenth of its speed comes back along the build-up's tail (§5.8): bearing away a little to build speed and
+   then heading up is faster than turning straight to close-hauled.
+Most of the loss is in step 4, not in the turn: the boat shoots up into the wind as it turns and keeps climbing,
+then sails slow for many seconds (Philpott et al. 2004, §7.3). A tack at 10 kn TWS with helm 0.5 (`test_boat.cpp`,
+to 8° of the new close-hauled angle) gets wm7 back to 90 % speed in about 12 s and costs it 0.7 of a length
+(0.8 in 6 kn, 1.3 in 16 kn, 3.9 in 22 kn), wm12 0.65 of a length in about 16 s (0.75, 0.9, 1.7). In light and
+moderate wind a slammed full-helm tack costs more (wm7 1.3 times the distance, wm12 1.4 times); in a breeze the
+quicker turn spends less time head to wind in the windage and costs about the same or less (wm7 in 22 kn: 3.0
+lengths at full helm against 3.9 at 0.5), as sailors tack briskly in heavy air.
 
 ### 7.3 Gybing
 At the stern crossing the main's target flips and the boom swings across at the easing/sheeting rate (roughly a
@@ -616,8 +662,9 @@ the stern 2.76 / 2.81 times per leg before and 2.68 / 3.11 after, the AI's gybe 
 **What a tack and a gybe cost** (WM-237, `test_manoeuvre.cpp`, `MANOEUVRE_PROBE=1`). Every class, flat water,
 helm balance off, sailed as the AI sails them (`ai.md` §10): from 40 s steady on the VMG angle, a tack with helm 0.6
 held to 20° past the wind, a gybe at 15°/s, then the new angle held. Lost: progress up or down the wind against a
-boat that sailed straight on for 60 s, in metres, boat lengths and seconds of her VMG. The tack is unchanged by
-WM-237 (the headsail's crossing time hardly matters to it; within 0.2 m):
+boat that sailed straight on for 60 s, in metres, boat lengths and seconds of her VMG (`MANOEUVRE_TRACE=1` adds the
+speed, angle and trim every 0.5 s). The two tables below are the state before WM-244 (the WM-244 tables follow).
+The tack is unchanged by WM-237 (the headsail's crossing time hardly matters to it; within 0.2 m):
 
 | class | tack 8 / 12 / 16 kn: lost m (s) | tack at 12 kn: lowest speed, back to 95 % |
 | --- | --- | --- |
@@ -641,14 +688,64 @@ The gybe under the kite at its VMG angle, before → after the crew rates of `sa
 | wm21 | 7.6 (2.8) → 8.1 (3.0) | 3.4 (0.9) → 5.9 (1.6) | 2.6 (0.6) → 3.9 (0.9) | 85 %, 9.3 s → 83 %, 13.4 s |
 | wmc | 3.4 (1.3), unchanged | 5.6 (1.4), unchanged | 8.0 (1.4), unchanged | 59 %, 15.7 s, unchanged |
 
-(wm21 in 16 kn gybes from 179° to 179°: a crew gybe with almost no turn.) Against the sailing rule of thumb these
-are small: a keelboat is usually said to lose about a boat length in a tack in flat water and up to three in a
-chop, and one measured 6 kn keelboat took 15 s over the tack and lost about 5 s of upwind progress; the model loses
-0.1 to 0.3 of a length and 0.6 to 2 s. The tack is the calibration of §7.2 (S 0.4 L in 10 kn) and the
-coast law of §5.8 (the windage taken as a secant, so a tack in a breeze keeps its way); the gybe now grows with
-the boat as the crew work does. Making both cost what the rule of thumb says is open (an owner decision: it changes
-the feel of every class, the light ones too).
+(wm21 in 16 kn gybes from 179° to 179°: a crew gybe with almost no turn.)
 
+**What boats really lose** (WM-244, 2026-12-06). Published numbers are few, and most are coaching rules of thumb:
+
+| boat | manoeuvre | conditions | loss | kind | source |
+| --- | --- | --- | --- | --- | --- |
+| keelboat | tack | typical | 1 to 2 lengths; 2 or more coming out straight onto close-hauled with the sails in | coaching | US Sailing, "Tacking Tips Part II: The Acceleration" (2016) |
+| monohull / sport catamaran (AC45 type) | tack | smooth water | about 1 length / about 4 lengths, more in waves | expert estimate | Rod Davis, Sail-World, 26 Aug 2012 |
+| keelboat | tack | flat / chop | about 1 length flat, up to 3 in a chop; back to full speed in about 1 min flat | rule of thumb (forum) | seabreeze.com.au, "Going upwind faster" |
+| keelboat at 6 kn | tack | | 15 s through the tack, about 5 s of upwind progress lost | one claimed measurement (forum) | the same thread |
+| 25 m monohull (Version 5 Cup class) | tack / gennaker gybe | Cup racing | 15 to 20 m, about 4 s / 15 to 50 m, 3 to 10 s | analyst estimate | CatSailingNews, "AC34, Timed Loss on Tacks & Gybes" (2013) |
+| 22 m foiling catamaran (AC72) | tack / gybe | 2013 Cup races | 34 to 47 m, 4 to 7 s (down to 7 to 10 kn) / 26 to 34 m, 2 to 3 s (stays foiling) | GPS tracks | the same |
+| 75 ft foiling monohull (AC75) | tack | foiling | about 2 lengths, about 5 s | team estimate | T. Hutchinson in G. Jobson, Sailing World, Sep 2024 |
+| 49erFX skiff | gybe | 2016 to 2021 regattas | 1.5 to 2.4 kn of speed per gybe | tracking data | Sailing World, "A Data-Driven Race Winning Formula" |
+| any | tack, gybe | light / moderate / heavy | cheapest in a moderate wind, dearer in light air and in a breeze | coaching | Speed & Smarts, "Light and heavy air differences, part 3" |
+| Cup class model | tack | match-race model | the turn costs little distance (the boat shoots up), the loss is the slow speed afterwards | research model | Philpott, Henderson and Teirney, Operations Research 52(1), 2004 (after Bilger 1995, Marchaj 1996) |
+
+What follows for the model: a keelboat tack in flat water costs about one length, 3 to 5 s of her VMG, more in light
+air and a breeze, most of it in the build-up after the turn; a catamaran's tack two to four times a monohull's; a
+gybe less than a tack, cheapest for a fast boat that keeps its speed through it (a planing sportsboat, a foiling
+cat), dearest for a heavy displacement boat whose crew gybes a big pole and spinnaker. No measured comparison of
+symmetric and asymmetric kite gybes was found. A full-scale tacking series exists (Masuyama and Fukasawa, the 34 ft
+sail dynamometer boat Fujin, Japan) but its speed traces were not reachable.
+
+**After WM-244** (the hull's laws of §5.8: the build-up's tail, the coast table, the square windage; tables
+regenerated, handling 1.0; the same probe as above). Lost: metres, boat lengths and, in brackets, seconds of VMG;
+lowest speed and the time back to 95 % at 12 kn:
+
+| class | tack 8 kn | tack 12 kn | tack 16 kn | 12 kn: lowest, back to 95 % |
+| --- | --- | --- | --- | --- |
+| wm7 | 4.6 m, 0.63 L (2.2 s) | 5.8 m, 0.81 L (2.5 s) | 7.5 m, 1.05 L (3.1 s) | 65 %, 15 s |
+| wm9 | 5.9 m, 0.64 L (3.0 s) | 6.4 m, 0.70 L (2.9 s) | 8.4 m, 0.91 L (3.7 s) | 67 %, 19 s |
+| wm10 | 6.9 m, 0.69 L (3.1 s) | 6.5 m, 0.65 L (2.5 s) | 9.0 m, 0.90 L (3.3 s) | 66 %, 17 s |
+| wm12 | 7.7 m, 0.64 L (3.1 s) | 7.5 m, 0.62 L (2.7 s) | 9.2 m, 0.77 L (3.1 s) | 69 %, 20 s |
+| wm16 | 8.1 m, 0.51 L (2.8 s) | 9.4 m, 0.60 L (2.8 s) | 11.6 m, 0.73 L (3.3 s) | 68 %, 20 s |
+| wm21 | 12.5 m, 0.60 L (4.9 s) | 12.3 m, 0.59 L (4.2 s) | 13.9 m, 0.67 L (4.4 s) | 75 %, 34 s |
+| wmc | 6.6 m, 1.09 L (2.6 s) | 12.6 m, 2.10 L (3.3 s) | 15.2 m, 2.53 L (3.5 s) | 54 %, 16 s |
+
+| class | kite gybe 8 kn | kite gybe 12 kn | kite gybe 16 kn | 12 kn: lowest, back to 95 % |
+| --- | --- | --- | --- | --- |
+| wm7 | 3.8 m, 0.52 L (1.6 s) | 3.5 m, 0.49 L (1.1 s) | 4.9 m, 0.68 L (1.3 s) | 75 %, 10 s |
+| wm9 | 3.9 m, 0.42 L (1.7 s) | 3.3 m, 0.36 L (1.1 s) | 3.6 m, 0.39 L (1.0 s) | 85 %, 12 s |
+| wm10 | 6.7 m, 0.67 L (2.7 s) | 6.2 m, 0.62 L (1.8 s) | 7.8 m, 0.78 L (1.9 s) | 74 %, 14 s |
+| wm12 | 8.4 m, 0.70 L (3.1 s) | 6.9 m, 0.57 L (1.9 s) | 8.9 m, 0.74 L (2.0 s) | 75 %, 14 s |
+| wm16 | 14.5 m, 0.92 L (4.6 s) | 16.9 m, 1.06 L (3.9 s) | 22.7 m, 1.43 L (4.2 s) | 67 %, 24 s |
+| wm21 | 14.9 m, 0.72 L (5.5 s) | 12.1 m, 0.58 L (3.3 s) | 6.9 m, 0.33 L (1.6 s) | 81 %, 23 s |
+| wmc | 4.7 m, 0.79 L (1.8 s) | 10.5 m, 1.74 L (2.6 s) | 15.7 m, 2.62 L (2.8 s) | 51 %, 18 s |
+
+Against the record: the keelboats' tacks went from 0.13 to 0.3 of a length (0.6 to 2 s) to 0.5 to 1 length (2.5 to
+5 s), dearer in a breeze, the 12 Metre's 4 to 5 s next to the 25 m Cup monohull's 4 s; the catamaran's tack is two
+to three times a monohull's in lengths. The gybes now differ by type out of the physics, not a per-class number:
+the light boats that carry their speed through a gybe lose 1 to 2 s (wm7, wm9), the big asymmetric boats 2 to 4 s
+(wm12, wm16, whose crew rates are the slowest, `sails.md` §2), the 12 Metre 3 to 5.5 s where she turns through a
+real gybe (in 16 kn she gybes at 179°, with no turn); everywhere a gybe costs less than a tack in seconds. In
+lengths a fast boat's gybe looks dearer than its time: it is short and covers ground quickly. Still on the low side
+of the record: the light-air keelboat tack (the record says dearer than in a moderate wind; here about the same),
+and the catamaran's tack, because its turn through the wind takes under 2 s (about 50°/s at helm 0.6: its turning
+radius is a monohull formula, `tools/vpp`); turned in 4 s it loses 3 to 3.7 lengths, the record's figure.
 ### 7.4 In irons and going astern
 Inside the no-go zone (reference: `|TWA|` below 15°) the polar holds **negative** speeds: the windage of the rig
 pushes the boat astern (reference: about −0.12·TWS right head to wind, −0.08·TWS at 15°, with a step up to
@@ -727,8 +824,9 @@ start needs speed built before the gun.
 2. **Turning circle**: at 8 kn TWS on a beam reach, full helm, helm balance and yaw inertia off: the steady circle
    radius equals `turn_radius_full` within 1 %.
 3. **Tack**: from steady close-hauled at 10 kn, a tack with helm 0.5: time and distance lost against a reference
-   run stay within the class targets (S: under 12 s back to 90 % speed); a full-helm tack gets round too and loses
-   more distance than the helm-0.5 tack. Every class tacks at 6, 10, 16 and 22 kn with both helms.
+   run stay within the class targets (S: under 14 s back to 90 % speed); a full-helm tack gets round too and, at 6
+   and 10 kn, loses more distance than the helm-0.5 tack (in a breeze the quicker turn may lose less, §7.2). Every
+   class tacks at 6, 10, 16 and 22 kn with both helms.
 4. **In irons**: placed head to wind at 0 speed, helm 0: sternway develops and the bow stays within 15° of the wind
    for 30 s; with helm reversed to back the bow, the boat reaches 50 % polar speed within 20 s (with a margin: the
    shipped classes within 17.5 s; wm12's polar at 80° is about 8.2 kn in 10 kn since the 2026-10 ORC fit).
@@ -784,3 +882,8 @@ start needs speed built before the gun.
    front sail, 8, 12 and 16 kn: holding a course at TWA 178° for 60 s while the wind swings 5° either way, the main
    never changes sides (`sails.md` §5.4, §8.9); a gybe from 150° at 15°/s carries it across once. `MANOEUVRE_PROBE=1`
    prints the tack and gybe cost table of §7.3 and the AI's measured costs (`ai.md` §3.1).
+16. **Speed in a seaway** (`test_boat_env.cpp`, `WAVE_PROBE=1`, a probe, WM-244): wm7, wm12, wm21 and wmc held at TWA
+   40°, 90° and 150° for 240 s in 8 kn (0.4 m sea) and 16 kn (0.8 m sea): the mean speed over the polar, to check
+   that the hull's laws leave the speed in waves where the reference laws had it (§5.8, the waves' share). Before /
+   after WM-244, 16 kn: wm7 0.987 / 0.987 at 40°, 1.098 / 1.085 at 150°; wm12 0.994 / 0.994, 1.090 / 1.087; wm21
+   0.998 / 0.998, 1.076 / 1.076; wmc 0.948 / 0.971, 1.077 / 1.082; 8 kn within 0.6 % everywhere.

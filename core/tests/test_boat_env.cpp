@@ -2,6 +2,8 @@
 // and the wind shadows; the determinism tests of boat.md §10.5; the boat response of sea.md §8.4 and the
 // two-boat shadow test of wind_shadow.md §8.2.
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -350,4 +352,47 @@ TEST_CASE("boat: the shadow drive follows the trim (wind_shadow.md §3)") {
   CHECK(a.sails().driving_trim_error() > 0.0f);
   CHECK(a.shadow_drive() == a.outputs().trim_speed);
   CHECK(a.shadow_drive() < 0.05f);
+}
+
+// boat.md §10.16 (a probe, WAVE_PROBE=1): the mean speed over the polar held at a TWA in a seaway, so the hull's laws
+// of §5.8 can be checked to leave the speed in waves where the reference laws had it (the waves' share, WM-244).
+TEST_CASE("probe: mean speed in waves" * doctest::skip(std::getenv("WAVE_PROBE") == nullptr)) {
+  for (const char* cls : {"wm7", "wm12", "wm21", "wmc"}) {
+    for (float tws : {8.0f, 16.0f}) {
+      for (float twa_d : {40.0f, 90.0f, 150.0f}) {
+        wm::SeaSettings ss;
+        ss.wind_sea = {tws > 10.0f ? 0.8f : 0.4f, tws > 10.0f ? 3.5f : 2.7f, 0.0f};
+        wm::WindSettings ws = breeze(tws, 0.0f);
+        ws.puffs_enabled = false;
+        wm::apply_shift_preset(ws, wm::ShiftPreset::steady);
+        Fleet f(42, ws, &ss);
+        f.shadows = false;
+        const float twa = deg(twa_d);
+        const wm::PerfData& p = perf(cls);
+        std::int32_t front = p.start_front_sail;
+        for (std::size_t k = 0; k < p.sails.size(); ++k)
+          if (twa_d > 100.0f &&
+              (p.sails[k].type == wm::SailType::spinnaker_asym || p.sails[k].type == wm::SailType::spinnaker_sym))
+            front = static_cast<std::int32_t>(k);
+        wm::Boat& s = f.add(p, 0.0f, 0.0f, twa, 3.0f, front);
+        const auto hold = [&](wm::Boat& b) {
+          const float e = wm::wrap_pi(b.state().twa - twa);
+          b.set_helm(wm::clamp(3.0f * e, -0.3f, 0.3f));
+        };
+        for (int i = 0; i < 1200; ++i) {
+          hold(s);
+          f.step();
+        }
+        double rel = 0.0;
+        const int n = 4800;
+        for (int i = 0; i < n; ++i) {
+          hold(s);
+          f.step();
+          rel += static_cast<double>(s.state().v / s.outputs().polar_speed);
+        }
+        std::printf("%-5s %4.0f kn twa %5.0f mean v/polar %.4f\n", cls, static_cast<double>(tws),
+                    static_cast<double>(twa_d), rel / n);
+      }
+    }
+  }
 }

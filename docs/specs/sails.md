@@ -29,12 +29,21 @@ From the performance file (`data_format.md` §4.4). Reference values: S = sports
 | --- | --- | --- | --- |
 | `sheet_min`, `sheet_max` | rad | range of the sail angle magnitude the sheet can reach; the main's `sheet_min` may be negative (the traveller carries the boom to windward, at most π/16) | main −3°–45° (S), −3°–60° (L); jib/genoa 14–70° (L), 25–90° (S genoa); code zero 18–55° (its unsupported luff sags to leeward, so it is never sheeted as close as a jib); spinnaker sym 25–90°; asym 12–170° |
 | `sheet_max_by_heel` | Table1D(`heel_abs`) → rad, optional | lower limit on `sheet_max` when heeled (the boom end reaches the water) | L main: (23°, 57°) (30°, 43°) (45°, 25°) (65°, 11°) |
-| `rate_in`, `rate_out` | 1/s | sheeting-in and easing speed factors (§5.5) | main 0.5–0.65 / 0.5–1.0; jib 0.5–0.8 / 0.9–1.0; spinnakers 0.1–0.5 / 0.7–1.0 |
+| `rate_in`, `rate_out` | 1/s | sheeting-in and easing speed factors (§5.5) | S: main 0.55 / 0.75; jib 0.65 / 0.95; genoa 0.55 / 0.9; code zero 0.4 / 0.9; spinnakers 0.3 / 0.85; smaller in proportion to the boat's size (below) |
 | `pole_angle` | Table2D(`tws`, `awa_abs`) → rad, optional | spinnaker pole / tack line angle target, magnitude | asym: 1–5° close reaching, 20–35° at 140–160° AWA |
-| `pole_rate` | 1/s | pole follow rate | 0.3–0.4 |
+| `pole_rate` | 1/s | pole follow rate | S 0.35, smaller in proportion to the size (below) |
 | `shiver_angle` | Table1D(`tws`) → rad | angle to the wind line inside which the luff shivers (visual, §7) | main 12°→20° from 12 to 23 m/s TWS; jib 1–4°; spinnaker 16°→35° from 3 to 9 m/s |
 | `shiver_free` | bool | the luff can shiver at any angle (spinnakers) | spinnakers true |
 | `handling` | block | hoist and drop timing (§4.4) | |
+
+**Crew speed and the boat's size** (2026-12-06, WM-237). The sheeting and pole rates are a crew hauling a sheet or
+carrying a pole across: the sheet to haul and the pole to swing grow with the boat, the crew's hauling speed does
+not, so the time a sail takes to cross grows with the size and the rates fall as `L_S / lwl`, by waterline length on
+the log-log scale the hoist and drop times use (`tools/vpp` `_by_size`, S at lwl 6.4 m, L at 19.5 m: the L rates
+are the S rates × 0.33). Factor on the S rates: wmc 1.0, wm7 0.95, wm9 0.88, wm10 0.66, wm12 0.59, wm21 0.46,
+wm16 0.44. Before, every class had the S crew's rates, so a 25 t 12 Metre swung her 294 m² spinnaker on its 7.2 m
+pole across as fast as a sportsboat her 54 m² gennaker, and her gybe cost a third of a boat length
+(`boat.md` §7.3).
 
 ## 3. State
 
@@ -152,7 +161,7 @@ Runs in boat step 5.4 for **every** sail (down sails included, so angles stay co
 ```
 cfg_for(S) = S is main ? the current config : the config "main + S"
 m_opt = clamp(cfg_for(S).optimal_angle[S](tws, fabsf(awa)), sheet_min, sheet_max)   // sheet_min if no table
-beta_opt = -sgn(awa) * m_opt
+beta_opt = side * m_opt                   // side of §5.4: -sgn(awa) unless sailing by the lee
 ```
 The main's optimum depends on which front sail is up, which is why it lives in the config tables. The main's
 angle is its **boom** angle; a negative `m_opt` (main only) puts the boom to windward of the centreline.
@@ -224,7 +233,12 @@ m    = clamp(m_s, sheet_min, lim)                      // let fly too: never bey
 k_h  = hoist_factor(sail)              // down, prepare_hoist, dropping: 0.1
                                        // hoisting: clamp(2*progress*progress, 0.1, 1)
                                        // up, prepare_drop: 1 ; spinnaker_sym: always 1
-beta_t = -sgn(awa) * m * k_h
+side = -sgn(awa)                                        // the side the sails set on, for every sail
+b_m = beta of the main
+if fabsf(awa) > PI - BY_LEE and fabsf(b_m) >= BOOM_OUT and sgn(b_m) != side
+   and sgn(b_m) * yaw_rate <= GYBE_TURN:                // by the lee, not turning through a gybe
+    side = sgn(b_m)                                     // BY_LEE 20°, BOOM_OUT 10°, GYBE_TURN 3°/s
+beta_t = side * m * k_h
 if type == spinnaker_asym and beta * beta_t < -1e-5:
     beta_t = (beta >= 0 ? 1 : -1) * 4.71238898f          // gybe: drive round the bow (3π/2)
 elif m > 0 and fabsf(awa) < fabsf(beta_t):
@@ -232,6 +246,19 @@ elif m > 0 and fabsf(awa) < fabsf(beta_t):
 ```
 - The target sits to leeward; when the wind crosses the bow or the stern `sgn(awa)` flips and the target jumps to
   the other side, which is how tacks and gybes move the sails.
+- **Sailing by the lee** (2026-12-06, WM-237): running, the sails stay on the side the boom is on while the apparent
+  wind is less than `BY_LEE` (20°) past dead aft on that side; only beyond it does the wind get behind the main and
+  carry it across. A boat that is turning through a gybe (bearing away further by the lee faster than `GYBE_TURN`,
+  3°/s, the hull's `yaw_rate` of `boat.md` §3, from the last tick) is gybed by her crew at dead aft as before, so a
+  gybe looks and costs the same; a boat holding her course near dead downwind no longer gybes her boom, pole and
+  kite across every time a puff or a degree of shift moves the wind across the stern. Before, `side` was
+  `-sgn(awa)` alone: a wm21 holding a dead run in 16 kn (its VMG angle there is 179°) gybed up to 18 times on one
+  run without turning (`boat.md` §7.3). The physical reason: with the boom out at 60° to 85° the wind 20° by the
+  lee still blows on the aft face of the main (it would have to come from along the boom to get behind it); boats
+  are sailed 10° to 15° by the lee in true wind, which is about 20° in apparent wind at running speed (wm21 at
+  TWA 172° in 16 kn: apparent 164°). `side` is also the side of `beta_opt`, of the trim error (§5.6) and of the
+  pole target, so the sails trimmed by the lee draw as on the proper gybe at that `|awa|` (the polar is symmetric).
+  It needs no state: the main's angle holds the side, so a snapshot carries it.
 - A sail whose sheet is eased beyond the wind line stops at the wind line: it luffs, it cannot fly forward of it.
   A main on the traveller to windward (`m < 0`) is not eased and keeps its angle.
 - **Asymmetric spinnaker gybe**: while the sail is still on the old side, its target is pushed to ±270° on its own
@@ -255,7 +282,7 @@ else:
     if fabsf(D) < 0.0174532924f: motion = idle                     // within 1°: settled
     beta = wrap_pi(beta + sgn(D) * min(step, fabsf(D)))
 if the sail has a pole_angle table:
-    pole_t = -sgn(awa) * pole_angle(tws, fabsf(awa))
+    pole_t = side * pole_angle(tws, fabsf(awa))
     pole_0 = pole
     pole = pole + ((pole_t * k_h) - pole) * (DT * pole_rate)
     if type == spinnaker_sym:                                 // the kite rides on its pole (2026-11-07)
@@ -279,7 +306,7 @@ The motion is fast for big corrections and slows as the sail nears its target (a
 ### 5.6 Trim error
 ```
 b   = (let_fly and beta_t is not the gybe target of §5.4) ? beta_t : beta
-eps = -sgn(awa) * wrap_pi(b - beta_opt)
+eps = side * wrap_pi(b - beta_opt)                   // side of §5.4 (-sgn(awa) unless by the lee)
 ```
 With let fly held the error is the target's, so the drive of the fully eased sails applies at once (§5.3); released,
 it is the drawn sail's again, and the drive comes back as the sail is sheeted in from fully eased.
@@ -463,3 +490,6 @@ it. A hoisted spinnaker shivers at least its flogging share beyond its usable an
 8. Let-fly limit: with let-fly held close-hauled, reaching and running, no sail's angle is ever beyond its fully
    eased angle (`sheet_max`, the heel limit); the driving sail's `eps` is the target's from the first tick (the
    boat's `trim_speed` drops in that tick, not as the sail swings out); running, the boat keeps sailing.
+9. By the lee (§5.4, `test_manoeuvre.cpp`): every shipped class under its kite and its start front sail, 8, 12 and
+   16 kn, placed at TWA 178° and holding that heading for 60 s while the wind swings 5° either way over 20 s: the
+   main never changes sides; a gybe from 150° at the AI's 15°/s carries it across exactly once.

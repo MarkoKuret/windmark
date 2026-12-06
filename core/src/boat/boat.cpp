@@ -107,7 +107,7 @@ void Boat::step(const BoatEnv& env) {
 
   // 5.3 sail changes, 5.4 trim
   sails_.advance(s_.tws, std::fabs(s_.twa));
-  const TrimInput ti{s_.awa, s_.tws, s_.phi, ctl_.sheet_cmd, ctl_.auto_trim, ctl_.let_fly};
+  const TrimInput ti{s_.awa, s_.tws, s_.phi, ctl_.sheet_cmd, ctl_.auto_trim, ctl_.let_fly, s_.yaw_rate};
   sails_.trim(ti);
   const float eps = sails_.driving_trim_error();
 

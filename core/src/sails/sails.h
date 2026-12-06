@@ -60,6 +60,7 @@ struct TrimInput {
   float sheet_cmd = 0.0f;
   bool auto_trim = true;
   bool let_fly = false;
+  float yaw_rate = 0.0f;  // rad/s, the hull's yaw rate (boat.md §3): a boat turning through a gybe (§5.4)
 };
 
 class Sails {

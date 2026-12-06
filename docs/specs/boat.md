@@ -582,9 +582,72 @@ full-helm tack costs noticeably more: about 1.7 times the distance for S, twice 
 
 ### 7.3 Gybing
 At the stern crossing the main's target flips and the boom swings across at the easing/sheeting rate (roughly a
-second), costing some drive while the sail is on the wrong side of its optimum. A symmetric spinnaker swaps sides
-at once (the pole is gybed); an asymmetric spinnaker travels round the front of the forestay (`sails.md` §5.4).
-Turning down fast with a spinnaker in strong wind raises weather helm (§5.9), so a gybe needs counter-helm.
+second on a sportsboat, two on a 12 Metre, `sails.md` §2), costing some drive while the sail is on the wrong side of
+its optimum. A symmetric spinnaker rides its pole across as the pole is gybed (`sails.md` §5.5); an asymmetric
+spinnaker travels round the front of the forestay (`sails.md` §5.4). Turning down fast with a spinnaker in strong
+wind raises weather helm (§5.9), so a gybe needs counter-helm.
+
+**Sailing by the lee** (WM-237). A boat holding her course near dead downwind keeps her sails on their side until
+the apparent wind is 20° by the lee; only a boat turning through the gybe (bearing away by the lee faster than
+3°/s) has them brought across at dead aft (`sails.md` §5.4). Before, the sails followed the sign of the apparent
+wind alone, so a boat sailing a dead run gybed her boom, pole and kite every time a puff or a degree of shift moved
+the wind across the stern, at no cost in turning and almost none in speed. The heavier classes run deep: the VMG
+angle of wm21 (and wm9) under its symmetric kite is 145° in 8 kn, 155° in 12 kn and 179° from 14 kn on, so on
+a run in a breeze it sailed on that edge. In the owner's words (2026-12-06): "with 21 meter old sailboat ai is just
+gybing all the time downwind". AI fleets of 10 Intermediate boats on the default course (stable shifts, seeds 1
+to 3), main crossings per downwind leg, mean / worst leg (roundings included; `ai.md` §15.1):
+
+| class | 8 kn | 12 kn | 16 kn | 20 kn |
+| --- | --- | --- | --- | --- |
+| wm21 before | 1.04 / 3 | 1.49 / 12 | 2.04 / 18 | 1.95 / 14 |
+| wm21 after | 1.19 / 4 | 1.27 / 3 | 1.25 / 4 | 1.75 / 6 |
+| wm12 before | 1.48 / 6 | 1.92 / 9 | 2.50 / 8 | 2.70 / 5 |
+| wm12 after | 1.35 / 4 | 1.69 / 5 | 2.08 / 4 | 3.19 / 8 |
+| wm7 before | 1.73 / 6 | 1.24 / 4 | 2.48 / 6 | 2.67 / 5 |
+| wm7 after | 1.48 / 5 | 1.19 / 4 | 2.39 / 5 | 3.17 / 7 |
+
+A downwind leg here is the run from the offset mark to the gate, roundings included, so one or two crossings per
+leg are the course's own (the bear-away at the offset mark, the gate). The wm21 legs with 12 to 18 crossings were
+boats sailing straight at the gate dead downwind; they are gone. The AI's own gybe decisions on wm21 runs stay
+about 0.1 to 0.4 per leg, nearly all at the layline. wm7 and wm12 in 20 kn over eight more seeds: the wind crossed
+the stern 2.76 / 2.81 times per leg before and 2.68 / 3.11 after, the AI's gybe decisions 1.47 / 1.39 before and
+1.74 / 1.34 after: within the noise of these races.
+
+**What a tack and a gybe cost** (WM-237, `test_manoeuvre.cpp`, `MANOEUVRE_PROBE=1`). Every class, flat water,
+helm balance off, sailed as the AI sails them (`ai.md` §10): from 40 s steady on the VMG angle, a tack with helm 0.6
+held to 20° past the wind, a gybe at 15°/s, then the new angle held. Lost: progress up or down the wind against a
+boat that sailed straight on for 60 s, in metres, boat lengths and seconds of her VMG. The tack is unchanged by
+WM-237 (the headsail's crossing time hardly matters to it; within 0.2 m):
+
+| class | tack 8 / 12 / 16 kn: lost m (s) | tack at 12 kn: lowest speed, back to 95 % |
+| --- | --- | --- |
+| wm7 | 2.0 (1.0) / 2.0 (0.9) / 2.2 (0.9), 0.28 L | 76 %, 9 s |
+| wm9 | 2.6 (1.3) / 2.4 (1.1) / 2.3 (1.0), 0.26 L | 76 %, 12 s |
+| wm10 | 2.7 (1.2) / 2.1 (0.8) / 2.5 (0.9), 0.21 L | 77 %, 11 s |
+| wm12 | 2.7 (1.1) / 1.9 (0.7) / 2.1 (0.7), 0.16 L | 79 %, 11 s |
+| wm16 | 2.4 (0.8) / 2.0 (0.6) / 2.4 (0.7), 0.13 L | 80 %, 11 s |
+| wm21 | 5.3 (2.1) / 4.5 (1.5) / 4.3 (1.4), 0.22 L | 81 %, 22 s |
+| wmc | 4.9 (1.9) / 8.0 (2.1) / 11.6 (2.7), 1.33 L | 65 %, 11 s |
+
+The gybe under the kite at its VMG angle, before → after the crew rates of `sails.md` §2:
+
+| class | 8 kn: lost m (s) | 12 kn: lost m (s) | 16 kn: lost m (s) | 12 kn: lowest speed, back to 95 % |
+| --- | --- | --- | --- | --- |
+| wm7 | 0.7 (0.3) → 0.8 (0.3) | 0.5 (0.2) → 0.5 (0.2) | −0.5 → −0.3 (0) | 87 %, 7.3 s → 87 %, 7.4 s |
+| wm9 | 1.1 (0.5) → 1.3 (0.6) | 1.4 (0.5) → 1.7 (0.6) | 1.7 (0.5) → 1.6 (0.5) | 90 %, 7.3 s → 89 %, 8.4 s |
+| wm10 | 1.2 (0.5) → 3.1 (1.2) | 0.8 (0.2) → 2.1 (0.6) | 0.4 (0.1) → 1.8 (0.4) | 87 %, 8.1 s → 84 %, 10.6 s |
+| wm12 | 1.6 (0.6) → 4.2 (1.5) | 0.9 (0.2) → 2.6 (0.7) | 0.5 (0.1) → 2.3 (0.5) | 88 %, 8.0 s → 85 %, 11.4 s |
+| wm16 | 2.7 (0.9) → 8.9 (2.8) | 1.2 (0.3) → 7.4 (1.7) | 0.5 (0.1) → 7.6 (1.4) | 85 %, 9.2 s → 79 %, 15.6 s |
+| wm21 | 7.6 (2.8) → 8.1 (3.0) | 3.4 (0.9) → 5.9 (1.6) | 2.6 (0.6) → 3.9 (0.9) | 85 %, 9.3 s → 83 %, 13.4 s |
+| wmc | 3.4 (1.3), unchanged | 5.6 (1.4), unchanged | 8.0 (1.4), unchanged | 59 %, 15.7 s, unchanged |
+
+(wm21 in 16 kn gybes from 179° to 179°: a crew gybe with almost no turn.) Against the sailing rule of thumb these
+are small: a keelboat is usually said to lose about a boat length in a tack in flat water and up to three in a
+chop, and one measured 6 kn keelboat took 15 s over the tack and lost about 5 s of upwind progress; the model loses
+0.1 to 0.3 of a length and 0.6 to 2 s. The tack is the calibration of §7.2 (S 0.4 L in 10 kn) and the
+coast law of §5.8 (the windage taken as a secant, so a tack in a breeze keeps its way); the gybe now grows with
+the boat as the crew work does. Making both cost what the rule of thumb says is open (an owner decision: it changes
+the feel of every class, the light ones too).
 
 ### 7.4 In irons and going astern
 Inside the no-go zone (reference: `|TWA|` below 15°) the polar holds **negative** speeds: the windage of the rig
@@ -717,3 +780,7 @@ start needs speed built before the gun.
    falls off as in test 11, which is the fall-off, not the helm balance, and is reported. In the gust of test 7
    (kite reaching at 100°, 20 to 26 kn) there is no broach: the boat stays within 0.5° of her heading. A world
    created with the option off gives it to every boat it adds, human and AI; with it on, test 7 holds unchanged.
+15. **Manoeuvre cost and by the lee** (`test_manoeuvre.cpp`): every shipped class under its kite and its start
+   front sail, 8, 12 and 16 kn: holding a course at TWA 178° for 60 s while the wind swings 5° either way, the main
+   never changes sides (`sails.md` §5.4, §8.9); a gybe from 150° at 15°/s carries it across once. `MANOEUVRE_PROBE=1`
+   prints the tack and gybe cost table of §7.3 and the AI's measured costs (`ai.md` §3.1).

@@ -10,6 +10,9 @@ namespace {
 
 constexpr float kGybeTarget = 4.71238898f;  // 3 pi / 2: an asymmetric kite is driven round the bow (§5.4)
 constexpr float kFiveDeg = 0.0872664626f;
+constexpr float kByTheLee = 0.349065850f;  // 20 deg of apparent wind: how far by the lee the sails stay (§5.4)
+constexpr float kBoomOut = 0.174532925f;   // 10 deg: the boom must be out at least this far to be held there
+constexpr float kGybeTurn = 0.0523598776f; // 3 deg/s: turning further by the lee than this, the crew gybes
 constexpr float kOneDeg = 0.0174532924f;
 
 bool is_timed(SailPhase p) {
@@ -224,8 +227,17 @@ float Sails::hoist_factor(std::size_t i) const {
 void Sails::trim(const TrimInput& in, bool place) {
   const std::size_t n = sails_.size();
   const float aa = std::fabs(in.awa);
-  const float side = -sgn(in.awa);
   const std::size_t main = static_cast<std::size_t>(perf_->main_sail);
+  // §5.4 sailing by the lee: running, the sails stay on the side the boom is on until the apparent wind is more
+  // than kByTheLee past dead aft on that side, unless the boat is turning through a gybe (bearing away further by
+  // the lee faster than kGybeTurn), when the crew brings them across at dead aft as before.
+  float side = -sgn(in.awa);
+  {
+    const float bm = sails_[main].beta;
+    const float s_b = sgn(bm);
+    if (!place && aa > PI - kByTheLee && std::fabs(bm) >= kBoomOut && s_b != side && s_b * in.yaw_rate <= kGybeTurn)
+      side = s_b;
+  }
 
   // §5.1, §5.2, §5.3: optimum and sheet target of every sail. Front sails first: the main's manual target
   // follows the front sail's.
@@ -348,7 +360,7 @@ void Sails::trim(const TrimInput& in, bool place) {
       o.luff_shiver = 1.0f - q * q;
     }
     // A main trimmed to windward on its traveller (sheet_min < 0) is not aback.
-    o.backed = sgn(s.beta) == sgn(in.awa) && std::fabs(s.beta) > 0.02f + max(-sp.sheet_min, 0.0f);
+    o.backed = sgn(s.beta) == -side && std::fabs(s.beta) > 0.02f + max(-sp.sheet_min, 0.0f);
   }
 }
 

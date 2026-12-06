@@ -61,6 +61,21 @@ every true wind speed on a grid of 0.25 m/s from 0 to 20 m/s:
 - `VMG_up = V_up·cos θ_up`, `VMG_dn = −V_dn·cos θ_dn`.
 
 Each is taken over the configs the boat can fly (the best one wins). Lookups interpolate linearly in TWS.
+
+**What a tack and a gybe cost** (2026-12-06, WM-237): for every class the AI measures its own manoeuvres with the
+class's boat model, on a wind grid of 3, 4.5, 6, 8, 10 and 13 m/s (clamped outside, linear between): from 20 s
+settled at `θ_up` (`θ_dn`) on starboard under `best_sail`, a tack or a gybe sailed as §10 sails it (helm 0.6 held
+to 20° past the wind; 15°/s on the radius law through the stern), then the new angle held, flat water, the helm
+balance off, for 40 s. `t_loss` is the progress up (down) the wind lost against a boat that sailed on, in seconds of
+her VMG (at least 0); `t_turn` the time from the helm going over until the bow is within 8° of the new angle. The
+grid is sailed when the tables are built (`AiSkippers::prepare`, at load: 30 to 130 ms a class), never in a race
+tick; it is a pure function of the performance file, rebuilt with the tables and not part of the skippers' memory
+(§16). These replace the fixed 6 s tack / 5 s gybe scaled by length that the AI used before: the cost is the
+class's own, from its data. Measured at 12 kn (wm7 / wm12 / wm21): tack lost 0.9 / 0.7 / 1.6 s, turn 3.4 / 4.8 /
+7.3 s; gybe lost 0.2 / 0.8 / 1.7 s, turn 4.8 / 5.1 / 4.6 s (the full tables: `boat.md` §7.3, and
+`MANOEUVRE_PROBE=1`). The turn times are close to the old constants (wm7 5.2 s tack, 4.3 s gybe; wm21 9.2 s,
+7.7 s), so the layline timing barely moves; the losses are much smaller than the old constants, which priced a tack
+at its whole duration.
 `θ_CH` (close-hauled, as used by the rules) is `θ_up` of the best upwind config. The polar already includes the
 boat's optimal leeway (`boat.md` §6.4); the tables are multiplied by the boat's `performance_scale` only where the
 AI predicts its own speed.
@@ -132,8 +147,9 @@ slow boat's own speed would turn the heading into the wind and keep her slow. Sa
   near the mark sets the tack point; without current, `COG_t = ψ_t`.
 - **Tack point** `I`: the intersection of the ray from `c` along the current COG and the layline of the other tack.
   If it exists, `d_I = |I − c|`.
-- **Layline trigger**: tack (gybe) when `d_I ≤ 0.5·V·t_man + M_lay`, with `t_man` the class's typical tack (gybe)
-  duration (constants of this file: 6 s tack, 5 s gybe; scaled by `0.5·(1 + L / 10 m)` for longer boats) and `M_lay` the level's overstand margin (§13). A boat already beyond
+- **Layline trigger**: tack (gybe) when `d_I ≤ 0.5·V·t_man + M_lay`, with `t_man` the class's measured turn time
+  `t_turn` of a tack (gybe) at `TWS_f` (§3.1; until WM-237 the constants 6 s tack, 5 s gybe scaled by
+  `0.5·(1 + L / 10 m)`) and `M_lay` the level's overstand margin (§13). A boat already beyond
   the layline (no intersection and the mark on the other tack's side) tacks at once.
 
 ### 4.4 Beating and running: when to tack or gybe
@@ -190,7 +206,7 @@ leg 1 heading ψ1 from TWD_ref + r·T1/2, leg 2 heading ψ2 from TWD_ref + r·(T
 g1 = V·dir(ψ1) + c1 ; g2 = V·dir(ψ2) + c2          c1, c2: the current at the boat and the mean of boat and R,
 c + g1·T1 + g2·T2 = R  (solve for T1, T2 ≥ 0)       then (a second pass) the means along the legs found
 T_route = T1 + T2 ; a route with T1 < 0 or T2 < 0 is not timed
-gain = T_present − (T_other + t_man)                 t_man of §4.3: the tack (gybe) it costs
+gain = T_present − (T_other + t_loss)                t_loss of §3.1: what the tack (gybe) costs the class
 tack (trigger 6 of §4.4)  when gain > m·T_present + 1 s for three evaluations
 stay                      while T_other − T_present > 3 s
 ```
@@ -660,7 +676,10 @@ behaviour triggers whatever the shadow's calibration.
   broaches), and it answers the helm with its yaw inertia (`yaw_time`), so the controller adds
   an integral term: `I += tack·(r* − turn_rate)·DT` (per second of turn-rate error, only with `|v| > 0.3 m/s`),
   clamped to ±0.6, and the helm gets `+ tack·I` (reversed in sternway). It is kept relative to the tack because the
-  balance of the sail plan flips with it.
+  balance of the sail plan flips with it; the tack here is the side the sails are on (`−sgn(β_main)` with the boom
+  out 10° or more, else `sgn(twa)`), which running by the lee is not the side of the wind (`sails.md` §5.4). Taken
+  from the wind, the bias flipped every time the wind crossed the stern on a dead run and kicked the helm, and the
+  heading swung ±4° at 7°/s, enough to throw the boom across (WM-237).
 - **Trim**: `auto_trim` is always on for AI boats (`boat.md` §2): the sails sit at their optimum (`sails.md` §5.2).
   The level does not add trim errors (the `performance_scale` represents crew quality).
 - **Let fly**: used for braking (start, room at marks, avoidance "slow").
@@ -770,12 +789,24 @@ AI_FLEET=1 AI_LEVEL=1`, seeds 100 to 239) the stagger is neutral: 4.20 contacts/
 Expert and Pro fleets the same (contacts 5.2 / 5.0 and 4.3 / 4.8, penalties 0.72 / 0.72 and 0.62 / 0.67).
 
 The assertions of `ai_races` hold the measured level (finish ≥ 80 %, ≤ 1.3 penalties/boat, ≤ 6 contacts/race,
-bad air ≥ 1.0 and lower 20 s later, every level ≥ 70 % finish, tacks 3–14, cover in every match, Easy behind Pro).
+bad air ≥ 1.0 and lower 20 s later, every level ≥ 70 % finish, tacks 3–14, cover in every match and nine of the
+ten match boats finished, Easy behind Pro).
 **Open**: the penalty and contact targets, the start delays (a lone boat starts within 1–9 s; in a fleet the
 crowd at the line and pre-start penalties make the mean 13–25 s) and strict level order in a mixed fleet are not
 met yet. Most remaining penalties come from crowds at the line and the windward mark; the disqualifications left
 are boats that do not complete a penalty within the 120 s (`rules.md` §9.4), usually because the crowd at the
 windward mark keeps the turn's circle blocked until the urgent phase and the urgent turn then stalls.
+
+**Gybing on a run, heavy boats (WM-237).** A wm21 fleet gybed its boom all the way down a run in a breeze: its
+VMG angle is a dead run from 14 kn, and the sails changed sides every time the wind crossed the stern (up to 18
+crossings on one leg with no gybe decided), while the heading controller's integral, signed by the wind's side,
+kicked the helm at each crossing and kept the heading swinging. With the sails held by the lee (`sails.md` §5.4),
+the integral signed by the sails' side (§11) and the measured manoeuvre cost (§3.1) the worst legs have 3 to 6
+crossings, roundings included; the table and the light classes' numbers are in `boat.md` §7.3 (count per leg from
+the `mb` column of `AI_TRACE`, the main's angle). Over 200 `match7` races 393 / 400 boats finished against 394
+before, 80 `fleet7` 774 / 800 against 782, 80 `fleet12` 727 / 800 against 732 (contacts and penalties within the
+noise). The match test of `ai_races` now asks for nine of the ten boats to finish (seed 1 leaves a boat on the
+windward mark after three touches; over 200 races about 1.5 % of the boats do not finish).
 
 **Rules to the 2025-2028 RRS (WM-095), before and after** (same runs and seeds; "late" counts the penalties not
 taken in time: before, each added a `44.1-late` penalty, after, each disqualifies):

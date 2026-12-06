@@ -919,8 +919,12 @@ class Generator:
         spin = t in SPINNAKER_TYPES
         rates = {"main": (0.55, 0.75), "jib": (0.65, 0.95), "genoa": (0.55, 0.9), "code_zero": (0.4, 0.9),
                  "spinnaker_sym": (0.3, 0.85), "spinnaker_asym": (0.3, 0.85)}[t]
-        out = {"type": t, "sheet_min": s.boom_min, "sheet_max": s.sheet_max, "rate_in": rates[0],
-               "rate_out": rates[1], "shiver_free": spin}
+        # The rates are the S archetype's crew; the sheet to haul and the pole to carry across grow with the boat
+        # while the crew's hauling speed does not, so the rates fall in proportion to the size, by waterline length
+        # on the log-log scale of the hoist times (sails.md 2, boat.md 7.3).
+        k = _by_size(lwl, 1.0, L_S / L_L)
+        out = {"type": t, "sheet_min": s.boom_min, "sheet_max": s.sheet_max, "rate_in": rates[0] * k,
+               "rate_out": rates[1] * k, "shiver_free": spin}
         tw = TWS
         if t == "main":
             out["shiver_angle"] = table([("tws", [0, 12, 23])], "rad", np.radians([12, 12, 20]))
@@ -936,7 +940,7 @@ class Generator:
             else:
                 pole = np.clip(awa - math.pi / 2, 5 * DEG, 85 * DEG)
             out["pole_angle"] = table([("tws", tw), ("awa_abs", awa)], "rad", np.tile(pole, (len(tw), 1)))
-            out["pole_rate"] = 0.35
+            out["pole_rate"] = 0.35 * k
         else:
             out["shiver_angle"] = table([("tws", [0, 20.6])], "rad", np.radians([2, 4]))
         if t != "main":

@@ -161,7 +161,10 @@ TEST_CASE("ai dev: the scene fleet over seeds" * doctest::skip(std::getenv("AI_S
 }
 
 TEST_CASE("ai dev: fixed helm 360s"* doctest::skip(std::getenv("AI_DEV") == nullptr)) {
-  for (const char* cls : {"wm7", "wm12"}) {
+  // AI_CLASS=<class> turns another class (default wm7 and wm12).
+  std::vector<std::string> classes = {"wm7", "wm12"};
+  if (const char* c = std::getenv("AI_CLASS")) classes = {c};
+  for (const std::string& cls : classes) {
     for (const float kn : {6.0f, 11.0f, 16.0f, 22.0f}) {
       for (const float twa0 : {45.0f, 90.0f, 150.0f}) {
         for (const float hs : {0.6f, 0.8f, 1.0f}) {
@@ -190,7 +193,7 @@ TEST_CASE("ai dev: fixed helm 360s"* doctest::skip(std::getenv("AI_DEV") == null
               psi_prev = psi;
               vmin = wm::min(vmin, w->boat(0).state().v);
             }
-            std::printf("%s %4.0f kn twa %4.0f h %+.1f %s: v0 %.2f %s in %5.1f s, vmin %.2f\n", cls,
+            std::printf("%s %4.0f kn twa %4.0f h %+.1f %s: v0 %.2f %s in %5.1f s, vmin %.2f\n", cls.c_str(),
                         static_cast<double>(kn), static_cast<double>(twa0), static_cast<double>(sgn_ * hs),
                         sgn_ > 0 ? "luff" : "bear", static_cast<double>(w->boat(0).state().v),
                         std::fabs(turned) >= 2.0f * wm::PI ? "done" : "STALL", static_cast<double>(k) * 0.05,
@@ -638,7 +641,7 @@ TEST_CASE("ai dev: pinned probe" * doctest::skip(std::getenv("AI_PIN") == nullpt
   } else {
     for (int k = 0; k < 10; ++k) {
       sp.levels.push_back(rel_level(k));
-      sp.classes.push_back(kind == "fleet12" ? "wm12" : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
+      sp.classes.push_back(kind.rfind("fleet", 0) == 0 ? "wm" + kind.substr(5) : (kind == "mixed" && k % 2 == 1 ? "wm12" : "wm7"));
     }
   }
   const wm::CourseData& course = sp.course != nullptr ? *sp.course : wm_test::ai_default_course();
@@ -753,6 +756,7 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
   double t_stuck_max = 0.0, t_us = 0.0, t_us_max = 0.0;
   std::uint32_t t_ticks = 0;
   std::vector<float> t_all_us;
+  std::map<std::string, int> t_rules;  // penalties by rule, and before the gun
   for (unsigned long long seed = s0; seed < s0 + ns; ++seed) {
     wm_test::AiRaceSpec sp;
     sp.seed = seed;
@@ -819,12 +823,25 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
                     e.boat, e.mark);
       if (e.kind == wm::RulesEventKind::disqualified)
         who += " dsq:b" + std::to_string(e.boat) + ":" + std::string(wm::rule_code_str(e.rule));
+      if (e.kind == wm::RulesEventKind::penalty) {
+        const bool pre = static_cast<double>(e.tick) * 0.05 < static_cast<double>(o.n_gun_s);
+        ++t_rules[std::string(pre ? "pre:" : "") + std::string(wm::rule_code_str(e.rule))];
+      }
     }
     const double us = o.ai_ticks > 0 ? o.ai_us_sum / o.ai_ticks : 0.0;
+    // Mean place by level (a boat that did not finish counts as last + 1).
+    double lvp[3] = {0, 0, 0};
+    int lvn[3] = {0, 0, 0};
+    for (const wm::ResultRow& r : o.results) {
+      const int lv = static_cast<int>(sp.levels[static_cast<std::size_t>(r.boat)]);
+      lvp[lv] += r.place > 0 ? r.place : static_cast<double>(o.results.size()) + 1.0;
+      ++lvn[lv];
+    }
     std::printf("REL %s seed %3llu wind %2.0f: fin %2d/%zu dnf %d dsq %d stuck %6.1f pinned %6.1f pintot %6.1f contacts %2d pen %2d touch %2d "
-                "ai us %6.1f max %7.1f%s\n",
+                "ai us %6.1f max %7.1f place %.2f %.2f %.2f%s\n",
                 kind.c_str(), seed, static_cast<double>(sp.wind_kn), fin, o.results.size(), dnf, dsq, stuck, pinned,
-                pinned_tot, o.contacts, o.penalties, touch, us, o.ai_us_max, who.c_str());
+                pinned_tot, o.contacts, o.penalties, touch, us, o.ai_us_max, lvn[0] ? lvp[0] / lvn[0] : 0.0,
+                lvn[1] ? lvp[1] / lvn[1] : 0.0, lvn[2] ? lvp[2] / lvn[2] : 0.0, who.c_str());
     t_pin30 += pinned > 30.0 ? 1 : 0;
     t_pintot += pinned_tot;
     t_pinmax = std::max(t_pinmax, pinned);
@@ -847,6 +864,9 @@ TEST_CASE("ai dev: reliability sweep" * doctest::skip(std::getenv("AI_REL") == n
     std::printf("RELCOST %s %zu ticks: mean %.1f us, p50 %.1f, p99 %.1f, p99.9 %.1f, max %.1f\n", kind.c_str(),
                 t_all_us.size(), t_us / static_cast<double>(t_ticks), pct(0.5), pct(0.99), pct(0.999), t_us_max);
   }
+  std::printf("RELRULES %s", kind.c_str());
+  for (const auto& [k, v] : t_rules) std::printf(" [%s %d]", k.c_str(), v);
+  std::printf("\n");
   std::printf("RELTOTAL %s %llu races: fin %d/%d dnf %d dsq %d stuck>60 %d (max %.1f) pinned>30 races %d (max %.1f, "
               "total %.0f s) contacts %d pen %d touch %d ai us %.1f max %.1f\n",
               kind.c_str(), ns, t_fin, t_boats, t_dnf, t_dsq, t_stuck60, t_stuck_max, t_pin30, t_pinmax, t_pintot,

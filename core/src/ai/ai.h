@@ -20,7 +20,6 @@
 #include <vector>
 
 #include "ai/ai_polar.h"
-#include "shadow/shadow.h"
 #include "world/world.h"
 
 namespace wm {
@@ -38,8 +37,6 @@ enum class AiTactic : std::uint8_t {
 inline constexpr std::size_t kAiTacticCount = 13;
 const char* ai_tactic_name(AiTactic t);
 
-enum class AiCover : std::uint8_t { none, match_only, all };
-
 // ai.md §13, one column.
 struct AiLevelParams {
   float performance_scale = 1.0f;
@@ -49,13 +46,11 @@ struct AiLevelParams {
   float m_lay = 2.0f;                          // hull lengths
   bool shifts = true;
   float h_up = 10.0f * DEG, h_dn = 15.0f * DEG;
-  float r_read = 0.0f;                         // m
   float t_cool = 20.0f;                        // s
   float h_avoid = 5.0f;                        // s
   float c_lvl = 1.0f;                          // beams
   float badair_react = 3.0f;                   // s
-  bool anticipate = false;
-  AiCover cover = AiCover::match_only;
+  bool cover = true;                           // covers in a match race (§9)
   float drop_lead = 4.0f;                      // s, §6.2 drop timing
   float route_margin = 0.04f;                  // §4.7 stream and trend routing: share of the leg time, 0 = off
   bool trend = true;                           // §4.7 plays the briefed trend of the wind
@@ -86,6 +81,11 @@ struct AiTelemetry {
   float start_delay = -1.0f;   // start time after the gun, s (< 0: not started)
 };
 
+// Why a pending penalty turn waits (AiDebug::pen_wait).
+enum AiPenWait : std::int32_t {
+  kPenNotWaiting = 0, kPenManoeuvre, kPenZone, kPenSlow, kPenUrgentBoat, kPenLow, kPenSlow2, kPenNextZone, kPenBoat,
+};
+
 // What an AI decided this tick, for tests and the debug overlay.
 struct AiDebug {
   AiTactic tactic = AiTactic::None;
@@ -95,8 +95,7 @@ struct AiDebug {
   std::int32_t leg = 0;     // 0 beat, 1 reach, 2 run
   std::int32_t manoeuvre = 0;
   AiTactic man_why = AiTactic::None;  // the reason of the last tack or gybe started (not in the memory block)
-  std::int32_t pen_wait = 0;  // why a pending penalty turn waits: 0 not waiting, 1 manoeuvre, 2 zone, 3 slow, 4 boat
-                              // (urgent), 5 low, 6 slow, 7 next zone, 8 boat (not in the memory block)
+  std::int32_t pen_wait = 0;  // why a pending penalty turn waits (AiPenWait; not in the memory block)
   Vec2 aim{0.0f, 0.0f};
   Vec2 spot{0.0f, 0.0f};
 };
@@ -139,11 +138,9 @@ class AiSkippers {
  private:
   Boat& get(std::int32_t boat);
   const AiPolar& polar(const PerfData* perf);
-  const ShadowClass& shadow_class(const PerfData* perf);
 
   std::vector<std::unique_ptr<Boat>> boats_;           // by insertion
   std::map<const PerfData*, std::unique_ptr<AiPolar>> polars_;  // looked up by key only, never iterated
-  std::map<const PerfData*, ShadowClass> shadow_classes_;
 };
 
 }  // namespace wm

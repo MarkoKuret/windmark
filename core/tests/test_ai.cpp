@@ -150,11 +150,9 @@ TEST_CASE("ai: level parameters (ai.md §13)") {
   CHECK(p.t_final == 22.0f);
   CHECK(!e.shifts);
   CHECK(p.h_up == doctest::Approx(5.0f * wm::DEG));
-  CHECK(i.r_read == 0.0f);
-  CHECK(p.r_read == 400.0f);
-  CHECK(e.cover == wm::AiCover::none);
-  CHECK(i.cover == wm::AiCover::match_only);
-  CHECK(p.cover == wm::AiCover::all);
+  CHECK(!e.cover);
+  CHECK(i.cover);
+  CHECK(p.cover);
   // "Speed only": Medium decisions, the level's performance scale.
   const wm::AiLevelParams so = wm::ai_level_params(wm::AiLevel::hard, true);
   CHECK(so.performance_scale == 1.04f);

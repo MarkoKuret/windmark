@@ -46,20 +46,20 @@ AiLevelParams ai_level_params(AiLevel level, bool speed_only) {
   switch (rows) {
     case AiLevel::easy:
       p.e_start_lo = 1.0f; p.e_start_hi = 6.0f; p.spread = 0.9f; p.t_final = 35.0f; p.m_lay = 3.0f;
-      p.shifts = false; p.h_up = 0.0f; p.h_dn = 0.0f; p.r_read = 0.0f; p.t_cool = 30.0f; p.h_avoid = 6.0f;
-      p.c_lvl = 1.5f; p.badair_react = 6.0f; p.anticipate = false; p.cover = AiCover::none; p.drop_lead = 7.0f;
+      p.shifts = false; p.h_up = 0.0f; p.h_dn = 0.0f; p.t_cool = 30.0f; p.h_avoid = 6.0f;
+      p.c_lvl = 1.5f; p.badair_react = 6.0f; p.cover = false; p.drop_lead = 7.0f;
       p.route_margin = 0.0f; p.trend = false;
       break;
     case AiLevel::medium:
       p.e_start_lo = 0.0f; p.e_start_hi = 2.5f; p.spread = 0.6f; p.t_final = 30.0f; p.m_lay = 2.0f;
-      p.shifts = true; p.h_up = 10.0f * DEG; p.h_dn = 15.0f * DEG; p.r_read = 0.0f; p.t_cool = 20.0f;
-      p.h_avoid = 5.0f; p.c_lvl = 1.0f; p.badair_react = 3.0f; p.anticipate = false; p.cover = AiCover::match_only;
+      p.shifts = true; p.h_up = 10.0f * DEG; p.h_dn = 15.0f * DEG; p.t_cool = 20.0f;
+      p.h_avoid = 5.0f; p.c_lvl = 1.0f; p.badair_react = 3.0f; p.cover = true;
       p.drop_lead = 4.0f; p.route_margin = 0.02f; p.trend = true;
       break;
     case AiLevel::hard:
       p.e_start_lo = -0.3f; p.e_start_hi = 0.5f; p.spread = 0.35f; p.t_final = 22.0f; p.m_lay = 0.5f;
-      p.shifts = true; p.h_up = 5.0f * DEG; p.h_dn = 8.0f * DEG; p.r_read = 400.0f; p.t_cool = 12.0f;
-      p.h_avoid = 3.5f; p.c_lvl = 0.4f; p.badair_react = 2.0f; p.anticipate = true; p.cover = AiCover::all;
+      p.shifts = true; p.h_up = 5.0f * DEG; p.h_dn = 8.0f * DEG; p.t_cool = 12.0f;
+      p.h_avoid = 3.5f; p.c_lvl = 0.4f; p.badair_react = 2.0f; p.cover = true;
       p.drop_lead = 3.0f; p.route_margin = 0.006f; p.trend = true;
       break;
   }
@@ -142,7 +142,6 @@ const AiDebug& AiSkippers::debug(std::int32_t boat) const {
 
 void AiSkippers::prepare(const PerfData& perf) {
   (void)polar(&perf);
-  (void)shadow_class(&perf);
 }
 
 const AiPolar& AiSkippers::polar(const PerfData* perf) {
@@ -151,11 +150,6 @@ const AiPolar& AiSkippers::polar(const PerfData* perf) {
   return *it->second;
 }
 
-const ShadowClass& AiSkippers::shadow_class(const PerfData* perf) {
-  auto it = shadow_classes_.find(perf);
-  if (it == shadow_classes_.end()) it = shadow_classes_.emplace(perf, make_shadow_class(perf->dynamics.wind_shadow)).first;
-  return it->second;
-}
 
 namespace {
 
@@ -353,7 +347,7 @@ void helm(AiSkippers::Ctx& x, AiSkippers::Boat& a) {
 
 void AiSkippers::step(World& w) {
   const Race& race = w.race();
-  Ctx x{w, race, w.rules(), w.course(), 0u, 0.0f, 0.0f, false, {}, {}, {}, nullptr};
+  Ctx x{w, race, w.rules(), w.course(), 0u, 0.0f, 0.0f, false, {}, {}, nullptr};
   x.n = w.tick();
   x.now = static_cast<float>(w.tick()) * DT;
   x.created = w.race_created();
@@ -368,22 +362,8 @@ void AiSkippers::step(World& w) {
     }
   }
   x.r_hull.assign(nb, 0.0f);
-  x.snap.resize(nb);
   for (std::size_t j = 0; j < nb; ++j) {
-    const wm::Boat& b = w.boat(j);
-    for (const Vec2 v : b.perf().dynamics.collision.outline) x.r_hull[j] = max(x.r_hull[j], v_len(v));
-    const BoatState& s = b.state();
-    ShadowSource& src = x.snap[j];
-    src.cls = &shadow_class(&b.perf());
-    src.pos_x = s.pos_x;
-    src.pos_y = s.pos_y;
-    src.psi = s.psi;
-    src.aws = s.aws;
-    src.awd_from = s.awd_from;
-    src.awa = s.awa;
-    src.twa = s.twa;
-    src.spinnaker = b.sails().spinnaker_flying();
-    src.casts = w.setup().shadows && (!x.created || race.casts(j));
+    for (const Vec2 v : w.boat(j).perf().dynamics.collision.outline) x.r_hull[j] = max(x.r_hull[j], v_len(v));
   }
   // ai.md §1: the fleet decides at 10 Hz, half of it on each tick (boat index parity).
   const bool decide_tick = (x.n % 2u) == 0u;

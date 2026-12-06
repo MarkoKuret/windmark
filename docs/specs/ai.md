@@ -15,8 +15,7 @@ rules information from the rules engine records (`rules.md` §11); wind from `wi
 - **Same boat, same controls.** The AI steers with the tiller and trims with the sheets through the input frame.
   Its boat uses the normal physics. The only physical difference is the level's `performance_scale` (§13).
 - **Same information.** The AI reads its own boat's instruments, the positions and motion of the other boats, the
-  course, the rules engine's published verdicts, and the wind at its own boat. Hard may also "read the
-  water" (sample the present clean wind within a radius, §3.3), which a human does by looking at the puffs. No AI
+  course, the rules engine's published verdicts, and the wind at its own boat. No AI
   evaluates the wind at a future time or reads the race-wide `global_from` / `dir_offset` (`wind.md` §9 allows it
   technically; Windmark's AI does not, so it knows no more than a good sailor could see), and no AI reads another
   boat's inputs. Two things a sailor knows before the gun it may use: the **tidal stream** (`wind.md` §7: the current
@@ -84,9 +83,6 @@ OCS, penalties, deadline), rules records involving the boat.
 - Shift `Δ = wrap_pi(TWD_f,5s − TWD_ref)`, with `TWD_f,5s` a 5 s average (positive = clockwise veer).
 - Deficit `d = 1 − wind_speed / wind_speed_clean` (unsmoothed values; 0 = clean air), then smoothed 2 s. This is
   the shadow loss `l` of `wind_shadow.md` §5.
-- Reading the water (Hard): `wind_clean(x, y, t_n)` at sample points on the two candidate tracks (current tack
-  and other tack) at 100, 200, …, `R_read` m ahead (§13), at the present tick only, once a second: on the boat's
-  decision ticks with `(n + i) mod 20 = 0` (boat index `i`, §1).
 
 ### 3.4 Others
 
@@ -118,6 +114,10 @@ ground points at it: `ψ = compass(R − c) − wrap_pi(cog − ψ)` with the pr
 the leeway of a sailing boat into the polar, `boat.md` §6.4, so with way on the drift is the current alone). The
 correction is solved for the speed she will make on that course, her own and at least `0.8 ×` the polar speed: a
 slow boat's own speed would turn the heading into the wind and keep her slow. Sail: `best_sail` for the present TWA.
+When that course lies on the other tack through the wind (a boat past the layline, where the leg has turned into a
+reach), a racing boat with way on (≥ 0.6 × the polar speed) **tacks** (tactic `Layline`, the checks of §4.4 for a
+forced tack); she never loops the long way round or turns through the wind on the helm alone (WM-091). Only before
+her start, returning after OCS, slow or finished does she go the other way round, through a gybe.
 
 ### 4.3 Beating and running: headings, laylines, tack points
 
@@ -151,15 +151,13 @@ or obstruction triggers), and the tack is legal and safe (§7.3).
    `Δ · sgn(wrap_pi(ψ_t − compass(R − c))) > 0` with `|Δ| ≥ h_up` (beat) or `h_dn` (run, §13), and that has held for
    6 s; the other tack must not overstand (its COG ray must still intersect the current tack's layline, i.e. it is
    not already past it). Easy does not play shifts.
-5. **Pressure** (Hard): the mean free wind speed sampled on the other tack's track (§3.3) is ≥ 12 % higher
-   than on the current track, for 10 s, and the other tack is not unfavoured by more than 3° of shift.
-6. **Stream and trend** (§4.7, all but Easy): the other tack first is the quicker route by the level's margin, three
+5. **Stream and trend** (§4.7, all but Easy): the other tack first is the quicker route by the level's margin, three
    evaluations in a row (tactic `Pressure`).
 
-While the present tack first is the quicker route (§4.7 "stay"), triggers 3 to 5 do not fire: the boat holds on to
+While the present tack first is the quicker route (§4.7 "stay"), triggers 3 and 4 do not fire: the boat holds on to
 the side that pays.
-7. **Bad air** (§8).
-8. **Cover** (§9). In a match race the leader's cover comes right after the layline, before triggers 3 to 7: it
+6. **Bad air** (§8).
+7. **Cover** (§9, match races). The leader's cover comes right after the layline, before triggers 3 to 6: it
    yields only to laylines and rules avoidance (§9), so a tack the leader makes to stay with the opponent is a
    cover, not a corridor or shift tack that happens to put her there.
 
@@ -197,7 +195,7 @@ stay                      while T_other − T_present > 3 s
 
 With a uniform current and no trend both routes take the same time (they are the two sides of one parallelogram):
 only a stream that differs across the course (stronger mid-channel, weaker inshore or over a bank) or a turning wind
-makes a side pay. The margin `m` is the level's (§13). The wind's own shifts are left to triggers 4 and 5.
+makes a side pay. The margin `m` is the level's (§13). The wind's own shifts are left to trigger 4.
 
 ## 5. The start
 
@@ -391,7 +389,10 @@ the other side when that is sailable on the present tack and the turn onto it ke
 predicted track below; close to the mark bearing away swings the bow into it) (the rounding then goes on round,
 §6.1: going round again costs less than a touch and its turn), and only when neither is possible pinches and lets
 fly (only with way on, faster than 0.5 m/s: nearly stopped at the mark it keeps its sails drawing so that it can
-steer away; and not while the stream sets her towards the mark, where slowing only lets it carry her onto it). The mark being
+steer away; not while the stream sets her towards the mark, where slowing only lets it carry her onto it; and not
+with the mark to leeward, where a slow boat's drift, `boat.md` §6.4, carries her onto it and leaves her stopped
+against it head to wind with no way to steer off: WM-228. With the mark to leeward she pinches with the sails
+drawing and keeps her way). The mark being
 rounded is also checked along the predicted track, not only the straight line: the planned heading sailed from here
 (the reaction time `t_r` of §6.1, then the turn at the radius law's full rate) for 4 s must keep the hull 0.3 m off
 the mark, or the rounding is re-planned on the nearest heading that does, turning away from the mark (from the side
@@ -474,9 +475,10 @@ buoy becomes blocked by 3 or more boats within `3·L`):
 ```
 score = distance to the buoy's tangent point / V
       + 2 s × (number of other boats within 4 L of that buoy and heading to it)
-      − 3 s × (next leg is a beat and rounding this buoy leaves the boat on the tack that is currently lifted
-               (|Δ| ≥ 3° in its favour) or on the side of the course with the stronger mean wind (Hard))
 ```
+
+(A bonus for the buoy that leaves the boat on the lifted tack was removed in WM-236: over 150 races it never
+changed a choice.)
 
 ## 7. Rules-aware sailing
 
@@ -534,6 +536,11 @@ predicted hull comes within `L` of hers (over the 6 s of §7.2) and closer than 
 tack that only keeps the present distance, such as the boat astern of two sailing a length apart on the same tack
 turning away behind the other, is not into her path: counting the gap the two already have would bar both from tacking
 until they drift apart, and at a layline both would sail on past it.
+The predicted hull of a tack or gybe must clear every course object by `0.3 m + 0.4 s × |v|`: the arc is only as
+good as the speed it assumes, and a boat slows through the turn so her arc tightens (a catamaran gybing at 8 m/s
+towards the pass point of a gate swept 3 m inside her predicted arc onto the buoy and stopped dead against it,
+running, where nothing frees her). A gybe is predicted as the helm sails it (§10): at `|v| / turn_radius_full`, at
+most 15°/s, so a fast boat's gybe is a wide arc; a tack at the radius of helm 0.6.
 Nor does it tack or gybe onto a heading that, sailed on from where the manoeuvre ends, runs at a course object within
 the object check's reach and clearance (§6.4; the buoys of the boat's next step excepted): the object check would
 then have to turn her across the object's bow or stern straight after the manoeuvre, too close to clear it.
@@ -566,18 +573,26 @@ anywhere (`rules.md` §9.3, §9.4). With a pending penalty the AI starts a turn 
   the turn's helm, a margin for the speed the turn loses), is at least `Z + r_mark + 1.3·R + 0.6·L` from those
   marks, and the next zone is more than 20 s of sailing (plus the circle) away. A fleet race has no zone condition;
 - boat speed ≥ 0.75 × target, and not within 5 s after a failed turn;
-- the turn's circle is clear of the other boats as they move: no hull within `0.5·L` of the circle over the next
-  6 s, each boat moved on her present course and speed with her drift (`rules.md` §3.1) (a boat coming up fast is in the way, one sailing away is
-  not; a boat taking a penalty must keep clear of all others, rule 21.2), and none within `3·L` ahead.
+- clear water: the turn itself, the hull turning at the turn's helm from here over the next 6 s, keeps the rules'
+  margin (`rules.md` §3.1) plus `0.5·L` from every boat moved on her present motion with her drift (a boat coming up
+  fast is in the way, one sailing away is not, and one across the circle has gone by the time she gets there; a boat
+  taking a penalty must keep clear of all others, rule 21.2), and none is within `3·L` ahead. In a fleet race she
+  turns either way: the other way when only that one is clear.
 
-From 45 s before the deadline (`rules.md` §9.4: the turn must be **completed** by then; a turn takes 10 to 25 s)
-it is **urgent**: only the zones (match), 0.4 × target speed and a hull inside the circle within the next 6 s hold
+It is **urgent** once the time left to the deadline (`rules.md` §9.4: the turn must be **completed** by then) is
+below `max(45 s, 2·T_360 + 10 s)`, `T_360 = 2π·R / max(|v|, 1 m/s)` the turn's own length at the present speed: a
+small keelboat's turn takes 10 to 15 s, a big boat's 30 to 50 s (wm21: 24 to 50 s measured, `ai dev: fixed helm
+360s`), and a big boat that waited for the whole circle to come clear in a crowd ran out of time. Urgent, the clear
+water test keeps only the rules' margin, without the half length and the boats ahead. Then only the zones (match),
+0.4 × target speed and that test hold
 it back. Direction: on a beat start by luffing into a tack (turn towards the wind), on a run start by bearing away
 into a gybe, on a reach turn towards the wind; in a match race the other way when only that keeps the circle out of
 the zones. Helm 0.8 of full (0.6 below 9 kn true wind, where a slammed turn stalls), sheets on auto-trim through the
 turn, downwind sail dropped first in more than 10 kn. The turn is kept up until the engine reports it served, through
 the tracker's resets; stopped for 4 s (in irons) it is given up and started again after 5 s of speed building, and
-so is a turn that enters a zone in a match race.
+so is a turn that enters a zone in a match race. A boat taking a penalty keeps clear of all others (rule 21.2): when
+the engine reports a boat she must keep clear of in `Warning` or `Breach`, or a contact within 2 s, she breaks the
+turn off, the keeping clear of §7.2 takes over, and the turn starts again from the top once the checks above pass.
 
 A pinned boat (§6.5) does not start a turn, and one in progress is given up: she gets off the object first.
 
@@ -614,11 +629,9 @@ behaviour triggers whatever the shadow's calibration.
     when there is clear water to windward;
   - run: gybe if the checks pass; otherwise head up 10° to cross out of the shadow cone on its edge;
   - reach: head up 10° if the boat to windward is the source, else bear away 10°.
-- **Anticipation**: when scoring a tack or gybe decision or the start spot, the AI adds
-  `5 s × d_pred / d_bad` to the option's cost, with `d_pred` the loss from `shadowed_wind(i, x, y)`
-  (`wind_shadow.md` §7) at the position 15 s ahead on that option (the other boats' present shadows, not moved:
-  the query uses the tick's snapshot).
-- Level: Easy only reacts after 6 s and never anticipates; Medium reacts after 3 s; Hard after 2 s and anticipates.
+- Level: Easy reacts after 6 s, Medium after 3 s, Hard after 2 s. (Hard also used to anticipate bad air when it scored a
+  tack, from the other boats' predicted shadows; removed in WM-236 with no measurable loss, and with it the per-tick
+  shadow snapshot it needed.)
 
 ## 9. Cover
 
@@ -629,10 +642,8 @@ behaviour triggers whatever the shadow's calibration.
   - **loose cover** (farther): stay between her and the mark: when she has been on the other tack for 10 s, tack.
   - On a run the leader gybes to stay between the trailing boat and the leeward mark and out of her shadow.
   - Cover yields to laylines (never overstand to cover) and to rules avoidance.
-- **Fleet**: when the AI is in the first three on the last beat (or on a beat to the finish), it loosely covers the
-  nearest boat behind it by `D` if that boat is within `10·L` of it along the axis. Also, on any beat, if the AI is
-  leading a group (no boat ahead within `8·L` on its side of the course) it does not split to the far side:
-  corridor half-width `W_c` is halved.
+- **Fleet races**: no cover. (Hard used to cover the nearest boat behind on the last beat and, leading a group, to halve
+  its corridor; removed in WM-236: over 150 mixed-level races Hard placed no better with it, 3.21 against 3.11.)
 
 ## 10. Manoeuvre execution
 
@@ -692,20 +703,19 @@ Three levels: **Easy**, **Medium** and **Hard** (owner decision, 2026-12-06: onl
 | `T_final` (s) | 35 | 30 | 22 |
 | Overstand margin `M_lay` | 3·L | 2·L | 0.5·L |
 | Shift thresholds `h_up` / `h_dn` | off | 10° / 15° | 5° / 8° |
-| Reading the water `R_read` | 0 | 0 | 400 m |
 | Tack cooldown `T_cool` | 30 s | 20 s | 12 s |
 | Keep-clear horizon `H_avoid` | 6 s | 5 s | 3.5 s |
 | Rounding clearance `c_lvl` | 1.5·B | 1.0·B | 0.4·B |
-| Bad-air reaction | 6 s, no anticipation | 3 s | 2 s, anticipates |
-| Covers | no | match only | yes |
+| Bad-air reaction | 6 s | 3 s | 2 s |
+| Covers (match races) | no | yes | yes |
 | Stream and trend margin `m` (§4.7) | off | 2 % | 0.6 % |
 
 - **Easy** is a club crew in a slower boat: late, cautious starts, wide roundings, no shift play. A newcomer can beat
   it once the boat handling is learned.
 - **Medium** sails the same boat as the player (`performance_scale` 1, as every human boat): sound starts, plays the
   big shifts and the stream. A player who sails cleanly and picks the shifts beats it.
-- **Hard** is a sharp crew 4 % quicker through the water: punctual starts, tight laylines and roundings, reads the
-  puffs, covers. Only a very good race beats it.
+- **Hard** is a sharp crew 4 % quicker through the water: punctual starts, tight laylines and roundings, plays the
+  small shifts, covers in a match. Only a very good race beats it.
 - The rows are the old Easy, Intermediate and Pro rows unchanged (the two in between were too close to tell apart:
   Expert's speed was 1.025 against Pro's 1.04, its other rows halfway between; a fourth step added choice without a
   difference a player could feel). **Old values map** to the new levels: 0 (Easy) → Easy, 1 (Intermediate) →
@@ -729,7 +739,8 @@ with an "AI" mark. The AI takes over the current state as is (including pending 
 ## 15. Telemetry and tests
 
 Every AI records per race: tacks, gybes, penalties received, OCS, tactic activations by kind
-(`None, Start, Rounding, KeepClear, Emergency, BadAir, Cover, Shift, Pressure, Layline, Corridor, PenaltyTurn, Land`),
+(`None, Start, Rounding, KeepClear, Emergency, BadAir, Cover, Shift, Pressure, Layline, Corridor, PenaltyTurn, Land`;
+`Pressure` now marks the stream and trend trigger of §4.7),
 time stuck (speed < 0.3 m/s for > 5 s after the start), and the minimum hull gap to any boat.
 
 Headless acceptance tests (on the default course, 10 AI boats at Medium unless said, 5 seeds):

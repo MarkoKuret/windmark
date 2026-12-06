@@ -10,6 +10,9 @@ namespace wm::ai_detail {
 using AB = AiSkippers::Boat;
 using AC = AiSkippers::Ctx;
 
+// §10: a gybe turns at most at this rate (the helm's turn rate limit through the gybe).
+inline constexpr float kGybeRate = 15.0f * DEG;
+
 // One AI boat as seen in one decision.
 struct Me {
   const wm::Boat& b;
@@ -55,7 +58,7 @@ bool request_gybe(AC& x, AB& a, const Me& m, AiTactic why, bool forced);
 bool into_rounding_mark(const AB& a, const Me& m, float psi);
 
 // Beat or run towards R on the laylines (§4.3, §4.4). `mlay` in hull lengths; `triggers` enables the tactical
-// triggers (corridor, shift, pressure, bad air, cover).
+// triggers (corridor, shift, stream and trend, cover).
 void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool triggers);
 // Sail to a point: beat on laylines when it is upwind, else straight (current corrected).
 void sail_to_point(AC& x, AB& a, const Me& m, Vec2 p);
@@ -71,8 +74,8 @@ void prestart(AC& x, AB& a, const Me& m);
 void after_gun(AC& x, AB& a, const Me& m);
 void hover(AC& x, AB& a, const Me& m, Vec2 S, bool may_loop);
 // Race time to reach `spot` from the present state along ψ_app (§5.5).
-float time_to_spot(const AB& a, const Me& m, Vec2 spot, float psi_app);
-float time_to_spot_go(const AB& a, const Me& m, Vec2 spot);
+float time_to_spot(const Me& m, Vec2 spot);
+float time_to_spot_go(const Me& m, Vec2 spot);
 
 // Rules (§7): ai_rules.cpp.
 // §7.3: false if the manoeuvre onto `psi_new` would leave a boat within 5 L without escape or tacks into the path
@@ -87,12 +90,12 @@ bool holding_course(AC& x, AB& a, const Me& m);
 // side they are on (`skip_mark`: the mark being rounded, which the rounding circle keeps clear). True when it turned
 // the heading for one.
 bool avoid_objects(AC& x, AB& a, const Me& m, std::int32_t skip_mark);
+// §7.6 a penalty turn in direction `dir` (+1 clockwise) at helm `h`: the first boat whose hull comes within the rules'
+// margin plus `extra` of the turning hull over the next 6 s (each boat on her present motion), -1 when none does.
+std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir, float h, float extra);
 // §6.5 pinned on an object: the escape, when it runs (ai_course.cpp).
 void pinned_escape(AC& x, AB& a, const Me& m);
 // §4.6 land, obstacles and the race area: true (and the escape set) when the boat must turn away.
 bool land_check(AC& x, AB& a, const Me& m);
-
-// Anticipated wind deficit at a point from the tick's shadow snapshot (§8 anticipation).
-float predicted_deficit(AC& x, const AB& a, Vec2 p);
 
 }  // namespace wm::ai_detail

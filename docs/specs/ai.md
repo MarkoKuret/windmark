@@ -926,6 +926,60 @@ run lists the pinned episodes to probe), and `AI_SNAP=<dir>` resumes a race the 
 snapshot and the skippers' block, `world.bin` and `ai.bin`, boat 0 the player) instead of creating one, so a
 failure seen in the game scene is replayed in the core.
 
+**Three levels, every class, and the rework of WM-236 (2026-12-06).** Measurements before WM-236 above name the four
+old levels (Easy, Intermediate, Expert, Pro); Intermediate is now Medium and Pro is Hard (§13). The sweep `AI_REL`
+now covers every class (`fleet<c>`: ten boats of class `wm<c>`, the three levels in turn) and prints the penalties by
+rule and the mean place by level; `big` is 16 Medium wm7, `match7` / `match12` two Hard boats, the venues ten boats
+of the three levels in turn (`AI_VENUE=<venue> AI_MIXED=1`). 200 races each, main (with the levels mapped: Easy,
+Intermediate, Pro) → this branch:
+
+| run (200 races each) | finished | DNF | DSQ | races with a boat pinned > 30 s | contacts/race | penalties/race | mark touches/race |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fleet7` | 97.8 → 98.3 % | 2 → 0 | 42 → 33 | 4 → 1 | 6.35 → 6.24 | 4.12 → 4.41 | 0.65 → 0.71 |
+| `fleet9` | 94.0 → 97.7 % | 5 → 3 | 116 → 44 | 3 → 0 | 3.86 → 3.93 | 4.51 → 4.57 | 0.52 → 0.53 |
+| `fleet10` | 94.3 → 96.4 % | 6 → 1 | 107 → 71 | 4 → 5 | 6.22 → 6.18 | 5.37 → 5.49 | 0.68 → 0.76 |
+| `fleet12` | 92.5 → 94.9 % | 10 → 7 | 141 → 95 | 3 → 9 | 6.17 → 6.75 | 5.62 → 6.62 | 0.61 → 0.78 |
+| `fleet16` | 87.8 → 91.5 % | 25 → 12 | 218 → 158 | 1 → 6 | 10.39 → 10.82 | 7.50 → 8.52 | 0.61 → 0.74 |
+| `fleet21` | 61.7 → 77.0 % | 17 → 26 | 749 → 434 | 2 → 1 | 11.37 → 12.93 | 10.23 → 12.69 | 0.29 → 0.75 |
+| `fleetc` | 95.5 → 96.3 % | 16 → 11 | 75 → 63 | 29 → 17 | 11.79 → 11.06 | 5.93 → 5.20 | 1.50 → 1.28 |
+| `mixed` | 94.9 → 96.7 % | 13 → 10 | 89 → 57 | 4 → 4 | 5.20 → 5.28 | 4.33 → 4.46 | 0.54 → 0.58 |
+| `big` | 92.8 → 94.0 % | 3 → 1 | 226 → 191 | 8 → 5 | 8.14 → 8.23 | 11.15 → 11.79 | 1.63 → 1.41 |
+| `match7` | 99.0 → 100.0 % | 1 → 0 | 3 → 0 | 0 → 0 | 0.13 → 0.13 | 0.56 → 0.44 | 0.37 → 0.23 |
+| `match12` | 98.5 → 97.8 % | 4 → 6 | 2 → 3 | 0 → 0 | 0.27 → 0.16 | 0.68 → 0.52 | 0.49 → 0.42 |
+| Solent flood | 99.1 → 99.5 % | 1 → 0 | 17 → 11 | 1 → 5 | 3.62 → 3.75 | 2.27 → 2.74 | – |
+| Solent ebb | 99.1 → 98.8 % | 0 → 0 | 18 → 24 | 10 → 12 | 5.04 → 4.70 | 4.18 → 3.86 | – |
+| Solent slack | 99.5 → 99.2 % | 0 → 0 | 11 → 16 | 2 → 3 | 4.81 → 4.51 | 3.65 → 3.45 | – |
+| Fremantle | 98.5 → 99.2 % | 0 → 1 | 29 → 15 | 2 → 4 | 7.73 → 7.20 | 4.66 → 4.03 | – |
+
+What changed, by cause found in the traces:
+
+- **Big boats' penalties** (wm21, wm16): most disqualifications were penalties never turned in time (`44.2-late`):
+  a wm21's 360 takes 24 to 50 s, the turn waited for the whole circle to come clear of a fleet of 21 m boats, and the
+  urgent phase began only 45 s before the deadline. Urgency now follows the boat's own turn time, the clear-water
+  test is the turn's own track, either direction counts in a fleet, a turn breaks off when it would foul (rule 21.2)
+  and never starts from rest or beside a mark (§7.6). wm21 finishes 61.7 → 77.0 %; it still collects many penalties
+  (most by rule 21.2 and 10/11 in the crowd) and the extra boats still racing reach the time limit more often (DNF).
+- **Catamaran on the gate**: a layline gybe at 8 m/s was predicted on a tighter, faster arc than the helm sails, so
+  the boat swept onto the gate buoy and stopped dead, running, where no control frees her. Gybe arcs are now
+  predicted at the gybe's rate and manoeuvres keep a speed-scaled clearance from course objects (§7.3).
+- **WM-228** (stopped head to wind with the mark on the lee bow): the "pinch and let fly" fallback held her at
+  0.5 m/s beside the mark until the drift put her on it; no let fly with the mark to leeward (§6.4). The `ai_races`
+  fleet passes again (stuck ≤ 15 s on seeds 1 to 5, was 670 s).
+- **WM-091**: a racing boat past the layline whose leg turned into a reach tacks instead of looping (§4.2).
+- **Removed** (measured over 150 mixed-level wm7 races each, Hard's mean place with the feature on 3.21, off:
+  reading the water 3.10, bad-air anticipation 3.16, fleet cover 3.11; the gate's lifted-tack bonus never changed a
+  choice): reading the water, anticipation (and with it the per-tick shadow snapshot the skippers built for every
+  boat), fleet cover and the gate bonus. The match-race cover stays.
+- **Tried and dropped**: a stricter progress test and a stream-first order for the pinned escape (§6.5): measured,
+  more boats stayed pinned in the tide (Fremantle 7 → 12, Solent flood 5 → 7 races), so the escape is as before.
+
+**Open** (AC: no boat pinned over 30 s is not met): about one race in thirty still has a boat pinned for more than
+30 s: 72 races of 3000 against 73 before (fewer with the catamaran, more with wm12 and wm16 and in the tide). The
+traces show two physical traps the AI cannot leave once in them: a boat stopped against a buoy with the wind or a
+stream pressing her onto it (no way, so no steering, and the mark's contact friction, `collisions.md` §4, eats any
+drive along it; every fixed control was probed for 60 s, `AI_PIN`, without moving her), and a boat stopped head to
+wind with the mark on her lee bow. Whether a buoy should be so sticky is a physics question for the owner.
+
 ## 16. The skippers' memory in a snapshot
 
 `conventions.md` §9.1 leaves the memory of the step-2 controllers out of the world snapshot and out of the tick
@@ -934,7 +988,7 @@ themselves and serialise it as a **block of their own**, taken at the same momen
 ticks) and stored or sent next to it:
 
 ```
-uint32 magic 0x49414D57 ("WMAI"), uint32 version = 4
+uint32 magic 0x49414D57 ("WMAI"), uint32 version = 5
 uint32 tick (the world's next tick), uint64 race_seed, uint32 boat count of the world
 list   AI boats, in the order they were added:
   int32 boat index

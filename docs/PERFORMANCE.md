@@ -392,6 +392,28 @@ quiet M5 (the audit's numbers above were taken on a busier machine), µs per tic
 Without AI, racing: 16 boats 201 to 77 µs mean, 24 boats 307 to 121. Seeds 3, 11 and 21 at 16 boats: racing max
 631 to 851 µs.
 
+### AI skippers alone after WM-236 (2026-12-06)
+
+Same method (`AI_REL=<kind> AI_SEEDS=1,10`, Release, M5, one process at a time), main before WM-236 against the
+branch; `big` is 16 Medium wm7, `bigmix` 16 boats of the three levels and both classes, `fleet21` ten wm21 (the
+largest class). The two builds race different races (the decisions changed), so a few per cent either way is the
+races, not the code:
+
+| Fleet | Build | Mean | p50 | p99 | p99.9 | Max |
+| --- | --- | --- | --- | --- | --- | --- |
+| big | main | 12.4 to 12.7 | 5.3 | 137 to 140 | 284 to 289 | 604 to 749 |
+| | WM-236 | 13.1 | 5.5 | 132 | 279 | 5,620 (one tick) |
+| bigmix | main | 10.8 to 11.1 | 5.3 to 5.5 | 119 to 121 | 286 to 290 | 797 to 799 |
+| | WM-236 | 12.3 | 5.5 | 137 | 275 | 782 |
+| fleet21 | main | 11.0 to 11.6 | 2.8 to 3.0 | 199 to 211 | 377 to 405 | 809 to 940 |
+| | WM-236 | 11.9 | 3.0 | 213 | 409 | 1,104 |
+
+The removed tactics (reading the water, bad-air anticipation with the per-tick shadow snapshot of every boat) paid
+for the new checks (manoeuvre arcs against course objects, the penalty turn's own track against the boats around,
+twice a second). The cost is where it was: about 12 µs per tick for 16 boats on average. Single decisions of a big
+boat in a crowd still take several milliseconds now and then (the keep-clear candidates against every hull near
+her; 10 ms seen once in 2.2 million ticks of wm21, 5.6 ms once for `big`): above the 2 ms per tick of `ai.md` §1.
+
 ### AI skippers alone, 16 boats (WM-130, 2026-10-15)
 
 The skippers' step timed on its own every tick from the warning signal to the close (`AI_REL=big|bigmix

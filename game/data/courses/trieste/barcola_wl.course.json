@@ -30,6 +30,6 @@
   ],
   "race": { "type": "fleet", "sequence": "3-2-1-0", "prep_flag": "I", "target_duration": 900, "zone_lengths": 3 },
   "display": {
-    "labels": { "w": "Windward", "off": "Offset", "g1": "Gate 1", "g2": "Gate 2", "fb": "Finish", "fp": "Finish pin" }
+    "labels": { "w": "Windward", "off": "Offset mark", "g1": "Gate 1", "g2": "Gate 2", "fb": "Finish", "fp": "Finish pin" }
   }
 }

@@ -6,7 +6,9 @@ extends RefCounted
 ## saved and this one dropped (captions, the voice volume, the stick curve, the sheet key rate, the four hold or
 ## toggle keys, the per-camera inversions, the smooth switch) is ignored on load and not written again.
 
-const VERSION := 1
+## 2: the frame rate limit has a device default (menus.md §3); a version 1 file with the limit off takes it once,
+## and its render scale (no row since 2026-11-10) goes back to the device's
+const VERSION := 2
 const DEFAULT_PATH := "user://settings.cfg"
 
 ## where current() loads from and save() writes to (tests point it elsewhere)
@@ -51,7 +53,7 @@ var fullscreen := false
 ## the window mode was set this run (apply_display): after that only a display or capture change sets it
 var _mode_set := false
 var vsync := true
-## frames per second, 0 = no limit
+## frames per second, 0 = no limit (the device default is 60 on laptop-class GPUs, menus.md §3)
 var fps_limit := 0
 ## the capture preset (menus.md §3): "off", or "portrait" (a 1080 x 1920 window, the HUD's portrait layout).
 ## Session only: not in FIELDS, so never saved or loaded; every run starts with it off.
@@ -110,6 +112,8 @@ static var aa_override := ""
 ## this run only, not saved (sail test `--quality=L|M|H`, `--no-vsync`): -1 keeps the setting
 static var quality_override := -1
 static var vsync_override := -1
+## this run only (sail test `--fps-limit=N`, 0 none): -1 keeps the setting
+static var fps_limit_override := -1
 static var _resize_hooked: Window = null
 ## the window's size before the capture preset resized it (put back when it is turned off); zero when not resized
 static var _size_before := Vector2i.ZERO
@@ -140,6 +144,11 @@ enum Gpu { UNKNOWN, DISCRETE, INTEGRATED, APPLE, STEAM_DECK }
 
 ## the render scale an integrated GPU starts on
 const INTEGRATED_RENDER_SCALE := 0.67
+## the frame rate limit a laptop-class GPU (Apple, integrated, Steam Deck) starts on (menus.md §3, WM-240): a 120 Hz
+## ProMotion screen with vsync alone draws twice the frames
+const LAPTOP_FPS_LIMIT := 60
+## at most this many frames a second while the window does not have the focus (menus.md §3 In the background)
+const BACKGROUND_FPS := 30
 ## tests: a Gpu value replaces the detection (-1 detects)
 static var gpu_override := -1
 
@@ -196,15 +205,17 @@ static func detect_gpu() -> Gpu:
 
 ## The graphics a first start picks for an adapter class (menus.md §3): integrated GPUs tier L at 67 % with FXAA
 ## (PERFORMANCE.md G5: SMAA's three passes are estimated at 1.5 to 3 ms on an Intel UHD 620 at 1080p), the Steam
-## Deck tier L at Auto (native on its screen) with SMAA, everything else the plain defaults (tier M, Auto, SMAA).
+## Deck tier L at Auto (native on its screen) with SMAA, everything else the plain defaults (tier M, Auto, SMAA);
+## Apple, integrated and the Steam Deck a 60 fps limit, discrete and unknown none.
 static func device_graphics(gpu: Gpu) -> Dictionary:
+	var fps := LAPTOP_FPS_LIMIT if gpu in [Gpu.APPLE, Gpu.INTEGRATED, Gpu.STEAM_DECK] else 0
 	match gpu:
 		Gpu.INTEGRATED:
-			return {"quality": SeaQuality.Tier.L, "render_scale": INTEGRATED_RENDER_SCALE, "aa": "fxaa"}
+			return {"quality": SeaQuality.Tier.L, "render_scale": INTEGRATED_RENDER_SCALE, "aa": "fxaa", "fps_limit": fps}
 		Gpu.STEAM_DECK:
-			return {"quality": SeaQuality.Tier.L, "render_scale": 0.0, "aa": "smaa"}
+			return {"quality": SeaQuality.Tier.L, "render_scale": 0.0, "aa": "smaa", "fps_limit": fps}
 	var d := Settings.new()
-	return {"quality": d.quality, "render_scale": d.render_scale, "aa": d.aa}
+	return {"quality": d.quality, "render_scale": d.render_scale, "aa": d.aa, "fps_limit": fps}
 
 
 func apply_device_defaults(gpu: Gpu) -> void:
@@ -212,6 +223,7 @@ func apply_device_defaults(gpu: Gpu) -> void:
 	quality = g["quality"]
 	render_scale = g["render_scale"]
 	aa = g["aa"]
+	fps_limit = g["fps_limit"]
 
 
 ## The defaults for this device: Settings.new() with the device's graphics (Reset section, the first-launch Skip).
@@ -304,6 +316,7 @@ func load_file(p := "") -> Error:
 	var err := cf.load(p)
 	if err != OK:
 		return err
+	var version: int = cf.get_value("settings", "version", 1)
 	var d := {}
 	for section in FIELDS:
 		var s := {}
@@ -312,6 +325,13 @@ func load_file(p := "") -> Error:
 				s[f] = cf.get_value(section, f)
 		d[section] = s
 	from_dict(d)
+	if version < 2:
+		# menus.md §3: off was the only default before version 2, so it takes the device's limit once; the render
+		# scale has no row since 2026-11-10, so a version 1 value (the old row's) goes back to the device's
+		var g := device_graphics(detect_gpu())
+		if fps_limit == 0:
+			fps_limit = g["fps_limit"]
+		render_scale = g["render_scale"]
 	return OK
 
 
@@ -389,9 +409,10 @@ func apply_sea(sea: Sea, sky: SkyRig = null) -> void:
 ## mode is the player's (menus.md §3): it is set at the first call (the game's start) and when `set_mode` is true (the
 ## display or capture setting changed), never on a scene change.
 func apply_display(win: Window, set_mode := false) -> void:
-	Engine.max_fps = fps_limit
+	set_max_fps(effective_fps_limit())
 	if win == null:
 		return
+	hook_focus(win)
 	win.content_scale_factor = ui_scale
 	apply_render_scale(win)
 	if DisplayServer.get_name() == "headless":
@@ -404,6 +425,56 @@ func apply_display(win: Window, set_mode := false) -> void:
 		apply_capture(win)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if (vsync if vsync_override < 0 else vsync_override == 1)
 		else DisplayServer.VSYNC_DISABLED)
+
+
+## the frame rate cap a scene asked for (0 none), before the background cap; the window has no focus
+static var _wanted_fps := 0
+static var background := false
+static var _focus_hooked: Window = null
+
+
+## Engine.max_fps to `cap` (0 = none), at most BACKGROUND_FPS while the window has no focus (menus.md §3 In the
+## background). Everything that sets the frame rate cap goes through here (the display settings, the menu stage).
+static func set_max_fps(cap: int) -> void:
+	_wanted_fps = maxi(cap, 0)
+	Engine.max_fps = background_cap(_wanted_fps) if background else _wanted_fps
+
+
+## The cap while the window has no focus for a wanted cap (0 = none): BACKGROUND_FPS, or the lower wanted one.
+static func background_cap(cap: int) -> int:
+	return BACKGROUND_FPS if cap <= 0 else mini(cap, BACKGROUND_FPS)
+
+
+## The window losing or taking the focus lowers or restores the frame rate cap (not headless).
+static func hook_focus(win: Window) -> void:
+	if win == null or _focus_hooked == win or DisplayServer.get_name() == "headless":
+		return
+	if is_instance_valid(_focus_hooked):
+		if _focus_hooked.focus_exited.is_connected(_focus_lost):
+			_focus_hooked.focus_exited.disconnect(_focus_lost)
+		if _focus_hooked.focus_entered.is_connected(_focus_back):
+			_focus_hooked.focus_entered.disconnect(_focus_back)
+	win.focus_exited.connect(_focus_lost)
+	win.focus_entered.connect(_focus_back)
+	_focus_hooked = win
+
+
+static func _focus_lost() -> void:
+	set_background(true)
+
+
+static func _focus_back() -> void:
+	set_background(false)
+
+
+static func set_background(on: bool) -> void:
+	background = on
+	set_max_fps(_wanted_fps)
+
+
+## The frame rate limit in effect: the command line's `--fps-limit` over the setting.
+func effective_fps_limit() -> int:
+	return fps_limit if fps_limit_override < 0 else fps_limit_override
 
 
 ## The capture preset on the window (menus.md §3): Portrait sizes it to 1080 x 1920 (or the largest 9:16 that

@@ -459,6 +459,11 @@ float wm_caps_intensity(vec2 xl, float px, float expo, float wind) {
 // The whitecaps on a shaded surface (after wm_surface): xl camera-relative position, px pixel footprint (m), expo
 // the exposure, dist the horizontal distance to the camera, n_geo the geometric normal.
 void wm_apply_caps(inout WmSurface S, vec2 xl, float px, float expo, float dist, vec3 n_geo) {
+	// whitecaps off (Sea.whitecaps false uploads the thresholds as 1e3, so no crest can break): nothing to draw, and
+	// skipping here saves the three crest sums per pixel the field and the residual foam would take (WM-240)
+	if (caps_thr.x >= 999.0) {
+		return;
+	}
 	float fade = 1.0 - smoothstep(1200.0, 2500.0, dist);
 	if (fade <= 0.0) {
 		return;

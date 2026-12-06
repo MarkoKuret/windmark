@@ -253,7 +253,10 @@ blotches that popped on and off and slid over the waves; it was removed on 2026-
 
 **Off by default** (owner, 2026-10-05): in play the caps read as too many and as a uniform, repeating pattern,
 worst from the helicopter camera, so the game draws none until a version that is sparse and non-repeating at every
-camera height is approved. The look panel and `--caps=on` still turn the mechanism below on for judging it.
+camera height is approved. The look panel and `--caps=on` still turn the mechanism below on for judging it. Off costs
+nothing: the sea shader leaves the whitecap step at once when the thresholds are the off value (1e3); before WM-240 it still
+ran the three crest sums per pixel above 10 kn and drew nothing, about as much again as the rest of the sea's own
+shading (offline proxy, `tests/water_cost.py`).
 
 **Why the first version read as too many** (2026-10-15): its threshold let about a fifth of the water (22 % at 25 kn)
 carry some foam, as faint lace over wide patches; the mean opacity matched the measured cover, but the eye counts the

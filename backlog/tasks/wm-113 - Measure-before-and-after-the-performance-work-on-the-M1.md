@@ -4,10 +4,9 @@ title: 'Measure: before and after the performance work on the M1'
 status: To Do
 assignee: []
 created_date: '2026-10-06 10:56'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 18:06'
 labels:
   - performance
-  - beta
 dependencies: []
 priority: medium
 ordinal: 150000
@@ -24,3 +23,9 @@ Compare tags perf-before and perf-after on the owner's M1 MacBook. Steps in docs
 - [ ] #1 Both tags built and run on the M1 with the same settings
 - [ ] #2 Before/after table (fps, main_ms, draws; start and leg; tiers M and L) added to docs/PERFORMANCE.md
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 (WM-240): the M5 numbers and the windowed per-feature plan (tests/perf_matrix.py --window) are in PERFORMANCE.md 'Graphics cost on the M5'; the same script with --fps-limit=0 serves this M1 comparison.
+<!-- SECTION:NOTES:END -->

@@ -478,7 +478,7 @@ func _apply_setup() -> void:
 ## `--seed=<n>` (0: from the clock), `--livery=<id>` (the player's livery),
 ## `--wind=<kn>`, `--wind-from=<deg>`,
 ## `--fake` (FakeSim), `--core`; measuring (hud.md §17): `--perf` (the frame-time overlay), `--perf-log=PATH`,
-## `--perf-seconds=N`, `--upscaler=fsr|bilinear|metalfx`, `--no-vsync`,
+## `--perf-seconds=N`, `--upscaler=fsr|bilinear|metalfx`, `--no-vsync`, `--fps-limit=N` (0 none),
 ## `--shadow-splits=0|1|2|4`, `--shadow-atlas=N`, `--shadow-distance=M`, `--shadow-soft=0..5`, `--no-wake-buffer`,
 ## `--sea-grid=RINGSxSEGMENTS`, `--water-shader=l|m|h` and `--no-hud` (this run only, not saved);
 ## `--scenario=<id>` (a rules scenario of game/data/scenarios, or a .scenario.json path; race.md §14);
@@ -546,6 +546,8 @@ func _user_args() -> void:
 			Settings.upscaler_override = a.trim_prefix("--upscaler=").to_lower()
 		elif a == "--no-vsync":
 			Settings.vsync_override = 0
+		elif a.begins_with("--fps-limit="):
+			Settings.fps_limit_override = maxi(a.trim_prefix("--fps-limit=").to_int(), 0)
 		elif a.begins_with("--shadow-splits="):
 			SeaQuality.overrides["shadow_splits"] = a.trim_prefix("--shadow-splits=").to_int()
 		elif a.begins_with("--shadow-atlas="):

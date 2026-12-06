@@ -375,7 +375,7 @@ game has the setting and is saved when the settings screen closes, to one file p
 | HUD | assist preset (Full, Standard, Minimal; online lobbies may force a lower one), instruments (Auto, Glance, Race, Data: the density of `hud.md` §16.1; Auto picks the device default, the `hud_density` key stores its choice here) |
 | Graphics | quality (Low, Medium, High: the tiers of `water_render.md` §7, default Medium or the device default, below), display (windowed, fullscreen) |
 | Audio | master, effects, signals (the race signals; the hails too once online play has them, `controls.md` §2), ambience, interface volumes, 0 to 100 % (default 100 %, master 80 %) |
-| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144), capture preset (Off, Portrait 9:16; below); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
+| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144; default off or the device default, below), capture preset (Off, Portrait 9:16; below); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
 
 **No row** (owner, 2026-11-10: a player should not have to know what they are): the **render scale** stays on
 Auto (below; the device default at the first start, Reset section in Advanced puts that back) and the **onboard
@@ -396,19 +396,22 @@ next save drops them (unknown keys are ignored on load).
 see Window mode). Its help line is `Back to the defaults.` (Advanced: `Back to the defaults, the key bindings too.`; Graphics: `Back to this computer's defaults. The display stays.`).
 
 **Device defaults** (WM-101, `PERFORMANCE.md` G1 and G5). At the first start (no settings file) the game picks
-quality, render scale and anti-aliasing from the graphics adapter, so a cheap laptop starts on a frame rate it can
-hold; the player can change quality and anti-aliasing at once (the render scale has no row, above). The adapter's name and vendor (`RenderingServer.get_video_adapter_name()` and `_vendor()`) and the
+quality, render scale, anti-aliasing and the frame rate limit from the graphics adapter, so a cheap laptop starts on a
+frame rate it can hold and a laptop does not draw twice the frames its player needs (a MacBook Pro's ProMotion screen
+runs at 120 Hz, so with vsync and no limit the game drew 120 frames a second, double the GPU and CPU work of 60:
+WM-240, `PERFORMANCE.md` "Graphics cost on the M5"); the player can change quality, anti-aliasing and the limit at once
+(the render scale has no row, above). The adapter's name and vendor (`RenderingServer.get_video_adapter_name()` and `_vendor()`) and the
 RenderingDevice's device type (integrated, discrete, CPU; none on the Compatibility renderer) are read once:
 
-| adapter | examples | quality | render scale | anti-aliasing |
-| --- | --- | --- | --- | --- |
-| Steam Deck (the `SteamDeck` environment variable Steam sets, or an AMD Custom GPU 0405 / 0932, VanGogh or Sephiroth) | | Low | Auto (native on its 1280 × 800 screen) | SMAA |
-| Apple (Apple silicon: the adapter name says Apple) | Apple M1 to M5 | Medium | Auto | SMAA |
-| integrated Intel (any Intel but an Arc A or B card) | Intel UHD 620, Iris Xe, HD Graphics, Arc Graphics (Core Ultra) | Low | 67 % | FXAA |
-| integrated AMD (a Radeon whose name ends in `Graphics`, or a number with M or S and no RX or Pro) | Radeon Graphics, Radeon Vega 8 Graphics, Radeon RX Vega 10 Graphics, Radeon 780M | Low | 67 % | FXAA |
-| other integrated or software (Adreno, Mali, PowerVR, llvmpipe, SwiftShader, Microsoft Basic Render, or device type integrated or CPU) | | Low | 67 % | FXAA |
-| discrete (NVIDIA, AMD RX or Pro, Intel Arc A or B, or device type discrete) | GeForce RTX 3060, Radeon RX 6600 | Medium | Auto | SMAA |
-| unknown (headless, no name) | | Medium | Auto | SMAA |
+| adapter | examples | quality | render scale | anti-aliasing | frame rate limit |
+| --- | --- | --- | --- | --- | --- |
+| Steam Deck (the `SteamDeck` environment variable Steam sets, or an AMD Custom GPU 0405 / 0932, VanGogh or Sephiroth) | | Low | Auto (native on its 1280 × 800 screen) | SMAA | 60 |
+| Apple (Apple silicon: the adapter name says Apple) | Apple M1 to M5 | Medium | Auto | SMAA | 60 |
+| integrated Intel (any Intel but an Arc A or B card) | Intel UHD 620, Iris Xe, HD Graphics, Arc Graphics (Core Ultra) | Low | 67 % | FXAA | 60 |
+| integrated AMD (a Radeon whose name ends in `Graphics`, or a number with M or S and no RX or Pro) | Radeon Graphics, Radeon Vega 8 Graphics, Radeon RX Vega 10 Graphics, Radeon 780M | Low | 67 % | FXAA | 60 |
+| other integrated or software (Adreno, Mali, PowerVR, llvmpipe, SwiftShader, Microsoft Basic Render, or device type integrated or CPU) | | Low | 67 % | FXAA | 60 |
+| discrete (NVIDIA, AMD RX or Pro, Intel Arc A or B, or device type discrete) | GeForce RTX 3060, Radeon RX 6600 | Medium | Auto | SMAA | off |
+| unknown (headless, no name) | | Medium | Auto | SMAA | off |
 
 FXAA on the integrated classes (2026-10-18, `PERFORMANCE.md` G5): SMAA's three passes are estimated at 1.5 to 3 ms on
 an Intel UHD 620 at 1080p against 0.3 to 0.5 ms for FXAA, and nobody here has such a laptop to measure on; the Steam
@@ -417,7 +420,16 @@ name alone (above) and, when the name does not say, by the RenderingDevice's dev
 integrated signal.
 
 A settings file that exists keeps the player's values; the device defaults are not applied again (Reset section in
-Graphics and Skip on the first-launch screen use them).
+Graphics and Advanced and Skip on the first-launch screen use them). One exception, once: a file written before the
+frame rate limit had a device default (settings version 1) whose limit is off takes the device's limit, since off
+was the only default those builds had, and its render scale goes back to the device's (Auto, or 67 % on an integrated
+GPU), since the render scale has had no row since 2026-11-10 and a version 1 value (often 100 %, which on a Retina
+screen draws every native pixel) was set on the old row; the file is version 2 from its next save, and a player who
+sets the limit back to off keeps it.
+
+**In the background.** While the game's window does not have the focus (another app in front, the window minimised)
+the game draws at most 30 frames a second (or the player's lower limit); the race and its sounds go on as before.
+The player's limit is back the moment the window has the focus again.
 
 **Help line.** Under the rows, one short line (at most 95 characters, one sentence or two short ones) for
 whatever has the focus, only where the name does not say it: what its values mean, and for a binding how to

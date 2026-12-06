@@ -36,7 +36,7 @@ struct AiFleetRace {
     return true;
   }
 
-  static wm::AiLevel level(int i) { return static_cast<wm::AiLevel>(i % 4); }
+  static wm::AiLevel level(int i) { return static_cast<wm::AiLevel>(i % wm::kAiLevelCount); }
 
   // The world with the race created and every boat given to `ai`; null with the reason on failure. The caller
   // installs the controller.

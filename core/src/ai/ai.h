@@ -3,8 +3,8 @@
 // object sails every AI boat of a world; install it as the world's controller:
 //
 //   wm::AiSkippers ai;
-//   std::int32_t i = world.add_boat(wm::ai_entry(&perf, wm::AiLevel::expert));
-//   ai.add(i, wm::AiLevel::expert);
+//   std::int32_t i = world.add_boat(wm::ai_entry(&perf, wm::AiLevel::hard));
+//   ai.add(i, wm::AiLevel::hard);
 //   world.set_controller([&ai](wm::World& w) { ai.step(w); });
 //
 // Deterministic: the skippers read only the world state and draw random choices from the AI RNG streams of
@@ -25,7 +25,11 @@
 
 namespace wm {
 
-enum class AiLevel : std::uint8_t { easy = 0, intermediate = 1, expert = 2, pro = 3 };
+// ai.md §13: three levels.
+enum class AiLevel : std::uint8_t { easy = 0, medium = 1, hard = 2 };
+inline constexpr std::int32_t kAiLevelCount = 3;
+// ai.md §13 old values: 0 Easy, 1 Intermediate -> Medium, 2 Expert and 3 Pro -> Hard; anything else Medium.
+AiLevel ai_level_from(std::int32_t value);
 
 // ai.md §15 tactic reasons, in the spec's order.
 enum class AiTactic : std::uint8_t {
@@ -57,7 +61,7 @@ struct AiLevelParams {
   bool trend = true;                           // §4.7 plays the briefed trend of the wind
 };
 
-// `speed_only`: the decision rows of Intermediate with the level's performance_scale (§13).
+// `speed_only`: the decision rows of Medium with the level's performance_scale (§13).
 AiLevelParams ai_level_params(AiLevel level, bool speed_only = false);
 
 // A world entry for an AI boat of this level: not human, protests on its own, the level's performance_scale.
@@ -106,7 +110,7 @@ class AiSkippers {
 
   // Boat `boat` is sailed by an AI of this level from the next step on.
   void add(std::int32_t boat, AiLevel level, bool speed_only = false);
-  // ai.md §14: an AI at Intermediate decisions takes over a boat as it is (a disconnected human); `release`
+  // ai.md §14: an AI at Medium decisions takes over a boat as it is (a disconnected human); `release`
   // hands it back.
   void take_over(std::int32_t boat);
   void release(std::int32_t boat);

@@ -34,9 +34,15 @@ const char* ai_tactic_name(AiTactic t) {
   return "?";
 }
 
+AiLevel ai_level_from(std::int32_t value) {
+  if (value == 0) return AiLevel::easy;
+  if (value == 2 || value == 3) return AiLevel::hard;
+  return AiLevel::medium;
+}
+
 AiLevelParams ai_level_params(AiLevel level, bool speed_only) {
   AiLevelParams p;
-  const AiLevel rows = speed_only ? AiLevel::intermediate : level;
+  const AiLevel rows = speed_only ? AiLevel::medium : level;
   switch (rows) {
     case AiLevel::easy:
       p.e_start_lo = 1.0f; p.e_start_hi = 6.0f; p.spread = 0.9f; p.t_final = 35.0f; p.m_lay = 3.0f;
@@ -44,19 +50,13 @@ AiLevelParams ai_level_params(AiLevel level, bool speed_only) {
       p.c_lvl = 1.5f; p.badair_react = 6.0f; p.anticipate = false; p.cover = AiCover::none; p.drop_lead = 7.0f;
       p.route_margin = 0.0f; p.trend = false;
       break;
-    case AiLevel::intermediate:
+    case AiLevel::medium:
       p.e_start_lo = 0.0f; p.e_start_hi = 2.5f; p.spread = 0.6f; p.t_final = 30.0f; p.m_lay = 2.0f;
       p.shifts = true; p.h_up = 10.0f * DEG; p.h_dn = 15.0f * DEG; p.r_read = 0.0f; p.t_cool = 20.0f;
       p.h_avoid = 5.0f; p.c_lvl = 1.0f; p.badair_react = 3.0f; p.anticipate = false; p.cover = AiCover::match_only;
       p.drop_lead = 4.0f; p.route_margin = 0.02f; p.trend = true;
       break;
-    case AiLevel::expert:
-      p.e_start_lo = -0.5f; p.e_start_hi = 1.2f; p.spread = 0.45f; p.t_final = 25.0f; p.m_lay = 1.0f;
-      p.shifts = true; p.h_up = 7.0f * DEG; p.h_dn = 11.0f * DEG; p.r_read = 250.0f; p.t_cool = 15.0f;
-      p.h_avoid = 4.0f; p.c_lvl = 0.6f; p.badair_react = 2.0f; p.anticipate = true; p.cover = AiCover::all;
-      p.drop_lead = 4.0f; p.route_margin = 0.012f; p.trend = true;
-      break;
-    case AiLevel::pro:
+    case AiLevel::hard:
       p.e_start_lo = -0.3f; p.e_start_hi = 0.5f; p.spread = 0.35f; p.t_final = 22.0f; p.m_lay = 0.5f;
       p.shifts = true; p.h_up = 5.0f * DEG; p.h_dn = 8.0f * DEG; p.r_read = 400.0f; p.t_cool = 12.0f;
       p.h_avoid = 3.5f; p.c_lvl = 0.4f; p.badair_react = 2.0f; p.anticipate = true; p.cover = AiCover::all;
@@ -65,9 +65,8 @@ AiLevelParams ai_level_params(AiLevel level, bool speed_only) {
   }
   switch (level) {
     case AiLevel::easy: p.performance_scale = 0.90f; break;
-    case AiLevel::intermediate: p.performance_scale = 1.00f; break;
-    case AiLevel::expert: p.performance_scale = 1.025f; break;
-    case AiLevel::pro: p.performance_scale = 1.04f; break;
+    case AiLevel::medium: p.performance_scale = 1.00f; break;
+    case AiLevel::hard: p.performance_scale = 1.04f; break;
   }
   return p;
 }
@@ -103,7 +102,7 @@ void AiSkippers::add(std::int32_t boat, AiLevel level, bool speed_only) {
   a.active = true;
 }
 
-void AiSkippers::take_over(std::int32_t boat) { add(boat, AiLevel::intermediate); }
+void AiSkippers::take_over(std::int32_t boat) { add(boat, AiLevel::medium); }
 
 void AiSkippers::release(std::int32_t boat) {
   for (auto& b : boats_) {
@@ -113,7 +112,7 @@ void AiSkippers::release(std::int32_t boat) {
 
 void AiSkippers::add_autopilot(std::int32_t boat) {
   Boat& a = get(boat);
-  a.P = ai_level_params(AiLevel::intermediate);
+  a.P = ai_level_params(AiLevel::medium);
   a.autopilot_only = true;
   a.active = true;
 }

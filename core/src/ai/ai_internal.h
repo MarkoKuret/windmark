@@ -54,7 +54,7 @@ inline float filt_a(float tau) { return DT / (tau + DT); }
 
 struct AiSkippers::Boat {
   std::int32_t i = -1;
-  AiLevel level = AiLevel::intermediate;
+  AiLevel level = AiLevel::medium;
   AiLevelParams P;
   bool speed_only = false;
   bool autopilot_only = false;

@@ -15,7 +15,7 @@ rules information from the rules engine records (`rules.md` §11); wind from `wi
 - **Same boat, same controls.** The AI steers with the tiller and trims with the sheets through the input frame.
   Its boat uses the normal physics. The only physical difference is the level's `performance_scale` (§13).
 - **Same information.** The AI reads its own boat's instruments, the positions and motion of the other boats, the
-  course, the rules engine's published verdicts, and the wind at its own boat. Expert and Pro may also "read the
+  course, the rules engine's published verdicts, and the wind at its own boat. Hard may also "read the
   water" (sample the present clean wind within a radius, §3.3), which a human does by looking at the puffs. No AI
   evaluates the wind at a future time or reads the race-wide `global_from` / `dir_offset` (`wind.md` §9 allows it
   technically; Windmark's AI does not, so it knows no more than a good sailor could see), and no AI reads another
@@ -84,7 +84,7 @@ OCS, penalties, deadline), rules records involving the boat.
 - Shift `Δ = wrap_pi(TWD_f,5s − TWD_ref)`, with `TWD_f,5s` a 5 s average (positive = clockwise veer).
 - Deficit `d = 1 − wind_speed / wind_speed_clean` (unsmoothed values; 0 = clean air), then smoothed 2 s. This is
   the shadow loss `l` of `wind_shadow.md` §5.
-- Reading the water (Expert, Pro): `wind_clean(x, y, t_n)` at sample points on the two candidate tracks (current tack
+- Reading the water (Hard): `wind_clean(x, y, t_n)` at sample points on the two candidate tracks (current tack
   and other tack) at 100, 200, …, `R_read` m ahead (§13), at the present tick only, once a second: on the boat's
   decision ticks with `(n + i) mod 20 = 0` (boat index `i`, §1).
 
@@ -151,7 +151,7 @@ or obstruction triggers), and the tack is legal and safe (§7.3).
    `Δ · sgn(wrap_pi(ψ_t − compass(R − c))) > 0` with `|Δ| ≥ h_up` (beat) or `h_dn` (run, §13), and that has held for
    6 s; the other tack must not overstand (its COG ray must still intersect the current tack's layline, i.e. it is
    not already past it). Easy does not play shifts.
-5. **Pressure** (Expert, Pro): the mean free wind speed sampled on the other tack's track (§3.3) is ≥ 12 % higher
+5. **Pressure** (Hard): the mean free wind speed sampled on the other tack's track (§3.3) is ≥ 12 % higher
    than on the current track, for 10 s, and the other tack is not unfavoured by more than 3° of shift.
 6. **Stream and trend** (§4.7, all but Easy): the other tack first is the quicker route by the level's margin, three
    evaluations in a row (tactic `Pressure`).
@@ -272,7 +272,7 @@ it up. The final approach (§5.6) uses `t_run` itself. If at the go the spot is 
 boat is, she takes the spot where her close-hauled course (`θ_CH + 2°`) meets the line, when that is inside
 `[0.08, 0.92]`.
 
-`e_start` is drawn once per start from the level distribution (§13): positive = late. Pro starts are within half a
+`e_start` is drawn once per start from the level distribution (§13): positive = late. Hard starts are within half a
 second of the gun; Easy boats start seconds late.
 
 ### 5.6 Final approach
@@ -369,7 +369,7 @@ from the next leg's TWA:
   water and her speed over the ground toward the mark (the current sets her on to it; a kite still up after the
   rounding flogs and stops her, `boat.md` §5.8; 2026-11-07), and `t_drop` the whole peel: the new sail's
   `prepare_hoist_time + hoist_time` plus the old sail's `prepare_drop_time + drop_time` at the present wind
-  (`sails.md` §4.4); Pro uses 3 s instead of 4 s, Easy 7 s.
+  (`sails.md` §4.4); Hard uses 3 s instead of 4 s, Easy 7 s.
 - **Change** on a leg: when `best_sail` differs from the current sail and would be ≥ 3 % faster for 5 s, and the
   remaining leg time ≥ `t_change + 10 s`. Hysteresis 2° in TWA.
 - During a penalty turn with a downwind sail up in more than 10 kn true wind: drop first.
@@ -475,7 +475,7 @@ buoy becomes blocked by 3 or more boats within `3·L`):
 score = distance to the buoy's tangent point / V
       + 2 s × (number of other boats within 4 L of that buoy and heading to it)
       − 3 s × (next leg is a beat and rounding this buoy leaves the boat on the tack that is currently lifted
-               (|Δ| ≥ 3° in its favour) or on the side of the course with the stronger mean wind (Expert/Pro))
+               (|Δ| ≥ 3° in its favour) or on the side of the course with the stronger mean wind (Hard))
 ```
 
 ## 7. Rules-aware sailing
@@ -618,8 +618,7 @@ behaviour triggers whatever the shadow's calibration.
   `5 s × d_pred / d_bad` to the option's cost, with `d_pred` the loss from `shadowed_wind(i, x, y)`
   (`wind_shadow.md` §7) at the position 15 s ahead on that option (the other boats' present shadows, not moved:
   the query uses the tick's snapshot).
-- Level: Easy only reacts after 6 s and never anticipates; Intermediate reacts after 3 s; Expert and Pro after 2 s and
-  anticipate.
+- Level: Easy only reacts after 6 s and never anticipates; Medium reacts after 3 s; Hard after 2 s and anticipates.
 
 ## 9. Cover
 
@@ -683,33 +682,47 @@ anyone else.
 
 ## 13. Levels
 
-| Parameter | Easy (0) | Intermediate (1) | Expert (2) | Pro (3) |
-| --- | --- | --- | --- | --- |
-| **`performance_scale`** | **0.90** | **1.00** | **1.025** | **1.04** |
-| Start error `e_start` (s), `rng_range` in stream 16 | +1 … +6 | 0 … +2.5 | −0.5 … +1.2 | −0.3 … +0.5 |
-| Start spot spread | 0.9 | 0.6 | 0.45 | 0.35 |
-| `T_final` (s) | 35 | 30 | 25 | 22 |
-| Overstand margin `M_lay` | 3·L | 2·L | 1·L | 0.5·L |
-| Shift thresholds `h_up` / `h_dn` | off | 10° / 15° | 7° / 11° | 5° / 8° |
-| Reading the water `R_read` | 0 | 0 | 250 m | 400 m |
-| Tack cooldown `T_cool` | 30 s | 20 s | 15 s | 12 s |
-| Keep-clear horizon `H_avoid` | 6 s | 5 s | 4 s | 3.5 s |
-| Rounding clearance `c_lvl` | 1.5·B | 1.0·B | 0.6·B | 0.4·B |
-| Bad-air reaction | 6 s, no anticipation | 3 s | 2 s, anticipates | 2 s, anticipates |
-| Covers | no | match only | yes | yes |
-| Stream and trend margin `m` (§4.7) | off | 2 % | 1.2 % | 0.6 % |
+Three levels: **Easy**, **Medium** and **Hard** (owner decision, 2026-12-06: only these three settings).
 
+| Parameter | Easy (0) | Medium (1) | Hard (2) |
+| --- | --- | --- | --- |
+| **`performance_scale`** | **0.90** | **1.00** | **1.04** |
+| Start error `e_start` (s), `rng_range` in stream 16 | +1 … +6 | 0 … +2.5 | −0.3 … +0.5 |
+| Start spot spread | 0.9 | 0.6 | 0.35 |
+| `T_final` (s) | 35 | 30 | 22 |
+| Overstand margin `M_lay` | 3·L | 2·L | 0.5·L |
+| Shift thresholds `h_up` / `h_dn` | off | 10° / 15° | 5° / 8° |
+| Reading the water `R_read` | 0 | 0 | 400 m |
+| Tack cooldown `T_cool` | 30 s | 20 s | 12 s |
+| Keep-clear horizon `H_avoid` | 6 s | 5 s | 3.5 s |
+| Rounding clearance `c_lvl` | 1.5·B | 1.0·B | 0.4·B |
+| Bad-air reaction | 6 s, no anticipation | 3 s | 2 s, anticipates |
+| Covers | no | match only | yes |
+| Stream and trend margin `m` (§4.7) | off | 2 % | 0.6 % |
+
+- **Easy** is a club crew in a slower boat: late, cautious starts, wide roundings, no shift play. A newcomer can beat
+  it once the boat handling is learned.
+- **Medium** sails the same boat as the player (`performance_scale` 1, as every human boat): sound starts, plays the
+  big shifts and the stream. A player who sails cleanly and picks the shifts beats it.
+- **Hard** is a sharp crew 4 % quicker through the water: punctual starts, tight laylines and roundings, reads the
+  puffs, covers. Only a very good race beats it.
+- The rows are the old Easy, Intermediate and Pro rows unchanged (the two in between were too close to tell apart:
+  Expert's speed was 1.025 against Pro's 1.04, its other rows halfway between; a fourth step added choice without a
+  difference a player could feel). **Old values map** to the new levels: 0 (Easy) → Easy, 1 (Intermediate) →
+  Medium, 2 (Expert) and 3 (Pro) → Hard; by name `easy` → Easy, `intermediate` → Medium, `expert` and `pro` →
+  Hard. Saved settings, race history, scenario files and the C API read old values that way (`menus.md` §1,
+  `data_format.md`); anything else falls back to Medium.
 - The race layer sets the AI boat's `performance_scale` (`boat.md` §2, §5.8: it multiplies the target speed of
   every config at every angle) to the level's value at spawn, for the whole race (`race.md` §3.5). It is the main
   difference between the levels, and the only physical one. It does not depend on anything that happens in the race.
 - The other rows shape decision quality (timing, margins, shift play). A lobby may set **"speed only"** levels, which
-  use the Intermediate row for every level and keep only `performance_scale`.
+  use the Medium row for every level and keep only `performance_scale`.
 - Online, AI fill boats get the level matched to the lobby (`networking.md` §12). Human boats always have
   `performance_scale = 1`.
 
 ## 14. Replacing a disconnected human
 
-When a human loses the connection during a race, after 3 s their boat is sailed by an AI at Intermediate decisions
+When a human loses the connection during a race, after 3 s their boat is sailed by an AI at Medium decisions
 with the boat's existing `performance_scale` of 1.0 until the player reconnects (`networking.md` §9); the result is shown
 with an "AI" mark. The AI takes over the current state as is (including pending penalties and OCS).
 
@@ -719,15 +732,15 @@ Every AI records per race: tacks, gybes, penalties received, OCS, tactic activat
 (`None, Start, Rounding, KeepClear, Emergency, BadAir, Cover, Shift, Pressure, Layline, Corridor, PenaltyTurn, Land`),
 time stuck (speed < 0.3 m/s for > 5 s after the start), and the minimum hull gap to any boat.
 
-Headless acceptance tests (on the default course, 10 AI boats at Intermediate unless said, 5 seeds):
+Headless acceptance tests (on the default course, 10 AI boats at Medium unless said, 5 seeds):
 
 - every boat finishes; no boat is stuck for more than 20 s in total;
 - average penalties per boat per race ≤ 0.4, contacts per race ≤ 1;
-- OCS rate: Pro < 5 % of starts, Easy < 15 %; average start delay after the gun: Pro < 2 s, Easy 3–8 s;
+- OCS rate: Hard < 5 % of starts, Easy < 15 %; average start delay after the gun: Hard < 2 s, Easy 3–8 s;
 - tacks per boat on a 1 nm beat between 3 and 14;
 - **bad air triggers** at least 2 times per boat per race on average, and the boats that trigger have a lower average
   deficit 20 s later than at the trigger;
-- **cover**: in a match race (two Expert boats, 5 seeds) the leader on a beat covers at least once per race;
+- **cover**: in a match race (two Hard boats, 5 seeds) the leader on a beat covers at least once per race;
 - level separation: in a mixed fleet the average finishing order is monotonic in level, and with "speed only" levels
   the finishing time ratios follow the `performance_scale` values within 3 %;
 - scenario tests: port boat ducks a starboard boat; AI does not tack into a starboard boat's path within 3 L; AI gives

@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   const int fleet = atoi(argv[3]);
-  const int level = argc > 4 ? atoi(argv[4]) : WM_AI_INTERMEDIATE;
+  const int level = argc > 4 ? atoi(argv[4]) : WM_AI_MEDIUM;
   const int noai = argc > 5 && strcmp(argv[5], "noai") == 0;
   const uint32_t seed = argc > 6 ? (uint32_t)atoi(argv[6]) : 7u;
   const char* venue_id = argc > 7 ? argv[7] : "practice_waters";

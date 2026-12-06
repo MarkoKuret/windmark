@@ -786,13 +786,14 @@ int32_t wm_world_has_course(const wm_world* w) { return w != nullptr && w->world
 
 // ---- AI skippers --------------------------------------------------------------------------------------------
 
-static_assert(WM_AI_PRO == static_cast<int>(wm::AiLevel::pro));
+static_assert(WM_AI_HARD == static_cast<int>(wm::AiLevel::hard));
 static_assert(WM_AI_TACTIC_LAND == static_cast<int>(wm::AiTactic::Land));
 static_assert(WM_AI_TACTIC_COUNT == wm::kAiTacticCount);
 
 namespace {
-bool bad_level(int32_t level) { return level < WM_AI_EASY || level > WM_AI_PRO; }
-wm::AiLevel ai_level(int32_t level) { return static_cast<wm::AiLevel>(level); }
+// ai.md §13: 0 to 3, the old Pro (3) as Hard.
+bool bad_level(int32_t level) { return level < WM_AI_EASY || level > 3; }
+wm::AiLevel ai_level(int32_t level) { return wm::ai_level_from(level); }
 void ai_on(wm_world* w) {
   if (!w->ai_used) {
     w->ai_used = true;

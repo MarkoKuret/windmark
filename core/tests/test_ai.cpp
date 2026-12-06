@@ -38,10 +38,10 @@ struct Scenario {
     s.race.free_sailing_s = 10.0f;
     w = std::make_unique<wm::World>(s);
     for (std::size_t i = 0; i < ai_mask.size(); ++i) {
-      wm::BoatEntry e = ai_mask[i] ? wm::ai_entry(&wm_test::perf("wm7"), wm::AiLevel::intermediate) : wm::BoatEntry{};
+      wm::BoatEntry e = ai_mask[i] ? wm::ai_entry(&wm_test::perf("wm7"), wm::AiLevel::medium) : wm::BoatEntry{};
       if (!ai_mask[i]) e.perf = &wm_test::perf("wm7");
       REQUIRE(w->add_boat(e) == static_cast<std::int32_t>(i));
-      if (ai_mask[i]) ai.add(static_cast<std::int32_t>(i), wm::AiLevel::intermediate);
+      if (ai_mask[i]) ai.add(static_cast<std::int32_t>(i), wm::AiLevel::medium);
     }
     hold.assign(ai_mask.size(), 0.0f);
     std::string why;
@@ -141,30 +141,36 @@ bool on_port(const wm::World& w, std::size_t i) {
 
 TEST_CASE("ai: level parameters (ai.md §13)") {
   const wm::AiLevelParams e = wm::ai_level_params(wm::AiLevel::easy);
-  const wm::AiLevelParams i = wm::ai_level_params(wm::AiLevel::intermediate);
-  const wm::AiLevelParams x = wm::ai_level_params(wm::AiLevel::expert);
-  const wm::AiLevelParams p = wm::ai_level_params(wm::AiLevel::pro);
+  const wm::AiLevelParams i = wm::ai_level_params(wm::AiLevel::medium);
+  const wm::AiLevelParams p = wm::ai_level_params(wm::AiLevel::hard);
   CHECK(e.performance_scale == 0.90f);
   CHECK(i.performance_scale == 1.00f);
-  CHECK(x.performance_scale == 1.025f);
   CHECK(p.performance_scale == 1.04f);
   CHECK(e.t_final == 35.0f);
   CHECK(p.t_final == 22.0f);
   CHECK(!e.shifts);
   CHECK(p.h_up == doctest::Approx(5.0f * wm::DEG));
-  CHECK(x.r_read == 250.0f);
+  CHECK(i.r_read == 0.0f);
+  CHECK(p.r_read == 400.0f);
   CHECK(e.cover == wm::AiCover::none);
   CHECK(i.cover == wm::AiCover::match_only);
   CHECK(p.cover == wm::AiCover::all);
-  // "Speed only": Intermediate decisions, the level's performance scale.
-  const wm::AiLevelParams so = wm::ai_level_params(wm::AiLevel::pro, true);
+  // "Speed only": Medium decisions, the level's performance scale.
+  const wm::AiLevelParams so = wm::ai_level_params(wm::AiLevel::hard, true);
   CHECK(so.performance_scale == 1.04f);
   CHECK(so.t_final == i.t_final);
   CHECK(so.h_up == i.h_up);
-  const wm::BoatEntry be = wm::ai_entry(&wm_test::perf("wm7"), wm::AiLevel::expert);
+  const wm::BoatEntry be = wm::ai_entry(&wm_test::perf("wm7"), wm::AiLevel::hard);
   CHECK(!be.human);
   CHECK(be.ai);
-  CHECK(be.performance_scale == 1.025f);
+  CHECK(be.performance_scale == 1.04f);
+  // The old values of the four levels before (Easy, Intermediate, Expert, Pro) map onto the three.
+  CHECK(wm::ai_level_from(0) == wm::AiLevel::easy);
+  CHECK(wm::ai_level_from(1) == wm::AiLevel::medium);
+  CHECK(wm::ai_level_from(2) == wm::AiLevel::hard);
+  CHECK(wm::ai_level_from(3) == wm::AiLevel::hard);
+  CHECK(wm::ai_level_from(-1) == wm::AiLevel::medium);
+  CHECK(wm::ai_level_from(9) == wm::AiLevel::medium);
 }
 
 TEST_CASE("ai: polar tables (ai.md §3.1)") {
@@ -195,7 +201,7 @@ TEST_CASE("ai: polar tables (ai.md §3.1)") {
 TEST_CASE("ai: a lone boat sails the default course clean") {
   wm_test::AiRaceSpec sp;
   sp.seed = 1;
-  sp.levels = {wm::AiLevel::intermediate};
+  sp.levels = {wm::AiLevel::medium};
   const wm_test::AiRaceOutcome o = wm_test::run_ai_race(sp);
   REQUIRE(o.results.size() == 1);
   CHECK(o.results[0].place == 1);
@@ -215,7 +221,7 @@ TEST_CASE("ai: a lone boat sails the default course clean") {
 TEST_CASE("ai: the skippers' memory saved mid-race and reloaded continues identically (ai.md §16)") {
   wm_test::AiRaceSpec sp;
   sp.seed = 11;
-  sp.levels = {wm::AiLevel::easy, wm::AiLevel::intermediate, wm::AiLevel::expert, wm::AiLevel::pro};
+  sp.levels = {wm::AiLevel::easy, wm::AiLevel::medium, wm::AiLevel::hard, wm::AiLevel::hard};
   const wm::CourseData& course = wm_test::ai_default_course();
   // Saved in the start sequence (-100 s) and on the first beat (+90 s) of one unbroken run; each save is loaded into
   // a new world with new skippers and compared with the unbroken run for 1500 ticks.
@@ -267,7 +273,7 @@ TEST_CASE("ai: the skippers' memory saved mid-race and reloaded continues identi
 TEST_CASE("ai: the memory block is checked against the world") {
   wm_test::AiRaceSpec sp;
   sp.seed = 3;
-  sp.levels = {wm::AiLevel::intermediate, wm::AiLevel::intermediate};
+  sp.levels = {wm::AiLevel::medium, wm::AiLevel::medium};
   auto w = wm_test::ai_world(sp);
   std::string why;
   REQUIRE(w->create_race(wm_test::ai_default_course(), why));
@@ -308,7 +314,7 @@ TEST_CASE("ai: projected finishes when the human retires (race.md §7.2) and the
   // started, the race closes at once and the AI boats still racing get projected finishes.
   wm_test::AiRaceSpec sp;
   sp.seed = 7;
-  sp.levels = {wm::AiLevel::pro, wm::AiLevel::intermediate, wm::AiLevel::easy};
+  sp.levels = {wm::AiLevel::hard, wm::AiLevel::medium, wm::AiLevel::easy};
   auto w = wm_test::ai_world(sp);
   wm::BoatEntry human;
   human.perf = &wm_test::perf("wm7");
@@ -342,7 +348,7 @@ TEST_CASE("ai: projected finishes when the human retires (race.md §7.2) and the
   // The autopilot: a lone AI boat that finished goes 5 L beyond the line and 2·(1 + 1)·L along it and stops.
   wm_test::AiRaceSpec one;
   one.seed = 1;
-  one.levels = {wm::AiLevel::intermediate};
+  one.levels = {wm::AiLevel::medium};
   auto w1 = wm_test::ai_world(one);
   REQUIRE(w1->create_race(wm_test::ai_default_course(), why));
   wm::AiSkippers ai1;

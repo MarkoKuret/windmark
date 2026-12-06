@@ -11,7 +11,7 @@ namespace wm {
 namespace {
 
 constexpr std::uint32_t kAiMagic = 0x49414D57u;  // "WMAI"
-constexpr std::uint32_t kAiVersion = 4;
+constexpr std::uint32_t kAiVersion = 5;
 constexpr std::uint32_t kMaxBadAir = 100000;
 
 struct Put {
@@ -151,7 +151,7 @@ bool AiSkippers::load(std::span<const std::uint8_t> bytes, const World& world, s
     visit_boat(get, *a);
     const std::uint32_t nr = r.get_u32();
     if (a->i < 0 || static_cast<std::uint32_t>(a->i) >= nb || nr > kMaxBadAir ||
-        static_cast<std::uint8_t>(a->level) > 3 || static_cast<std::uint8_t>(a->man) > 4 ||
+        static_cast<std::uint8_t>(a->level) >= static_cast<std::uint8_t>(kAiLevelCount) || static_cast<std::uint8_t>(a->man) > 4 ||
         static_cast<std::uint8_t>(a->leg) > 2 || static_cast<std::uint8_t>(a->phase) > 3 || a->pin_mode < 0 ||
         a->pin_mode > 2 || a->pin_turn < -1 || a->pin_turn > 1 ||
         static_cast<std::size_t>(a->tactic) >= kAiTacticCount ||
@@ -167,7 +167,7 @@ bool AiSkippers::load(std::span<const std::uint8_t> bytes, const World& world, s
     }
     a->tel.bad_air.resize(nr);
     for (AiBadAirRecord& rec : a->tel.bad_air) visit_bad_air(get, rec);
-    a->P = a->autopilot_only ? ai_level_params(AiLevel::intermediate) : ai_level_params(a->level, a->speed_only);
+    a->P = a->autopilot_only ? ai_level_params(AiLevel::medium) : ai_level_params(a->level, a->speed_only);
     boats.push_back(std::move(a));
   }
   if (r.failed() || !r.at_end()) {

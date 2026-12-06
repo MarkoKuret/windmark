@@ -433,10 +433,11 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
   // and the boats in the way, and never later than 45 s before it. A small keelboat's turn takes 10 to 15 s; a big
   // one's 30 to 50 s, so she gets on with it sooner. Then only the zones, a minimum of way and an immediate collision
   // risk hold it back.
-  const float t_turn = TWO_PI * R / max(m.s.v, 1.0f);
-  const bool urgent = br.deadline_s >= 0.0f && br.deadline_s < max(45.0f, 2.0f * t_turn + 10.0f);
   const float V = polar_speed(a, m, std::fabs(m.twa));
-  if (m.s.v < (urgent ? 0.4f : 0.75f) * V && x.now < a.low_until + 8.0f) return why(kPenSlow);
+  const float t_turn = TWO_PI * R / max(0.7f * V, 1.0f);  // at the speed she turns with, not a slow moment's
+  const bool urgent = br.deadline_s >= 0.0f && br.deadline_s < max(45.0f, 2.0f * t_turn + 10.0f);
+  // Never from rest: a turn started without way stalls head to wind.
+  if (m.s.v < 0.4f * V || (m.s.v < 0.75f * V && x.now < a.low_until + 8.0f)) return why(kPenSlow);
   // The first boat in the way of a turn in direction d (urgent: inside its circle soon; else also within 3 L ahead).
   const Vec2 f = dir(m.s.psi);
   auto blocked_by = [&](float d) -> std::int32_t {
@@ -465,12 +466,12 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
     }
   }
   std::int32_t blk = blocked_by(dir_);
-  if (blk >= 0 && !zones && blocked_by(-dir_) < 0) {
+  if (blk != -1 && !zones && blocked_by(-dir_) == -1) {
     dir_ = -dir_;
     blk = -1;
   }
-  if (blk >= 0) {
-    a.pen_block = blk;
+  if (blk != -1) {
+    a.pen_block = blk >= 0 ? blk : -1;
     return why(urgent ? kPenUrgentBoat : kPenBoat);
   }
   // Start: on a beat or a reach luff into a tack, on a run bear away into a gybe.
@@ -1117,11 +1118,10 @@ void racing(AC& x, AB& a, const Me& m) {
 //      the crawl ahead of the eased sails (the fall-off on the new tack finishes the turn) or, once she backs,
 //      the stern swinging to windward (checked every 6 s: the turn from rest is slow);
 //   2. the heading on her present tack whose course over the ground leads most directly away from it, the sails
-//      drawing and the helm free (against a stream that holds her on it).
-// In a stream of more than 0.2 m/s setting her onto it she starts with the third (a stream presses her on harder
-// than any drift, and only her own drive away from it beats it: letting fly there leaves her on it for good), else
-// with no way on (|v| < 0.3 m/s) with the second, else with the sails drawing; out of a stream the third needs way
-// on. Off it for 3 s, she sails on as planned.
+//      drawing and the helm free (against a stream that holds her on it, with way on).
+// With no way on (|v| < 0.3 m/s) she starts with the second and skips the third (it needs way on); with way on in a
+// stream of more than 0.2 m/s setting her onto it she starts with the third, otherwise with the sails drawing. Off
+// it for 3 s, she sails on as planned.
 void pinned_escape(AC& x, AB& a, const Me& m) {
   // The let-fly mode's turn, chosen when the mode starts and held: the object comes round to her windward side,
   // where the drift and the sternway of a stalled boat carry her off it. The object lies at -pin_n from the
@@ -1142,10 +1142,10 @@ void pinned_escape(AC& x, AB& a, const Me& m) {
     a.pin_turn = static_cast<std::int8_t>(bear_away ? -tk : tk);
   };
   const bool way_on = std::fabs(m.s.v) >= 0.3f;
-  const bool stream_on = v_dot(m.cur, a.pin_n) < -0.2f;  // a stream setting her onto the object
   if (a.pin_t >= 0.5f && x.now >= a.pin_until) {
     a.pin_until = x.now + 3.0f;
-    a.pin_mode = static_cast<std::int8_t>(stream_on ? 2 : (way_on ? 0 : 1));
+    if (!way_on) a.pin_mode = 1;
+    else a.pin_mode = static_cast<std::int8_t>(v_dot(m.cur, a.pin_n) < -0.2f ? 2 : 0);
     if (a.pin_mode == 1) choose_turn();
     a.pin_try = 0;
     a.pin_check_t = x.now + (a.pin_mode == 1 ? 6.0f : 3.0f);
@@ -1155,25 +1155,19 @@ void pinned_escape(AC& x, AB& a, const Me& m) {
   if (x.now >= a.pin_until) return;
   if (x.now - a.pin_seen < 1.0f) a.pin_until = max(a.pin_until, a.pin_seen + 3.0f);
   if (x.now >= a.pin_check_t) {
-    // Progress: she got 0.3 m farther from the object (its bulk 1 m behind the contact point), or, in the let-fly
-    // mode, turned 5° the chosen way (the turn from rest is slow and leads somewhere: bearing away to where the drift
-    // carries her off, luffing to where she backs off). Sliding along the object or swinging back and forth against
-    // it is not progress: a boat scraping round a mark at 0.3 m/s with her heading wandering 10° kept a mode that did
-    // not free her for over a minute (Solent ebb).
-    const Vec2 obj = v_sub(a.pin_p, a.pin_n);
-    const float away = v_dist(m.c, obj) - v_dist(a.pin_c, obj);
-    // (with sternway the helm turns her the other way)
-    const float turned = wrap_pi(m.s.psi - a.pin_psi) * static_cast<float>(a.pin_turn) * (m.s.v < 0.0f ? -1.0f : 1.0f);
-    const bool progress = away > 0.3f || (a.pin_mode == 1 && turned > 5.0f * DEG);
+    // Progress: moved 0.4 m, or turned 8° (5° in the let-fly mode, whose turn from rest is slow and either way
+    // leads somewhere: bearing away to where the drift carries her off, luffing to where she backs off).
+    const float turned = std::fabs(wrap_pi(m.s.psi - a.pin_psi));
+    const bool progress = v_dist(m.c, a.pin_c) > 0.4f || turned > (a.pin_mode == 1 ? 5.0f : 8.0f) * DEG;
     if (!progress) {
       if (a.pin_mode == 1 && a.pin_try == 0) {
         // The let-fly mode once more with the helm the other way.
         a.pin_turn = static_cast<std::int8_t>(-a.pin_turn);
         a.pin_try = 1;
       } else {
-        // The next way off; sailing away over the ground needs way on, or a stream to sail against.
+        // The next way off; sailing away over the ground needs way on.
         a.pin_mode = static_cast<std::int8_t>((a.pin_mode + 1) % 3);
-        if (a.pin_mode == 2 && !way_on && !stream_on) a.pin_mode = 0;
+        if (a.pin_mode == 2 && !way_on) a.pin_mode = 0;
         if (a.pin_mode == 1) choose_turn();
         a.pin_try = 0;
       }

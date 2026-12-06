@@ -576,16 +576,17 @@ anywhere (`rules.md` §9.3, §9.4). With a pending penalty the AI starts a turn 
 - clear water: the turn itself, the hull turning at the turn's helm from here over the next 6 s, keeps the rules'
   margin (`rules.md` §3.1) plus `0.5·L` from every boat moved on her present motion with her drift (a boat coming up
   fast is in the way, one sailing away is not, and one across the circle has gone by the time she gets there; a boat
-  taking a penalty must keep clear of all others, rule 21.2), and none is within `3·L` ahead. In a fleet race she
+  taking a penalty must keep clear of all others, rule 21.2), none is within `3·L` ahead, and the turning hull clears
+  every course object by 0.5 m (a turn started beside a mark wedges her on it). In a fleet race she
   turns either way: the other way when only that one is clear.
 
 It is **urgent** once the time left to the deadline (`rules.md` §9.4: the turn must be **completed** by then) is
-below `max(45 s, 2·T_360 + 10 s)`, `T_360 = 2π·R / max(|v|, 1 m/s)` the turn's own length at the present speed: a
+below `max(45 s, 2·T_360 + 10 s)`, `T_360 = 2π·R / max(0.7·V, 1 m/s)` the turn's own length at the speed she turns with (`V` the polar target; not
+the present speed, which would make a slow moment urgent): a
 small keelboat's turn takes 10 to 15 s, a big boat's 30 to 50 s (wm21: 24 to 50 s measured, `ai dev: fixed helm
 360s`), and a big boat that waited for the whole circle to come clear in a crowd ran out of time. Urgent, the clear
 water test keeps only the rules' margin, without the half length and the boats ahead. Then only the zones (match),
-0.4 × target speed and that test hold
-it back. Direction: on a beat start by luffing into a tack (turn towards the wind), on a run start by bearing away
+0.4 × target speed (never a turn from rest, urgent or not: it stalls head to wind) and that test hold it back. Direction: on a beat start by luffing into a tack (turn towards the wind), on a run start by bearing away
 into a gybe, on a reach turn towards the wind; in a match race the other way when only that keeps the circle out of
 the zones. Helm 0.8 of full (0.6 below 9 kn true wind, where a slammed turn stalls), sheets on auto-trim through the
 turn, downwind sail dropped first in more than 10 kn. The turn is kept up until the engine reports it served, through

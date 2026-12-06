@@ -92,6 +92,8 @@ bool holding_course(AC& x, AB& a, const Me& m);
 bool avoid_objects(AC& x, AB& a, const Me& m, std::int32_t skip_mark);
 // §7.6 a penalty turn in direction `dir` (+1 clockwise) at helm `h`: the first boat whose hull comes within the rules'
 // margin plus `extra` of the turning hull over the next 6 s (each boat on her present motion), -1 when none does.
+// kTurnHitsObject when the turning hull would come within 0.5 m of a course object.
+inline constexpr std::int32_t kTurnHitsObject = -2;
 std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir, float h, float extra);
 // §6.5 pinned on an object: the escape, when it runs (ai_course.cpp).
 void pinned_escape(AC& x, AB& a, const Me& m);

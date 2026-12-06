@@ -223,6 +223,8 @@ std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir_, float h
                       max(0.5f, mo.v) / radius_for_helm(m.b.perf().dynamics, h));
   static thread_local Track own;
   predict_plan(mo, p, kSamples, own);
+  // Not into a course object either: a turn started beside a mark wedges her on it.
+  if (!track_clear_of_objects(x, a, own, 0.5f)) return kTurnHitsObject;
   const std::size_t i = static_cast<std::size_t>(a.i);
   const float mg = margin(x) + extra;
   static thread_local std::vector<std::size_t> nb;

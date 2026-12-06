@@ -908,7 +908,7 @@ class Generator:
             "blanket_peak": 0.15, "blanket_near": 0.7, "blanket_reach_up": 0.025, "blanket_spread": 0.10,
             "turb_length": 0.2, "turb_depth": 0.20, "turb_width": max(b.beam_max, 1.5), "turb_spread": 0.3,
             "turb_angle": 10 * DEG, "turb_awa_fade": 70 * DEG, "turb_awa_max": 75 * DEG, "header_coef": 0.4,
-            "header_max": 3 * DEG,
+            "header_max": 3 * DEG, "luff_depth": 0.25,
         }
 
     # ---------------------------------------------------------------------------------------------------------

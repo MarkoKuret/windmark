@@ -75,6 +75,7 @@ struct Fleet {
       src.awa = s.awa;
       src.twa = s.twa;
       src.spinnaker = b.sails().spinnaker_flying();
+      src.drive = b.shadow_drive();
       src.casts = shadows;
     }
     env.resize(boats.size());
@@ -310,4 +311,43 @@ TEST_CASE("boat: second boat slows in the first's shadow") {
   CHECK(wm::angle_diff(a.state().psi, b.state().psi) == doctest::Approx(eb.shadow_header).epsilon(0.2));
   CHECK(b.state().v == doctest::Approx(a.state().v * c.polar.at(b.state().tws, twa) / c.polar.at(a.state().tws, twa))
                            .epsilon(0.02));
+}
+
+// wind_shadow.md §8.4 through the boat: trimmed close-hauled the shadow drive is 1; let fly, the sails luff on the
+// wind line and the drive falls to the trim factor (0); over-sheeted, the stalled sails keep the full shadow.
+TEST_CASE("boat: the shadow drive follows the trim (wind_shadow.md §3)") {
+  wm::WindSettings ws = breeze(10.0f, 0.0f);
+  ws.puffs_enabled = false;
+  wm::apply_shift_preset(ws, wm::ShiftPreset::steady);
+  Fleet f(7, ws, nullptr);
+  static wm::PerfData p = perf("wm7");
+  const float twa = deg(45.0f);
+  const float v0 = p.config_for(p.start_front_sail)->polar.at(kn(10.0f), twa);
+  wm::Boat& a = f.add(p, 0.0f, 0.0f, twa, v0, p.start_front_sail);
+  for (int i = 0; i < static_cast<int>(5.0f / DT); ++i) {
+    a.set_helm(wm::clamp(3.0f * wm::wrap_pi(a.state().twa - twa), -0.5f, 0.5f));
+    f.step();
+  }
+  CHECK(a.shadow_drive() == 1.0f);
+  // Over-sheeted: sheet hard in on a close reach.
+  a.set_helm(0.0f);
+  a.set_auto_trim(false);
+  a.set_sheet(0.0f);
+  for (int i = 0; i < static_cast<int>(1.0f / DT); ++i) {
+    a.set_helm(wm::clamp(3.0f * wm::wrap_pi(a.state().twa - deg(70.0f)), -0.5f, 0.5f));
+    f.step();
+  }
+  CHECK(a.sails().driving_trim_error() < 0.0f);
+  CHECK(a.outputs().trim_speed < 1.0f);
+  CHECK(a.shadow_drive() == 1.0f);
+  // Let fly close-hauled: the sails go to the wind line, no drive, the weak shadow.
+  a.set_auto_trim(true);
+  a.set_let_fly(true);
+  for (int i = 0; i < static_cast<int>(3.0f / DT); ++i) {
+    a.set_helm(wm::clamp(3.0f * wm::wrap_pi(a.state().twa - twa), -0.5f, 0.5f));
+    f.step();
+  }
+  CHECK(a.sails().driving_trim_error() > 0.0f);
+  CHECK(a.shadow_drive() == a.outputs().trim_speed);
+  CHECK(a.shadow_drive() < 0.05f);
 }

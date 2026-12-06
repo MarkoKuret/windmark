@@ -868,10 +868,23 @@ more penalties per race before the gun (Pro, by rule: 11 31 → 48, 21.2 21 → 
 guard is not the cause: with `d_bad = 0.45·d_peak` (fewer triggers) Pro is no better (3.74 contacts/race, 1.57
 penalties before the gun and in its first minute against 1.47); with no bad-air reaction before the gun (1.05, 1.28
 before it) or no anticipation before the gun (1.00, 1.16) neither. It is the parked and approaching boats sailing
-in each other's longer blankets. **Open**: a boat with her sails let fly casts the full shadow (`wind_shadow.md`
-§3 does not read the trim); a luffing sail plan sheds a much weaker wake, which would ease the pre-start crowd.
-`match7` seed 5 had a boat pinned on an object for 278 s (before: none over 63 s), the open case of §6.5; the
+in each other's longer blankets. A boat with her sails let fly then cast the full shadow; since WM-221 a luffing
+sail plan casts a quarter of it (`wind_shadow.md` §1.1 Trim), see below. `match7` seed 5 had a boat pinned on an object for 278 s (before: none over 63 s), the open case of §6.5; the
 skippers' mean cost per tick rose from 5.7 to 6.1 µs (`mixed`).
+
+**A luffing sail plan casts a weaker shadow (WM-221), before and after**, the AI unchanged, the same dev sweep
+(`AI_STATS`, 10 boats at one level, winds 8 to 19 kn; the four levels Easy, Intermediate, Expert and Pro as they
+are on this branch). Before the gun the bad air triggers halve at both levels (the parked fleet luffs at the line);
+Pro tangles less before the gun, Expert no less: its pre-start penalties are mostly port and starboard and tacking
+calls (rules 10 and 13), not boats slowed in a blanket.
+
+| run | finished | penalties/boat | contacts/race | before the gun: contacts, penalties per race | bad air triggers before the gun / after it, per race |
+| --- | --- | --- | --- | --- | --- |
+| Expert, 300 races (seeds 1 to 300) | 96.5 → 96.6 % | 0.41 → 0.44 | 2.59 → 2.76 | 0.83, 0.92 → 0.81, 0.92 | 2.72 / 9.04 → 1.41 / 7.54 |
+| Pro, 200 races (seeds 1 to 200) | 96.2 → 96.6 % | 0.46 → 0.43 | 2.71 → 2.53 | 0.82, 1.05 → 0.64, 0.95 | 3.08 / 7.13 → 1.59 / 6.33 |
+
+Against the WM-093 "before" figures (Expert 0.61, 0.74; Pro 0.86, 0.92, other seeds and an older fleet) Pro is back
+and Expert is not. **Open**: Expert pre-start contacts.
 
 The runs sail with the helm balance off, the game's default (`boat.md` §2; `AI_WH=1` turns it on for a run). After
 WM-202 (the pinned escape without it, §6.5), the same runs and seeds off / on: 10 Intermediate 98 % / 98 % finish,

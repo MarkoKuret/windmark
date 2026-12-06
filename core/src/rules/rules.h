@@ -48,6 +48,7 @@ struct RulesParams {
   float r17_dist = 2.0f, r17_clear = 2.2f;       // L of the leeward boat
   float v_damage = 1.5f;         // m/s
   float r14_window = 2.0f;       // s
+  float r14_react = 1.0f;        // s: the other boat's Breach before the contact that leaves time to act (§5.1)
   float zone_lengths = 3.0f;     // overridden by the course (courses.md §5.2)
   float doubt = 0.25f;           // s
   float room_horizon = 4.0f;     // s
@@ -226,8 +227,8 @@ class Rules {
     std::int8_t cc_dir = 0;
     std::uint32_t cc_back = 0;  // ticks from t_c (the first tick of the detection run) to its detection
     std::int32_t cc_calm = 0;
-    std::vector<float> psi_hist;  // last 41 headings (2 s), newest last
-    std::vector<float> v_hist;    // last 41 speeds
+    std::vector<float> psi_hist;  // last 42 headings (2 s before the newest), newest last
+    std::vector<float> v_hist;    // last 42 speeds
     // proper course (§3.7)
     float above_time = 0.0f;
     bool above = false;
@@ -298,6 +299,8 @@ class Rules {
     bool r17 = false;
     std::vector<MarkRoom> rooms;
     std::vector<std::int32_t> used_marks;  // marks whose 18.2(b) status has been set (until both leave the zone)
+    bool d_unable = false;     // 18.2(d): the inside overlap was obtained from clear astern or by tacking to windward,
+    std::int32_t d_mark = -1;  // and at mark d_mark the outside boat has been unable to give mark-room since it began
     bool r183 = false, r184 = false;
     std::int32_t r183_holder = -1, r184_holder = -1;
     bool r19_on = false, r19_could_act = false, r19_breach = false;

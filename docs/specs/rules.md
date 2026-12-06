@@ -256,9 +256,13 @@ clear that the other is not keeping clear or giving room, and is exonerated for 
 or injury (rule 43.1(c)).
 
 Windmark: a contact is **damaging** when the contact event's `closing_speed` (`collisions.md` §5) is at least
-`v_damage = 1.5 m/s`. For a damaging contact the right-of-way boat is also penalised under rule 14 if, during
-the 2 s before the contact, she was in a pair state where the other boat was in `Breach` (§3.5) and she neither
-changed heading by at least 10° nor reduced speed by at least 10 %. A non-damaging contact never penalises the
+`v_damage = 1.5 m/s`. For a damaging contact the right-of-way boat is also penalised under rule 14 if the other
+boat had been in `Breach` towards her (§3.5) without a break for at least `T_r14 = 1.0 s` before the contact (the
+time it takes to see that she is not keeping clear and act: a give-way boat that tacks or swerves into her less
+than a second before the contact leaves her no time, and the contact itself does not count), and during the 2 s
+before the contact she neither changed heading by at least 10° nor reduced speed by at least 10 %. Those 2 s end with her state before the
+collision step that made the contact: the engine sees a contact on the tick after it (§2.2), when the bounce has
+already slowed and turned both boats, and a bounce is not avoiding action (WM-157). A non-damaging contact never penalises the
 right-of-way boat under rule 14. The give-way boat is always penalised for a contact under her own obligation (unless
 exonerated, §6.1).
 
@@ -412,7 +416,7 @@ overlapped, the boat that has not reached the zone must from then on give mark-r
 entitled boat passes head to wind or leaves the zone; (c) when no duty under (a) exists and the boats are overlapped,
 the outside boat gives the inside boat mark-room; (d) an outside boat is not bound by (c) when she has been unable
 to give mark-room since the overlap began, but only for an inside overlap obtained from clear astern or by tacking
-to windward of her; (e) in reasonable doubt whether an overlap was made or broken in time, it is presumed that it
+to windward of her, and the same exemption switches off (a) (a status set at the zone for such an overlap); (e) in reasonable doubt whether an overlap was made or broken in time, it is presumed that it
 was not.
 
 Windmark:
@@ -435,11 +439,19 @@ Windmark:
 3. **18.2(c) without a status.** If rule 18 applies, the boats are overlapped and there is no frozen status between
    them (for example after the status ended because the entitled boat tacked), the outside boat gives the inside
    boat mark-room from the tick the overlap began.
-4. **18.2(d).** No duty under 3 arises when, at the tick the overlap began, `Room(G, E)` (below) was already
-   impossible (the outside boat could not have given room from the time the overlap began) **and** the inside boat
-   obtained the overlap from clear astern (she was clear astern of G before the change) or by tacking to windward of
-   G (she passed head to wind in the last 3 s and is to windward of G). An inside overlap obtained any other way (G
-   came from clear astern into the outside position, or G tacked) gives the duty in any case.
+4. **18.2(d).** The outside boat G owes no mark-room, neither under 1 (the status at the zone) nor under 3, while
+   she **has been unable to give it since the overlap began**, for an inside overlap the inside boat E obtained from
+   clear astern (she was clear astern of G before the change) or by tacking to windward of G (she passed head to
+   wind in the last 3 s and is to windward of G). An inside overlap obtained any other way (G came from clear astern
+   into the outside position, or G tacked) gives the duty in any case.
+   - When an overlap begins between boats that are both heading for the same mark M (§7.2, before the zone too),
+     and it is of that kind, the engine tests whether G is **unable**: `Room(G, E)` (§7.4) is false and no
+     manoeuvre of `Escape(G, E)` makes it true. It repeats the test every tick while she stays unable, until the
+     overlap ends or M changes; the first tick she is able, the exemption is gone for this overlap.
+   - While the exemption holds, a status is not set at the zone (1) and 18.2(c) (3) gives no duty. When it ends
+     with the boats still overlapped and rule 18 applying, the inside boat is entitled from that tick: by the
+     status of 1 if none was set at this mark yet (G is no longer unable), else under 3.
+   - The doubt rule comes first: an overlap made less than 0.25 s before the zone did not exist (1).
 
 
 ### 7.4 The mark-room test
@@ -776,6 +788,7 @@ Rule codes in events are strings: `"10"`, `"11"`, `"12"`, `"13"`, `"14"`, `"15"`
 | rule 16 window | 3 s | §5.3 |
 | rule 17 distance | 2 L (clear at 2.2 L) | §5.4 |
 | `v_damage` | 1.5 m/s | §5.1 |
+| rule 14: Breach before the contact, look-back | `T_r14` 1.0 s, 2 s | §5.1 |
 | zone | 3 L (course), 2 L match; from the mark's outline | §7.1 |
 | overlap doubt window | 0.25 s | §7.3 |
 | rounding circle | r_mark + 0.5 B + 0.25 L | §7.4 |
@@ -798,7 +811,9 @@ Scenario tests (two or three scripted boats, headless) with the expected obligat
 
 - Port–starboard crossing on a beat: port boat ducks (Clear), port boat on a collision course bears away when warned
   (Warning, no penalty; §3.5), port boat forces starboard to bear away (Breach persisted → penalty rule 10),
-  collision → penalty rule 10 (and rule 14 for a starboard boat that did nothing before a damaging contact).
+  collision → penalty rule 10 (and rule 14 for a starboard boat that did nothing before a damaging contact, also
+  when the bounce of the collision slows her; none when she bore away before it, nor when the contact comes less
+  than 1 s after the port boat's breach began).
 - Starboard boat bears away onto a ducking port boat (16.2) and luffs into a port boat crossing ahead (16.1 when the
   port boat had no escape; rule 10 when she had one and did not take it).
 - Tack too close: a boat tacks onto starboard 1 L ahead of a port-tack boat so that the port boat cannot avoid her
@@ -815,7 +830,8 @@ Scenario tests (two or three scripted boats, headless) with the expected obligat
   zone onto starboard and forces a fetching starboard boat above close-hauled → 18.3; the same at a starboard-hand
   mark → no 18.3; zone radius includes the mark's radius; 2 L zone in a match.
 - 18.2(d): an inside overlap from clear astern that the outside boat cannot answer → no duty; the same overlap made
-  by the outside boat sailing in from astern → duty.
+  by the outside boat sailing in from astern → duty; both again with the overlap made before the zone and the
+  outside boat reaching the zone first, 0.4 s later (no status at the zone; status for the inside boat).
 - 18.4 at a gate buoy → none; 18.1(a)(2): opposite-tack boats where one must tack to round and the other need not →
   rule 18 off.
 - Finishing mark: overlapped at the zone of the committee-boat end, outside boat squeezes the inside → 18.2.
@@ -849,7 +865,7 @@ list  boats, per boat, engine state:
   bool tacking; int8 tacking_to; bool has_tacking_end; uint32 tacking_end_tick
   float twa_prev, psi_prev; bool has_prev
   int32 cc_run; int8 cc_run_dir; bool cc_active, cc_started_now; int8 cc_dir; uint32 cc_back; int32 cc_calm
-  list<float> psi_hist, v_hist
+  list<float> psi_hist, v_hist  (the last 42 headings and speeds, newest last)
   float above_time; bool above
   int8 t_dir; int32 t_run, t_pause, t_tacks, t_gybes; bool t_started; float t_theta, t_extreme
   bool has_last_penalty; uint32 last_penalty_tick; bool dsq_done
@@ -872,7 +888,7 @@ list  pair states in ascending (i, j), per pair:
   bool w161, w162, r161, r162; uint32 w161_start, w162_start; int32 w16_holder, r17_holder; bool r17
   list  rooms: int32 mark, entitled, giver; uint8 rule; bool frozen; list<vec2> corridor; bool could_act, e_was_in;
         uint8 state; bool breach
-  list<int32> used_marks; bool r183, r184; int32 r183_holder, r184_holder
+  list<int32> used_marks; bool d_unable; int32 d_mark; bool r183, r184; int32 r183_holder, r184_holder
   bool r19_on, r19_could_act, r19_breach; int32 r19_entitled, r19_giver, r19_obst; uint8 r19_state
   list<vec2> r19_corridor
   int32 br_culprit; uint8 br_rule; uint32 br_since

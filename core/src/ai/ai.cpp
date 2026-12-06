@@ -384,6 +384,7 @@ void AiSkippers::step(World& w) {
     src.awa = s.awa;
     src.twa = s.twa;
     src.spinnaker = b.sails().spinnaker_flying();
+    src.drive = b.shadow_drive();
     src.casts = w.setup().shadows && (!x.created || race.casts(j));
   }
   // ai.md §1: the fleet decides at 10 Hz, half of it on each tick (boat index parity).

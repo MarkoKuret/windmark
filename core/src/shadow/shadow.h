@@ -29,6 +29,7 @@ struct ShadowSource {
   float aws = 0.0f, awd_from = 0.0f, awa = 0.0f;
   float twa = 0.0f;
   bool spinnaker = false;  // front sail is a spinnaker, `up` or `prepare_drop`
+  float drive = 1.0f;      // the sails' work: trim_speed when eased past the optimum, else 1 (Boat::shadow_drive)
   bool casts = true;       // race layer: false for boats that cast no shadow
 };
 

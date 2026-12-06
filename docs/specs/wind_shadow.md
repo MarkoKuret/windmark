@@ -58,6 +58,14 @@ moderate breeze, 8 m/s apparent wind, on the axis):
   leeward position bites as hard as the blanket.
 - **Header** (unchanged): `header_coef · l`, so it grows with the deeper loss and reaches its 3° cap from 13 % loss,
   over the inner two thirds of the blanket.
+- **Trim** (`luff_depth` 0.25, WM-221): the wake is the momentum the sails take from the air, so it goes with the
+  work they do. Sails eased until they luff turn hardly any flow and drag little (on their sheets about
+  `CD_luff` 0.06, flogging on free sheets about `CD_flog` 0.30, against a total force coefficient of 1.2 to 1.5
+  trimmed, `sails.md` §6 `flog_drag`), and what is left is the windage of the rig, the hull and the shaking cloth. Both
+  zones therefore scale with the drive the trim leaves (§3): a quarter of the trimmed depth with the sails on the
+  wind line, the full depth trimmed, linear between. A boat that lets fly to kill speed, or lies head to wind
+  before the gun, casts a weak shadow; a stalled (over-sheeted) sail plan casts the full one, its wake is no
+  smaller; and running, where the fully eased sails still draw, letting fly changes little.
 
 The AI's bad-air trigger is relative to `blanket_depth` (`ai.md` §8); its fleet runs before and after this
 calibration (WM-093) are in `ai.md` §15.1.
@@ -91,12 +99,15 @@ geometric ones from the rig; the rest are model constants with the defaults show
 | `turb_awa_fade`, `turb_awa_max` | rad | 70°, 75° | 70°, 75° | backwind fades out between these apparent wind angles |
 | `header_coef` | rad | 0.4 | 0.4 | header per unit of loss |
 | `header_max` | rad | 3° | 3° | largest header |
+| `luff_depth` | – | 0.25 | 0.25 | share of both zones' depth the sail plan keeps with its sails luffing on the wind line (`drive` 0, §3) |
 
 ## 3. Snapshot
 
 In tick step 4 (`conventions.md` §4.1), for each boat, from its state at `t_n` (`boat.md` §3):
 `pos_x`, `pos_y`, `psi`, `aws`, `awd_from`, `awa`, `twa`, `spinnaker` (the front sail is a spinnaker of either type and
-it is `up` or `prepare_drop`), and `casts` (the race layer may exclude boats: not yet launched, retired, ghost;
+it is `up` or `prepare_drop`), `drive` (the boat's `trim_speed` output of its last step, `boat.md` §3, when the
+driving sail is eased past its optimum, its `trim_error` > 0, `sails.md` §5.6; else 1: an over-sheeted, stalled
+sail plan sheds its full wake), and `casts` (the race layer may exclude boats: not yet launched, retired, ghost;
 `race.md`). All shadows of the tick are computed from this snapshot, so boat order does not matter and a boat's
 shadow lags its motion by one tick (50 ms, invisible).
 
@@ -121,7 +132,8 @@ eta = dx*nx + dy*ny                                     // metres across
 wsrc = max(chord * fabsf(sin(B.awa)), B.spinnaker ? width_spinnaker : width_min)
 W   = 0.5f*wsrc + max(xi, 0) * blanket_spread
 s   = xi / Lb
-lb  = (B.spinnaker ? blanket_depth_spinnaker : blanket_depth) * p_long(s) * p_lat(fabsf(eta) / W)
+k   = luff_depth + (1 - luff_depth) * B.drive              // the sails' work (§1.1 Trim)
+lb  = (B.spinnaker ? blanket_depth_spinnaker : blanket_depth) * k * p_long(s) * p_lat(fabsf(eta) / W)
 
 // backwind
 lt = 0
@@ -136,7 +148,7 @@ if aa < turb_awa_max:
     Lt = turb_length * Lb
     if xt > 0 and xt < Lt:
         st = xt / Lt ; q = 1 - st*st
-        lt = ((turb_depth * fade) * (q*q)) * p_lat(fabsf(et) / (turb_width + xt*turb_spread))
+        lt = (((turb_depth * fade) * k) * (q*q)) * p_lat(fabsf(et) / (turb_width + xt*turb_spread))
 
 l = max(lb, lt)
 delta = min(header_coef * l, header_max)
@@ -150,8 +162,8 @@ p_long(s):  s <= -blanket_reach_up or s >= 1 : 0
             else             : u = (s - blanket_peak) / (1 - blanket_peak) ; (1 - u*u) * (1 - u*u)
 p_lat(q):   q >= 1 : 0 ; else (1 - q*q) * (1 - q*q)
 ```
-(`sin`, `cos` are `wm_sin`, `wm_cos`.) Operations are evaluated in the order written; products of three factors
-associate left to right.
+(`sin`, `cos` are `wm_sin`, `wm_cos`.) Operations are evaluated in the order written; products of three or more
+factors associate left to right.
 
 Sizes: at 8 m/s apparent wind the S blanket is 62 m long (6 mast heights), 30 % loss at about 9 m behind the sails
 on its axis, 20 % at 31 m, half-width 3–8 m; the L blanket is 196 m long. In light air (2 m/s apparent) both shrink
@@ -213,3 +225,6 @@ backwind outline `|η_t| = turb_width + ξ_t·turb_spread` for `ξ_t ∈ [0, Lt]
    at optimal VMG turns lower by the header.
 3. No dependence on boat order: permuting boat indices permutes the per-boat winds and nothing else (up to the
    tie rule).
+4. Trim: with `drive` 0 both zones' loss is `luff_depth` times the trimmed loss at every point, with `drive` 0.5
+   halfway between; a sailing boat that lets fly close-hauled casts the weaker shadow from the tick her drive
+   falls, and an over-sheeted one the full shadow.

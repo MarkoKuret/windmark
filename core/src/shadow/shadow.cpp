@@ -53,7 +53,8 @@ ShadowLoss shadow(const ShadowSource& B, float px, float py) {
   const float wsrc = max(p.chord * std::fabs(wm_sin(B.awa)), B.spinnaker ? p.width_spinnaker : p.width_min);
   const float W = 0.5f * wsrc + max(xi, 0.0f) * p.blanket_spread;
   const float s = xi / Lb;
-  const float lb = ((B.spinnaker ? p.blanket_depth_spinnaker : p.blanket_depth) * shadow_p_long(p, s)) *
+  const float k = p.luff_depth + (1.0f - p.luff_depth) * B.drive;
+  const float lb = (((B.spinnaker ? p.blanket_depth_spinnaker : p.blanket_depth) * k) * shadow_p_long(p, s)) *
                    shadow_p_lat(std::fabs(eta) / W);
 
   // backwind
@@ -73,7 +74,7 @@ ShadowLoss shadow(const ShadowSource& B, float px, float py) {
     if (xt > 0.0f && xt < Lt) {
       const float st = xt / Lt;
       const float q = 1.0f - st * st;
-      lt = ((p.turb_depth * fade) * (q * q)) * shadow_p_lat(std::fabs(et) / (p.turb_width + xt * p.turb_spread));
+      lt = (((p.turb_depth * fade) * k) * (q * q)) * shadow_p_lat(std::fabs(et) / (p.turb_width + xt * p.turb_spread));
     }
   }
 

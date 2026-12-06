@@ -3,11 +3,13 @@ extends SceneTree
 ##   - the scenario files of game/data/scenarios load; bad files are refused with the JSON path
 ##   - degrees and knots (`*_deg`, `*_kn`, data_format.md §9) load as the SI keys do; both keys of one field are refused
 ##   - port/starboard: every boat started, set up at clip time 0 on her heading, speed and front sail, then the
-##     port-tack boat is the one to keep clear under rule 10 and receives the rule 10 penalty, in every run (two
-##     worlds), with the same checksum every tick
+##     port-tack boat is the one to keep clear under rule 10 and receives the rule 10 penalty, and the starboard boat,
+##     who held her course into the hard collision, rule 14 at the contact (rules.md §5.1, WM-157), in every run
+##     (two worlds), with the same checksum every tick
 ##   - windward/leeward: the windward boat keeps clear under rule 11 and receives the penalty
-##   - the "Who's wrong?" quiz scenarios (docs/marketing/quiz_scenarios.md): each gives exactly one penalty, to the
-##     boat and under the rule a real umpire would give (rules 10, 12, 18.2, 18.3), at the clip time the doc quotes
+##   - the "Who's wrong?" quiz scenarios (docs/marketing/quiz_scenarios.md): each gives its penalty to the boat and
+##     under the rule a real umpire would give (rules 10, 12, 18.2, 18.3), at the clip time the doc quotes, and no
+##     other penalty but the listed later ones (port/starboard: rule 14 on the starboard boat at the collision)
 ##   - `turns` (data_format.md §9.2): parsed in degrees, refused on a non-hold boat, out of order or past the clip;
 ##     a hold boat steers to the heading of her last turn begun
 ##   - the sail scene started with GameSetup mode scenario: the scenario's boats, the player watching, paused at the
@@ -17,14 +19,16 @@ extends SceneTree
 const RULE_10 := 1
 const RULE_11 := 2
 const RULE_12 := 3
+const RULE_14 := 5
 const RULE_18_2 := 10
 const RULE_18_3 := 11
-## the quiz scenarios: id, the penalised boat, the other boat, the rule, the clip time of the penalty (s)
+## the quiz scenarios: id, the penalised boat, the other boat, the rule, the clip time of the penalty (s), and the
+## later penalties of the clip (boat, other, rule, clip time)
 const QUIZ := [
-	["port_starboard", 1, 0, RULE_10, 18.85],
-	["clear_astern", 1, 0, RULE_12, 19.00],
-	["mark_room", 0, 1, RULE_18_2, 20.85],
-	["tack_in_zone", 0, 1, RULE_18_3, 18.90],
+	["port_starboard", 1, 0, RULE_10, 18.85, [[0, 1, RULE_14, 19.50]]],
+	["clear_astern", 1, 0, RULE_12, 19.00, []],
+	["mark_room", 0, 1, RULE_18_2, 20.85, []],
+	["tack_in_zone", 0, 1, RULE_18_3, 18.90, []],
 ]
 const REV_PENALTY := 2
 
@@ -178,8 +182,9 @@ func test_port_starboard() -> void:
 		t.ok(r["kc"].has("1>0:%d" % RULE_10), "run %d: the port boat keeps clear of the starboard boat under rule 10 (%s)"
 			% [k + 1, r["kc"].keys()])
 		var pen: Array = r["penalties"]
-		t.ok(pen.size() == 1 and pen[0]["boat"] == 1 and pen[0]["rule"] == RULE_10,
-			"run %d: one penalty, the port boat's, rule 10: %s" % [k + 1, pen])
+		t.ok(pen.size() == 2 and pen[0]["boat"] == 1 and pen[0]["rule"] == RULE_10 and pen[1]["boat"] == 0
+			and pen[1]["rule"] == RULE_14,
+			"run %d: the port boat's rule 10, then the starboard boat's rule 14 at the collision: %s" % [k + 1, pen])
 		if pen.size() > 0:
 			print("port/starboard run %d: penalty boat %d rule %d at clip time %.2f s" % [k + 1, pen[0]["boat"],
 				pen[0]["rule"], pen[0]["t"]])
@@ -265,9 +270,16 @@ func test_quiz() -> void:
 			continue
 		var r := _run(run, cs)
 		var pen: Array = r["penalties"]
-		t.ok(pen.size() == 1, "exactly one penalty: %s" % [pen])
+		var later: Array = q[5]
+		t.ok(pen.size() == 1 + later.size(), "%d penalties: %s" % [1 + later.size(), pen])
 		if pen.is_empty():
 			continue
+		for i in range(mini(later.size(), pen.size() - 1)):
+			var l: Array = later[i]
+			var p: Dictionary = pen[i + 1]
+			t.ok(p["boat"] == l[0] and p["other"] == l[1] and p["rule"] == l[2],
+				"then boat %d penalised towards boat %d, rule %s: %s" % [l[0], l[1], RaceText.code(l[2]), p])
+			t.near(p["t"], l[3], 0.026, "at clip time %.2f s" % l[3])
 		t.ok(pen[0]["boat"] == q[1] and pen[0]["other"] == q[2], "boat %d penalised towards boat %d" % [q[1], q[2]])
 		t.ok(pen[0]["rule"] == q[3], "rule %s: %s" % [RaceText.code(q[3]), RaceText.rule_text(pen[0]["rule"])])
 		t.near(pen[0]["t"], q[4], 0.026, "at clip time %.2f s" % q[4])

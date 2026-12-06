@@ -13,7 +13,7 @@
   "boats": [
     { "at": { "bearing_deg": 68.0, "dist": 19.35, "from": "w" }, "tack": "port", "twa_deg": 42, "livery": "bora",
       "turns": [ { "t": 13.15, "tack": "starboard", "twa_deg": 38 } ] },
-    { "at": { "bearing_deg": 67.06, "dist": 4.785, "from": "w" }, "tack": "starboard", "twa_deg": 38, "livery": "mistral",
+    { "at": { "bearing_deg": 67.06, "dist": 5.5, "from": "w" }, "tack": "starboard", "twa_deg": 38, "livery": "mistral",
       "turns": [ { "t": 18.8, "tack": "starboard", "twa_deg": 24 } ] }
   ]
 }

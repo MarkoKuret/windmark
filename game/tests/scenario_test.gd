@@ -26,10 +26,10 @@ const RULE_18_3 := 11
 ## the quiz scenarios: id, the penalised boat, the other boat, the rule, the clip time of the penalty (s), and the
 ## later penalties of the clip (boat, other, rule, clip time)
 const QUIZ := [
-	["port_starboard", 1, 0, RULE_10, 18.85, [[0, 1, RULE_14, 19.45]]],
-	["clear_astern", 1, 0, RULE_12, 19.00, []],
+	["port_starboard", 1, 0, RULE_10, 18.85, [[0, 1, RULE_14, 19.50]]],
+	["clear_astern", 1, 0, RULE_12, 18.75, []],
 	["mark_room", 0, 1, RULE_18_2, 20.85, []],
-	["tack_in_zone", 0, 1, RULE_18_3, 18.85, []],
+	["tack_in_zone", 0, 1, RULE_18_3, 17.20, []],
 ]
 const REV_PENALTY := 2
 const REV_PENALTY_SERVED := 3

@@ -237,8 +237,8 @@ void Rules::boat_step(std::uint32_t n, std::size_t i, const Race& race, const Ru
   } else {
     s.cc_run = 0;
   }
-  push_hist(s.psi_hist, in.psi, 41);
-  push_hist(s.v_hist, in.v, 41);
+  push_hist(s.psi_hist, in.psi, 42);
+  push_hist(s.v_hist, in.v, 42);
   const std::size_t hn = s.psi_hist.size();
   const float dpsi_1s = hn > 20 ? wrap_pi(in.psi - s.psi_hist[hn - 21]) : 0.0f;
   if (!s.cc_active) {
@@ -657,6 +657,55 @@ void Rules::mark_rules(std::uint32_t n, PairState& ps, const Race& race, std::sp
   // Rule 18 applies: clear astern / ahead / overlap are used for opposite tacks too (§7.2).
   if (applies && ps.rel == Relation::n_a) ps.rel = ps.raw;
 
+  const Vec2 next_ref = M >= 0 ? after_mark(course, sa, M, 5.0f * min(st_[A].L, st_[B].L)) : Vec2{0.0f, 0.0f};
+  auto inside_of = [&](Relation rel) -> std::int32_t {
+    if (rel == Relation::i_ahead) return ps.i;
+    if (rel == Relation::i_astern) return ps.j;
+    // Overlapped: the boat on the mark side along the mean heading.
+    const Vec2 da = dir(in[A].psi), db = dir(in[B].psi);
+    const Vec2 s{da.x + db.x, da.y + db.y};
+    const Vec2 m = v_len(s) < 1e-4f ? da : v_unit(s, da);
+    const float lam = v_cross(m, v_sub(st_[A].c, st_[B].c));  // > 0: A left of B
+    const bool a_inside = side == Side::port ? lam > 0.0f : lam < 0.0f;
+    return a_inside ? ps.i : ps.j;
+  };
+
+  // §7.3.4 18.2(d): an inside overlap obtained from clear astern or by tacking to windward of the outside boat, at
+  // a mark both are heading for, while the outside boat has been unable to give mark-room since it began. Judged
+  // from the tick the overlap begins (before the zone too) and followed until she is able once; while it holds
+  // neither the status at the zone nor 18.2(c) gives her a duty.
+  bool d_released = false;
+  {
+    const bool ov = overlapped(ps.raw);
+    if (M < 0 || !on || !ov || ps.d_mark != M) ps.d_unable = false;
+    const bool began = ov && ps.has_raw && ps.raw_change_tick == n && !overlapped(ps.raw_before);
+    if (M >= 0 && on && ov && (began || ps.d_unable)) {
+      const std::size_t E = static_cast<std::size_t>(inside_of(ps.raw));
+      const std::size_t Gb = E == A ? B : A;
+      bool kind = ps.d_unable;
+      if (began) {
+        const Relation e_astern = E == A ? Relation::i_astern : Relation::i_ahead;
+        const bool e_tacked = st_[E].tacking ||
+                              (st_[E].has_tacking_end && n - st_[E].tacking_end_tick <= ticks(p_.r182d_tack));
+        kind = ps.raw_before == e_astern || (e_tacked && windward_of(E, Gb, race));
+      }
+      bool unable = false;
+      if (kind) {
+        std::vector<Vec2> path;
+        std::vector<Pose> ep;
+        mark_room_path(E, M, side, next_ref, path);
+        along_path(E, path, p_.room_horizon, ep);
+        std::vector<Pose> gp(ep.size());
+        for (std::size_t k = 0; k < gp.size(); ++k) gp[k] = st_[Gb].pred[k];
+        const float m = margin(E, Gb);
+        unable = poses_gap(Gb, gp, E, ep, m + 0.5f) < m && !escape_room(Gb, ep, E, p_.room_horizon, m);
+      }
+      d_released = !began && ps.d_unable && !unable;
+      ps.d_unable = unable;
+      ps.d_mark = M;
+    }
+  }
+
   // End statuses whose conditions are gone.
   for (std::size_t k = 0; k < ps.rooms.size();) {
     MarkRoom& mr = ps.rooms[k];
@@ -676,7 +725,6 @@ void Rules::mark_rules(std::uint32_t n, PairState& ps, const Race& race, std::sp
   if (!zone_a && !zone_b) ps.used_marks.clear();
   if (!applies) return;
 
-  const Vec2 next_ref = after_mark(course, sa, M, 5.0f * min(st_[A].L, st_[B].L));
   auto has_room = [&](std::int32_t mark) {
     for (const MarkRoom& mr : ps.rooms) {
       if (mr.mark == mark) return true;
@@ -685,17 +733,6 @@ void Rules::mark_rules(std::uint32_t n, PairState& ps, const Race& race, std::sp
   };
   auto used = [&](std::int32_t mark) {
     return std::find(ps.used_marks.begin(), ps.used_marks.end(), mark) != ps.used_marks.end();
-  };
-  auto inside_of = [&](Relation rel) -> std::int32_t {
-    if (rel == Relation::i_ahead) return ps.i;
-    if (rel == Relation::i_astern) return ps.j;
-    // Overlapped: the boat on the mark side along the mean heading.
-    const Vec2 da = dir(in[A].psi), db = dir(in[B].psi);
-    const Vec2 s{da.x + db.x, da.y + db.y};
-    const Vec2 m = v_len(s) < 1e-4f ? da : v_unit(s, da);
-    const float lam = v_cross(m, v_sub(st_[A].c, st_[B].c));  // > 0: A left of B
-    const bool a_inside = side == Side::port ? lam > 0.0f : lam < 0.0f;
-    return a_inside ? ps.i : ps.j;
   };
 
   // §7.5 rule 18.3 (port-hand marks only): a boat T that passed head to wind onto starboard in the zone and a
@@ -731,7 +768,10 @@ void Rules::mark_rules(std::uint32_t n, PairState& ps, const Race& race, std::sp
   if (tacker < 0 && !has_room(M)) {
     Relation rel = ps.raw;
     if (ps.has_raw && n - ps.raw_change_tick < ticks(p_.doubt)) rel = ps.raw_before;  // 18.2(d)
-    if (!used(M)) {
+    if (!used(M) && overlapped(rel) && ps.d_unable) {
+      // 18.2(d): the outside boat has been unable to give mark-room since the inside overlap began: no status
+      // while that lasts; it is set when she becomes able.
+    } else if (!used(M)) {
       MarkRoom mr;
       mr.mark = M;
       mr.entitled = inside_of(rel);
@@ -750,31 +790,16 @@ void Rules::mark_rules(std::uint32_t n, PairState& ps, const Race& race, std::sp
       mark_room_path(static_cast<std::size_t>(mr.entitled), M, side, next_ref, mr.corridor);
       ps.rooms.push_back(std::move(mr));
       ps.used_marks.push_back(M);
-    } else if (overlapped(ps.raw) && ps.raw_change_tick == n) {
+    } else if (overlapped(ps.raw) && (ps.raw_change_tick == n || d_released) && !ps.d_unable) {
+      // 18.2(c): the outside boat gives mark-room from the tick the overlap began, unless 18.2(d) exempts her
+      // (above); an exemption ends when she becomes able to give it.
       MarkRoom mr;
       mr.mark = M;
       mr.entitled = inside_of(ps.raw);
       mr.giver = mr.entitled == ps.i ? ps.j : ps.i;
       mr.frozen = false;
       mark_room_path(static_cast<std::size_t>(mr.entitled), M, side, next_ref, mr.corridor);
-      // No duty if the outside boat could not give room from the moment the overlap began.
-      std::vector<Vec2> path;
-      std::vector<Pose> ep;
-      mark_room_path(static_cast<std::size_t>(mr.entitled), M, side, next_ref, path);
-      along_path(static_cast<std::size_t>(mr.entitled), path, p_.room_horizon, ep);
-      const std::size_t Gb = static_cast<std::size_t>(mr.giver), E = static_cast<std::size_t>(mr.entitled);
-      std::vector<Pose> gp(ep.size());
-      for (std::size_t k = 0; k < gp.size(); ++k) gp[k] = st_[Gb].pred[k];
-      const bool room_now = poses_gap(Gb, gp, E, ep, margin(E, Gb) + 0.5f) >= margin(E, Gb);
-      // 18.2(d): the 'unable from the start of the overlap' exemption only for an inside overlap obtained from
-      // clear astern or by tacking to windward of the outside boat.
-      const Relation e_astern = mr.entitled == ps.i ? Relation::i_astern : Relation::i_ahead;
-      const bool e_tacked = st_[E].tacking ||
-                            (st_[E].has_tacking_end && n - st_[E].tacking_end_tick <= ticks(p_.r182d_tack));
-      const bool exempt_kind = ps.raw_before == e_astern || (e_tacked && windward_of(E, Gb, race));
-      if (room_now || !exempt_kind || escape_room(Gb, ep, E, p_.room_horizon, margin(E, Gb))) {
-        ps.rooms.push_back(std::move(mr));
-      }
+      ps.rooms.push_back(std::move(mr));
     }
   }
 
@@ -1473,12 +1498,15 @@ void Rules::contacts(std::uint32_t n, const Race& race, std::span<const ContactE
       // §5.1 rule 14 for the right-of-way boat in a damaging contact.
       if (c.closing_speed >= p_.v_damage && culprit != holder && rule_on(RuleCode::r14, race) &&
           ps.has_breach_tick && n - ps.last_breach_tick <= ticks(p_.r14_window) + 1) {
+        // The newest history sample is the state after the collision step that made the contact (its bounce
+        // cuts speed and turns the hull), so the 2 s before the contact end one sample earlier.
         const BoatState& hs = st_[static_cast<std::size_t>(holder)];
-        const std::size_t w = std::min<std::size_t>(hs.psi_hist.size(), ticks(p_.r14_window) + 1);
+        const std::size_t hn = hs.psi_hist.size() > 0 ? hs.psi_hist.size() - 1 : 0;
+        const std::size_t w = std::min<std::size_t>(hn, ticks(p_.r14_window) + 1);
         bool acted = false;
         if (w >= 2) {
-          const float psi0 = hs.psi_hist[hs.psi_hist.size() - w], v0 = hs.v_hist[hs.v_hist.size() - w];
-          for (std::size_t k = hs.psi_hist.size() - w; k < hs.psi_hist.size(); ++k) {
+          const float psi0 = hs.psi_hist[hn - w], v0 = hs.v_hist[hn - w];
+          for (std::size_t k = hn - w; k < hn; ++k) {
             if (std::fabs(wrap_pi(hs.psi_hist[k] - psi0)) >= 10.0f * DEG) acted = true;
             if (hs.v_hist[k] <= 0.9f * v0) acted = true;
           }

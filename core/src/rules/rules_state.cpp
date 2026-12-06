@@ -153,6 +153,8 @@ void Rules::save(SnapshotWriter& w) const {
       w.put_bool(m.breach);
     }
     put_i32s(w, ps.used_marks);
+    w.put_bool(ps.d_unable);
+    w.put_i32(ps.d_mark);
     w.put_bool(ps.r183);
     w.put_bool(ps.r184);
     w.put_i32(ps.r183_holder);
@@ -391,6 +393,8 @@ bool Rules::load(SnapshotReader& r) {
       ps.rooms.push_back(std::move(mr));
     }
     get_i32s(r, ps.used_marks);
+    ps.d_unable = r.get_bool();
+    ps.d_mark = r.get_i32();
     ps.r183 = r.get_bool();
     ps.r184 = r.get_bool();
     ps.r183_holder = r.get_i32();

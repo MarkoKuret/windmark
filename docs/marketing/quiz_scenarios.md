@@ -2,8 +2,8 @@
 
 The first four weekly rules quizzes (`social_plan.md` §5 to §7, backlog WM-073). Each is a scenario file in
 `game/data/scenarios/` (`race.md` §14, `data_format.md` §9): the same 25 s clip every run, paused at the end, reset
-replays it. The engine's call for each is checked headlessly by `game/tests/run_scenario_test.sh` (one penalty, the
-boat, the rule, the clip time). Rule numbers and wording are those of the RRS 2025-2028 as `docs/specs/rules.md`
+replays it. The engine's call for each is checked headlessly by `game/tests/run_scenario_test.sh` (the penalty, the
+boat, the rule, the clip time, and any later penalty of the clip). Rule numbers and wording are those of the RRS 2025-2028 as `docs/specs/rules.md`
 explains them. **The owner checks every answer against `rules.md` and the RRS before it is posted.**
 
 Common to all four: wm7 sportsboats, 12 kn steady wind from the north (0°), no puffs, the practice waters
@@ -27,7 +27,8 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
   the first beat, sailing straight at the same point. Neither changes course.
 - **Freeze frame:** 18.0 s. The two bows about 5 m apart, Sirocco on port about to cross Kestrel's bow.
 - **Engine's call:** Sirocco penalised, rule 10, at 18.85 s (the keep-clear warning shows from 15.4 s). They collide
-  at 19.45 s.
+  at 19.45 s, hard (about 3.9 m/s closing), and at 19.5 s Kestrel is penalised too, rule 14: she held her course
+  into a damaging collision she could have avoided once it was clear Sirocco was not keeping clear (WM-157).
 - **HUD rule text:** `Port tack keeps clear of starboard`; feed line `Sirocco penalised, rule 10 (Kestrel)`.
 - **Answer text:** Sirocco is wrong. She is on port tack (the wind comes over her left side), Kestrel is on
   starboard, and a port-tack boat must keep clear of a starboard-tack boat. Sirocco had to tack or bear away behind
@@ -37,9 +38,11 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 - **Trap.** "Kestrel should have avoided her": rule 14 asks every boat to avoid contact if reasonably possible, but a
   right-of-way boat need not act until it is clear the other is not keeping clear, and Kestrel is only penalised
   for not avoiding a contact that causes damage. "Kestrel changed course": she did not, she held her course
-  throughout (rule 16 is not in play). **Owner check:** this clip ends in a hard collision (about 3.9 m/s closing).
-  A strict protest committee could also ask whether Kestrel could have avoided it under rule 14; the engine does not
-  penalise her (see the engine notes in backlog WM-073). Cut the answer clip at the contact or before it.
+  throughout (rule 16 is not in play). **Owner check:** this clip ends in a hard collision, and the engine gives
+  Kestrel a rule 14 penalty at the contact (a right-of-way boat is exonerated only when the contact causes no
+  damage, rule 43.1(c)). Either cut the answer clip before the contact and keep the answer "Sirocco", or make it a
+  two-part answer ("Sirocco broke rule 10; Kestrel, holding on into a hard collision, broke rule 14 as well"), or
+  re-set the scenario so the boats only brush.
 
 ## 2. Clear astern (rule 12)
 

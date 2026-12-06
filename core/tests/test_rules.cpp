@@ -99,6 +99,47 @@ TEST_CASE("rules: port and starboard on a beat") {
     }
     CHECK(contact_incident);
   }
+  SUBCASE("hard collision whose bounce slows the starboard boat: still rule 14 (WM-157)") {
+    // The rules see the contact on the tick after the collision step, when the bounce has already cut the
+    // starboard boat's speed and turned her: that is not her acting to avoid the contact.
+    RulesRig rig = port_starboard(0.0f, 3.9f);
+    bool hit = false;
+    for (int k = 0; k < 500; ++k) {
+      rig.watch_step();
+      const wm::PairRecord* r = rig.rules.pair(0, 1);
+      if (!hit && r != nullptr && r->kc_state == KcState::breach) {
+        rig.touch(0, wm::ContactKind::boat, 1, 3.9f);
+        rig.b[0].v *= 0.5f;
+        rig.b[0].psi = wm::wrap_2pi(rig.b[0].psi + 15.0f * wm::DEG);
+        rig.b[1].v *= 0.5f;
+        hit = true;
+      }
+    }
+    REQUIRE(hit);
+    CHECK(rig.penalties(1, RuleCode::r10) == 1);
+    CHECK(rig.penalties(0, RuleCode::r14) == 1);
+  }
+  SUBCASE("starboard boat bore away before a hard collision: no rule 14") {
+    RulesRig rig = port_starboard(0.0f, 3.9f);
+    int since_breach = -1;
+    for (int k = 0; k < 500; ++k) {
+      rig.watch_step();
+      const wm::PairRecord* r = rig.rules.pair(0, 1);
+      if (since_breach < 0 && r != nullptr && r->kc_state == KcState::breach) since_breach = 0;
+      if (since_breach < 0) continue;
+      // She acts once it is clear P is not keeping clear: 12 degrees down in 0.6 s, then the contact.
+      if (since_breach == 0) rig.b[0].r = -20.0f * wm::DEG;
+      if (since_breach == 12) {
+        rig.b[0].r = 0.0f;
+        rig.touch(0, wm::ContactKind::boat, 1, 3.9f);
+      }
+      ++since_breach;
+    }
+    REQUIRE(since_breach > 12);
+    CHECK(rig.penalties(1, RuleCode::r10) == 1);
+    CHECK(rig.penalties(0, RuleCode::r14) == 0);
+    CHECK(rig.penalties(0) == 0);
+  }
 }
 
 TEST_CASE("rules: rule 16, the starboard boat changing course") {
@@ -1016,4 +1057,63 @@ TEST_CASE("rules: overlap measured with the bowsprit in normal position") {
   };
   CHECK(relation(0.0f) == wm::Relation::i_astern);
   CHECK(relation(1.65f) == wm::Relation::overlapped);
+}
+
+TEST_CASE("rules: 18.2(d) at the zone, an inside overlap the outside boat could never answer (WM-177)") {
+  // Mark m (0, 300) to port, boats running south. The outside boat G (1) creeps at 0.5 m/s towards the mark with her
+  // bow 0.2 m outside the zone; the inside boat E (0) comes in at 5 m/s, overlapped inside her, on a mark-room path
+  // that runs through G's hull. G reaches the zone first, 0.4 s after the overlap began (outside the 0.25 s doubt
+  // window), and with her way off can neither turn nor slow out of the path. `from_astern` is the boat that was
+  // clear astern before the overlap began.
+  auto at_zone = [](int from_astern) {
+    RulesRig rig(2, quick_settings(), mark_course());
+    const Vec2 M{0.0f, 300.0f};
+    const float Z = 3.0f * rig.race.boat(1).L + 0.8f;
+    const float hG = 185.0f * wm::DEG;
+    const Vec2 G{3.0f, 300.0f + Z + 0.2f + 3.455f};
+    const Vec2 E{6.5f, G.y + 5.0f};
+    const float hE = wm::compass(wm::v_sub(Vec2{-3.4f, 300.0f}, E));
+    auto g_bow = [&]() { return wm::v_add(rig.b[1].p, wm::v_scale(wm::dir(rig.b[1].psi), 3.455f)); };
+    rig.start_at({{{-60.0f, 250.0f}, wm::PI, 0.0f, 0.0f}, {{-75.0f, 250.0f}, wm::PI, 0.0f, 0.0f}});
+    // A few ticks in the order before the overlap: the boat from astern further back.
+    rig.b[0] = {E, hE, 0.0f, 0.0f};
+    rig.b[1] = {G, hG, 0.0f, 0.0f};
+    if (from_astern == 0) rig.b[0].p.y += 8.0f;
+    else rig.b[1].p.y += 16.0f;
+    rig.run(0.1f);
+    const wm::PairRecord* before = rig.rules.pair(0, 1);
+    REQUIRE(before != nullptr);
+    REQUIRE(before->relation == (from_astern == 0 ? wm::Relation::i_astern : wm::Relation::i_ahead));
+    REQUIRE(before->room_rule == RuleCode::none);
+    rig.b[0] = {E, hE, 5.0f, 0.0f};
+    rig.b[1] = {G, hG, 0.5f, 0.0f};
+    int k_overlap = -1, k_zone = -1;
+    RuleCode rule = RuleCode::none;
+    std::int32_t entitled = -1;
+    for (int k = 0; k < 20; ++k) {
+      if (k_zone < 0 && wm::v_dist(g_bow(), M) <= Z) k_zone = k;  // G's bow in the zone on this tick
+      rig.step();
+      const wm::PairRecord* r = rig.rules.pair(0, 1);
+      REQUIRE(r != nullptr);
+      if (k_overlap < 0 && r->relation == wm::Relation::overlapped) k_overlap = k;
+      if (k_zone >= 0 && k == k_zone + 2) {
+        rule = r->room_rule;
+        entitled = r->room_entitled;
+        CHECK(r->relation == wm::Relation::overlapped);
+        CHECK(wm::v_dist(rig.b[0].p, M) > Z + 3.5f);  // E's hull is still outside the zone: G reached it first
+        break;
+      }
+    }
+    CHECK(k_overlap == 0);
+    CHECK(k_zone > 5);  // after the doubt window
+    return std::make_pair(rule, entitled);
+  };
+  SUBCASE("the inside boat came from clear astern: no mark-room at the zone") {
+    CHECK(at_zone(0).first == RuleCode::none);
+  }
+  SUBCASE("the outside boat came from clear astern: the inside boat is entitled at the zone") {
+    const auto [rule, entitled] = at_zone(1);
+    CHECK(rule == RuleCode::r18_2);
+    CHECK(entitled == 0);
+  }
 }

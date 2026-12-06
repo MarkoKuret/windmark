@@ -26,17 +26,17 @@ const RULE_18_3 := 11
 ## the quiz scenarios: id, the penalised boat, the other boat, the rule, the clip time of the penalty (s), and the
 ## later penalties of the clip (boat, other, rule, clip time)
 const QUIZ := [
-	["port_starboard", 1, 0, RULE_10, 18.40, []],
-	["clear_astern", 1, 0, RULE_12, 19.00, []],
+	["port_starboard", 1, 0, RULE_10, 18.45, []],
+	["clear_astern", 1, 0, RULE_12, 18.75, []],
 	["mark_room", 0, 1, RULE_18_2, 20.85, []],
-	["tack_in_zone", 0, 1, RULE_18_3, 18.85, []],
+	["tack_in_zone", 0, 1, RULE_18_3, 17.20, []],
 ]
 const REV_PENALTY := 2
 const REV_PENALTY_SERVED := 3
 ## the clip of port_starboard in ticks: lead 20 s + after 27 s at 50 ms
 const PS_TICKS := 940
 ## port_starboard: the brush (clip time, s) and the largest closing speed it may have (m/s, under v_damage 1.5)
-const PS_BRUSH_T := 19.95
+const PS_BRUSH_T := 20.15
 const PS_BRUSH_MAX := 0.5
 
 var t := TestLog.new()

@@ -1,6 +1,6 @@
 {
   "schema": "windmark.shot/1",
-  "note": "Quiz freeze frame (scenario port_starboard): the two boats converging, frozen at 16.4 s, just before the port boat bears away (the brush is at 19.95 s), no HUD, world tags on. The pause holds 3 s of video, then the run ends.",
+  "note": "Quiz freeze frame (scenario port_starboard): the two boats converging, frozen at 16.4 s, just before the port boat bears away (the brush is at 20.15 s), no HUD, world tags on. The pause holds 3 s of video, then the run ends.",
   "portrait": true,
   "hud": false,
   "world_tags": true,

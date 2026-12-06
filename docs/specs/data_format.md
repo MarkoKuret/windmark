@@ -1212,10 +1212,10 @@ from close-hauled to a reach on the same tack is a bear-away.
 Example (`game/data/scenarios/port_starboard.scenario.json`): the starboard boat and the port boat close-hauled,
 on a collision course 300 m up the first beat 20 s after the set-up (the port boat's `at` 2 m further along her
 course, so that her late bear-away only brushes the starboard boat's stern), written in degrees and knots. Her
-`turns` bear her away hard at 16.5 s; she is penalised under rule 10 at 18.4 s and brushes the other boat at
-19.95 s, then from a broad reach sails her penalty turn one way, each step less than 180° so the hold helm keeps
+`turns` bear her away hard at 16.5 s; she is penalised under rule 10 at 18.45 s and brushes the other boat at
+20.15 s, then from a broad reach sails her penalty turn one way, each step less than 180° so the hold helm keeps
 turning the same way: a gybe to starboard, up to close-hauled, a tack back to port and away to the broad reach, then
-up onto the beat. The turn is served at about 40 s, and `after` runs the clip a few seconds past it.
+up onto the beat. The turn is served at about 42.5 s, and `after` runs the clip a few seconds past it.
 
 ```json
 {
@@ -1236,7 +1236,7 @@ up onto the beat. The turn is served at about 40 s, and `after` runs the clip a 
         { "t": 27.5, "tack": "starboard", "twa_deg": 45 },
         { "t": 31, "tack": "port", "twa_deg": 45 },
         { "t": 34.5, "tack": "port", "twa_deg": 135 },
-        { "t": 41, "tack": "port", "twa_deg": 45 }
+        { "t": 43.5, "tack": "port", "twa_deg": 45 }
       ] }
   ]
 }

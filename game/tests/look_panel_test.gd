@@ -139,6 +139,13 @@ func test_keys() -> void:
 	t.ok(perf.overlay and not panel.is_open, "Shift+F9 is the frame-time overlay")
 	_key(KEY_F9, true)
 	t.ok(not perf.overlay, "Shift+F9 again hides it")
+	# a release build without --dev (menus.md §1, WM-254): F9 and Shift+F9 do nothing
+	BuildInfo.dev_override = false
+	_key(KEY_F9)
+	t.ok(not panel.is_open, "a release build: F9 opens no look panel")
+	_key(KEY_F9, true)
+	t.ok(not perf.overlay, "a release build: Shift+F9 shows no frame-time overlay")
+	BuildInfo.dev_override = null
 
 
 func get_tree_timer(s: float) -> Signal:

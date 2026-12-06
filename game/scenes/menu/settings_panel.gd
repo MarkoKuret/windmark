@@ -12,12 +12,12 @@ const SECTIONS := ["controls", "cameras", "hud", "graphics", "audio", "advanced"
 const HELP := {
 	"helm_mode": "Set and hold: a tap moves the helm and it stays. Hold to steer: it centres when you let go.",
 	"stick_dead_zone": "Raise it if the boat steers on its own.",
-	"keys_toggle": "For let fly, fine helm, rankings and camera boost.",
-	"weather_helm": "On: she luffs up as she heels, like a real boat.",
+	"keys_toggle": "Let fly, fine helm, rankings and camera boost. Toggle: press once for on, again for off.",
+	"weather_helm": "On: the boat turns towards the wind as she heels, like a real boat.",
 	"reduced_motion": "No camera shake, a level horizon.",
 	"assist": "Laylines, rules hints and start numbers.",
 	"hud_density": "How many numbers show.",
-	"palette": "Other rules colours in the HUD.",
+	"palette": "Rules colours in the HUD that you can tell apart.",
 	"aa": "FXAA is cheaper, SMAA looks best.",
 	"vsync": "No tearing.",
 	"capture_preset": "A tall window for vertical clips.",
@@ -201,8 +201,10 @@ func _advanced() -> void:
 	_row(MenuRow.toggle("Vertical sync", "vsync", s.vsync))
 	_row(MenuRow.choice("Frame rate limit", "fps_limit", [0, 30, 60, 90, 120, 144],
 		["Off", "30", "60", "90", "120", "144"], s.fps_limit))
-	_row(MenuRow.choice("Capture preset", "capture_preset", Settings.CAPTURE_PRESETS, ["Off", "Portrait 9:16"],
-		s.capture_preset))
+	# a developer tool: the row only in a debug build or with --dev (menus.md §1, §3)
+	if BuildInfo.dev_tools():
+		_row(MenuRow.choice("Capture preset", "capture_preset", Settings.CAPTURE_PRESETS, ["Off", "Portrait 9:16"],
+			s.capture_preset))
 	_body.add_child(MenuTheme.subheading("Key bindings", BindingRow.PAD.x))
 	_bindings()
 

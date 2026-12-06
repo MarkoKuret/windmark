@@ -1,7 +1,7 @@
 {
   "schema": "windmark.boatclass/1",
   "id": "wm21",
-  "name": "Windmark Classic 21",
+  "name": "Windmark 21 Classic",
   "version": 1,
   "hull": {
     "loa": 20.8,

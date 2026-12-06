@@ -1,7 +1,7 @@
 {
   "schema": "windmark.boatclass/1",
   "id": "wmc",
-  "name": "Windmark Cat",
+  "name": "Windmark 6 Cat",
   "version": 2,
   "hull": {
     "type": "catamaran",

@@ -23,6 +23,9 @@ func _init() -> void:
 	await test_live_backdrop()
 	await test_main_menu()
 	await test_race_card()
+	await test_names_fit()
+	test_race_estimate()
+	test_dev_tools()
 	test_briefing()
 	await test_weather_card()
 	await test_light_rows()
@@ -1047,8 +1050,9 @@ func test_main_menu() -> void:
 	await process_frame
 	t.ok(q.step_id() == "start" and root.gui_get_focus_owner() == q.start_button, "the Start step, focus on Start race")
 	var sl := q.summary_lines()
-	t.ok(sl.size() == 6 and sl[0] == ["Boat", "Windmark 7 Sportsboat"] and sl[3][1] == "%d boats · Easy" % (fleet + 2)
-		and sl[4][1] == "Typical" and sl[5] == ["Light", "14:30, fair"], "the summary: %s" % [sl])
+	t.ok(sl.size() == 7 and sl[0] == ["Boat", "Windmark 7 Sportsboat"] and sl[3][0] == "Duration"
+		and String(sl[3][1]).begins_with("about ") and sl[4][1] == "%d boats · Easy" % (fleet + 2)
+		and sl[5][1] == "Typical" and sl[6] == ["Light", "14:30, fair"], "the summary: %s" % [sl])
 	# Esc goes back one step, from the first step to the menu
 	_key("ui_cancel")
 	await process_frame
@@ -1416,6 +1420,165 @@ func test_race_card() -> void:
 	Settings.reset_current()
 
 
+## menus.md §1.1 (WM-251, WM-255, WM-258): every class and venue name shows whole on its picker at 1280 x 800 at every
+## UI scale (shrunk to fit, never trimmed); every class has a one-line character; no Start summary value wraps for
+## any class and venue at 1280 x 800; the Venue step's course line reads from the left.
+func test_names_fit() -> void:
+	t.begin("setup: names whole on the pickers, the character line, the summary on one line")
+	Settings.reset_current()
+	Settings.current().welcomed = true
+	root.size = Vector2i(1280, 800)
+	var m := _menu()
+	await process_frame
+	m.open_page("quick")
+	await process_frame
+	await process_frame
+	var q: SetupPanel = m.quick
+	var classes := MenuData.ids(MenuData.classes())
+	var venues := MenuData.ids(MenuData.venues())
+	for sc in [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]:
+		m.settings.ui_scale = sc
+		m.settings.apply_display(root)
+		root.size = Vector2i(1280, 800)
+		q.go(0)
+		await process_frame
+		await process_frame
+		var cut := []
+		var smallest := MenuTheme.ITEM_SIZE
+		for id in classes:
+			q.rows["class_id"].set_value(id, true)
+			await process_frame
+			var r: MenuRow = q.rows["class_id"]
+			smallest = mini(smallest, r.value_font_size())
+			if r.value_trimmed():
+				cut.append(id)
+		t.ok(cut.is_empty(), "every class name whole on the Boat step at %d %% (smallest %d px)%s" % [roundi(sc * 100),
+			smallest, "" if cut.is_empty() else ", cut: %s" % [cut]])
+		q.go(1)
+		await process_frame
+		await process_frame
+		cut = []
+		smallest = MenuTheme.ITEM_SIZE
+		for id in venues:
+			q.rows["venue"].set_value(id, true)
+			await process_frame
+			var r: MenuRow = q.rows["venue"]
+			smallest = mini(smallest, r.value_font_size())
+			if r.value_trimmed():
+				cut.append(id)
+		t.ok(cut.is_empty(), "every venue name whole on the Venue step at %d %% (smallest %d px)%s" % [roundi(sc * 100),
+			smallest, "" if cut.is_empty() else ", cut: %s" % [cut]])
+	# PRACTICE WATERS at 100 %: shrunk, not trimmed (the beta sweep's PRACTICE WATE...)
+	m.settings.ui_scale = 1.0
+	m.settings.apply_display(root)
+	root.size = Vector2i(1280, 800)
+	q.go(1)
+	q.rows["venue"].set_value("practice_waters", true)
+	await process_frame
+	await process_frame
+	var pw: MenuRow = q.rows["venue"]
+	t.ok(not pw.value_trimmed() and pw.value_font_size() >= MenuRow.PICKER_MIN_SIZE,
+		"Practice Waters whole at %d px" % pw.value_font_size())
+	# the course line under its heading reads from the left (menus.md §1.1)
+	var cr: MenuRow = q.rows["course"]
+	t.ok(cr.left_value and cr._value.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT and not cr._name.visible,
+		"the course line left-aligned, no name")
+	var x0 := cr._value.global_position.x
+	cr.grab_focus()
+	await process_frame
+	t.ok(absf(cr._value.global_position.x - x0) < 0.5 and not cr._value.text.begins_with("‹"),
+		"the course line does not move as the focus comes")
+	# the character line (WM-255): one per class, plain, one line on the narrow Boat step; wm7 the one to start with
+	q.go(0)
+	await process_frame
+	for id in classes:
+		q.rows["class_id"].set_value(id, true)
+		await process_frame
+		await process_frame
+		var txt := q.character.text
+		t.ok(txt != "" and not txt.contains("—") and q.character.get_line_count() == 1 and q.character.visible,
+			"%s: %s" % [id, txt])
+	q.rows["class_id"].set_value("wm7", true)
+	t.ok(q.character.text.contains("start with"), "wm7 is the boat to start with")
+	q.go(1)
+	await process_frame
+	t.ok(not q.character.get_parent().visible, "the character line on the Boat step only")
+	# the Start summary (WM-258): no value wraps, for every class on every venue
+	var wrapped := []
+	for v in venues:
+		q.rows["venue"].set_value(v, true)
+		for id in classes:
+			q.rows["class_id"].set_value(id, true)
+			q.go(3)
+			await process_frame
+			await process_frame
+			var kids := q.summary.get_children()
+			for i in range(1, kids.size(), 2):
+				var l := kids[i] as Label
+				if l.get_line_count() > 1:
+					wrapped.append("%s/%s %s (%d px of %d)" % [v, id, l.text, l.get_theme_font("font").get_string_size(l.text,
+						HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x, l.size.x])
+	t.ok(wrapped.is_empty(), "no summary value wraps at 1280 x 800%s" % ("" if wrapped.is_empty() else ": %s" % [wrapped]))
+	# Custom: the picks on their own lines, with the rows' names and the 8-point compass
+	q.rows["weather"].set_value("custom", true)
+	q.rows["wind_from_deg"].set_value(200.0, true)
+	q.refresh_summary()
+	var sl := q.summary_lines()
+	var labels := sl.map(func(l: Array) -> String: return l[0])
+	t.ok(labels.has("Wind") and labels.has("Shifts") and labels.has("Gusts")
+		and sl[labels.find("Weather")][1] == "Custom" and String(sl[labels.find("Wind")][1]).ends_with("from the S"),
+		"Custom summary: %s" % [sl])
+	m.queue_free()
+	await process_frame
+	Settings.reset_current()
+
+
+## menus.md §1.1 Duration (WM-256): the estimate against the core's AI fleet (windmark_race_trace ai --course, 8 boats,
+## the winner's minutes): within 20 % on a scaled course in a breeze and in light air and on the fixed island course.
+func test_race_estimate() -> void:
+	t.begin("setup: the race duration estimate")
+	# [course, class, kn, the winner's minutes in the core]
+	for e in [["practice_waters/example_wl", "wm7", 12.0, 10.0], ["practice_waters/example_wl", "wm21", 6.0, 13.4],
+			["garda/garda_wl", "wm9", 6.0, 16.0], ["solent/cowes_wl", "wm16", 16.0, 16.0],
+			["practice_waters/island_port", "wm10", 6.0, 45.1], ["practice_waters/island_port", "wm12", 20.0, 23.3],
+			["fremantle/gage_roads_wl", "wmc", 20.0, 17.8]]:
+		var c := MenuData.course_file(e[0])
+		var est := RaceEstimate.seconds(c, e[1], float(e[2]) * RaceEstimate.KNOT, 0.0) / 60.0
+		t.ok(absf(est / float(e[3]) - 1.0) <= 0.2, "%s %s at %d kn: about %.1f min, the core %.1f" % [e[0], e[1],
+			int(e[2]), est, e[3]])
+	var c2 := MenuData.course_file("practice_waters/island_port")
+	t.ok(RaceEstimate.text(c2, "wm10", 6.0, 20.0, 0.0).begins_with("about ")
+		and RaceEstimate.text(c2, "wm10", 6.0, 20.0, 0.0).contains(" to "), "a wide wind range: a range of minutes, %s"
+		% RaceEstimate.text(c2, "wm10", 6.0, 20.0, 0.0))
+	t.ok(RaceEstimate.text(MenuData.course_file("practice_waters/example_wl"), "wm7", 12.0, 12.0, 0.0) == "about 11 min",
+		"one wind: one number, %s" % RaceEstimate.text(MenuData.course_file("practice_waters/example_wl"), "wm7", 12.0,
+		12.0, 0.0))
+	t.ok(RaceEstimate.text({}, "wm7", 12.0, 12.0, 0.0) == "", "no course: no line")
+
+
+## menus.md §1 (WM-254): the developer tools only in a debug build or with --dev: the Capture preset row and the
+## dev version stamp.
+func test_dev_tools() -> void:
+	t.begin("developer tools: debug builds and --dev only")
+	var stamped := FileAccess.file_exists(BuildInfo.STAMP)
+	BuildInfo.dev_override = false
+	var rel := BuildInfo.text()
+	t.ok(not rel.contains("dev") and rel.begins_with("v"), "a release build: no dev in the version (%s)" % rel)
+	var sp := SettingsPanel.new()
+	root.add_child(sp)
+	sp.build(Settings.new())
+	sp.show_section("advanced", false, true)
+	t.ok(not sp.rows.has("capture_preset") and sp.rows.has("fps_limit"), "a release build: no Capture preset row")
+	BuildInfo.dev_override = true
+	sp.show_section("advanced", false, true)
+	t.ok(sp.rows.has("capture_preset"), "the developer tools on: the Capture preset row")
+	t.ok(stamped or BuildInfo.text().ends_with("dev"), "the developer tools on: dev when unstamped (%s)" % BuildInfo.text())
+	BuildInfo.dev_override = null
+	t.ok(BuildInfo.dev_tools() == (OS.is_debug_build() or OS.get_cmdline_user_args().has("--dev")),
+		"follows the build otherwise")
+	sp.queue_free()
+
+
 const TIDAL := "res://tests/fixtures/tidal_test.venue.json"
 
 
@@ -1445,7 +1608,7 @@ func test_briefing() -> void:
 		"Practice Waters: conditions, three weather modes")
 	var txt := VenueWeather.text(pw, "local", {}, tm)
 	print("  Practice Waters (Local):\n    " + txt.replace("\n", "\n    ").replace("\t", "  "))
-	t.ok(txt == "PRACTICE WATERS · Practice\nWind\t10-14 kn from the N\nShifts\tStable: small, slow (3°)\n"
+	t.ok(txt == "PRACTICE WATERS\nWind\t10-14 kn from the N\nShifts\tStable: small, slow (3°)\n"
 		+ "Gusts\tLight: to +15 %, frequent\nCurrent\tLight, 0.3 kn, sets E\nSea\tChop\nTip\t" + str(pw["tip"]),
 		"Practice Waters briefing (Local)")
 	t.ok(str(pw["tip"]).length() <= 80 and not str(pw["tip"]).contains("—"), "the tip: at most 80 characters, no em dash")
@@ -1456,7 +1619,7 @@ func test_briefing() -> void:
 	t.ok(not VenueWeather.text(pw, "random", {}, tm).contains(" kn"), "Random: no numbers at all")
 	# Custom: the picks, the venue's current and sea, no Tip
 	var cus := VenueWeather.text(pw, "custom", {"kn": 18.0, "from_deg": 90.0, "shift": "unstable", "gusts": "gusty"}, tm)
-	t.ok(cus == "PRACTICE WATERS · Practice\nWind\t18 kn from the E\nShifts\tUnstable: very large, fast (25°)\n"
+	t.ok(cus == "PRACTICE WATERS\nWind\t18 kn from the E\nShifts\tUnstable: very large, fast (25°)\n"
 		+ "Gusts\tVery strong: to +45 %, frequent\nCurrent\tLight, 0.3 kn, sets E\nSea\tModerate", "Custom briefing: %s"
 		% cus.replace("\n", " / "))
 	t.ok(not cus.contains("Tip"), "Custom: no Tip")
@@ -1550,9 +1713,9 @@ func test_briefing() -> void:
 	# the Today line after a Random race (menus.md §5)
 	var today := VenueWeather.today({"wind_speed": 18 * KN, "wind_from": deg_to_rad(225), "shift_amplitude":
 		deg_to_rad(15.0), "puffs": true, "puff": {"cap_up": 0.45, "puff_strength_max": 0.7}})
-	t.ok(today == "Today: 18 kn from the SW · Shifty · Very strong gusts", "Today line: %s" % today)
+	t.ok(today == "Today: 18 kn from the SW · Shifty wind · Very strong gusts", "Today line: %s" % today)
 	t.ok(VenueWeather.today({"wind_speed": 8 * KN, "wind_from": 0.0, "shift_amplitude": 0.0, "puffs": false})
-		== "Today: 8 kn from the N · Steady · No gusts", "Today line without gusts")
+		== "Today: 8 kn from the N · Steady wind · No gusts", "Today line without gusts")
 	# no em dashes in any fixed text
 	var dash := false
 	for k in Strings.EN:
@@ -1707,7 +1870,7 @@ func test_weather_card() -> void:
 	host.weather_settings = {"weather_mode": "random", "wind_speed": 18 * VenueWeather.KNOT,
 		"wind_from": deg_to_rad(225), "shift_amplitude": deg_to_rad(15.0), "puffs": true,
 		"puff": {"cap_up": 0.45, "puff_strength_max": 0.7}}
-	t.ok(rs.today_text() == "Today: 18 kn from the SW · Shifty · Very strong gusts", "results after Random: %s"
+	t.ok(rs.today_text() == "Today: 18 kn from the SW · Shifty wind · Very strong gusts", "results after Random: %s"
 		% rs.today_text())
 	host.weather_settings["weather_mode"] = "local"
 	t.ok(rs.today_text() == "", "results after Local: no Today line")

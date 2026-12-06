@@ -73,7 +73,7 @@ keys become the boat's commands, and the accessibility options. The boat command
 | `boat_select` | button | select the next boat for her tag and card, nearest first, then none (`hud.md` §16.4.1) |
 | `boat_pick` | pointer | a click or tap without a drag: select the boat under the pointer, or clear on open water or on the selected boat (`hud.md` §16.4.1) |
 | `spectate_next`, `spectate_prev`, `spectate_leader` | button | viewed boat, when not racing (`cameras.md` §1) |
-| `chat` | button | online: open the chat line; offline the key does nothing (nobody to talk to, and Enter must not steal the keys from a new player) |
+| `chat` | button | online only: open the chat line; offline the key does nothing (nobody to talk to, and Enter must not steal the keys from a new player) |
 | `pause_menu` | button | pause offline, menu online (§7); with a boat selected it first clears the selection (`hud.md` §16.4.1) |
 | `capture_pause` | toggle | offline: clean pause, no menu and no label (§7) |
 | `capture_slow` | button | offline: slow motion, cycling ×1, ×0.5, ×0.25 (§7) |
@@ -82,8 +82,8 @@ keys become the boat's commands, and the accessibility options. The boat command
 
 There is no action for penalty turns (they are sailed), tacking or gybing (steered), or the main (always up).
 
-**Online only.** `hail` and `protest` work only in online races, which do not exist yet: offline the core does not
-use the hail flags and the race has no protest mode (`rules.md` §10). Until online play exists the two actions keep
+**Online only.** `hail`, `protest` and `chat` work only in online races, which do not exist yet: offline the core does not
+use the hail flags, the race has no protest mode (`rules.md` §10) and there is nobody to chat with. Until online play exists the three actions keep
 their keys and their code (the controls still latch them, the input frame still carries the flags) but they are
 not in the settings' key bindings (Advanced), take no part in its conflict checks, have no gamepad binding, and the HUD shows
 no hail or protest prompt (`hud.md` §11). A wind shadow view (drawing every boat's blanket on the water) is a

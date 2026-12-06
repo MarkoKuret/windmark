@@ -934,7 +934,7 @@ func summary_lines() -> Array:
 		var d := int(roundings[0]["place"]) - place
 		var txt := "Held %s since the first mark" % RaceText.ordinal(place)
 		if d != 0:
-			txt = "%s%d since the first mark" % ["+" if d > 0 else "", d]
+			txt = "%s %d %s since the first mark" % ["Gained" if d > 0 else "Lost", absi(d), "place" if absi(d) == 1 else "places"]
 		out.append(["Places", txt])
 	if penalties.is_empty() and dsq_reason == "" and not is_nan(start_t):
 		out.append(["Penalties", "No penalties"])

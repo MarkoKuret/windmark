@@ -101,6 +101,7 @@ const EN := {
 	"compass.nw": "NW",
 	# the results screen after a Surprise race (menus.md §5)
 	"results.today": "Today: {wind} · {shifts} · {gusts}",
+	"results.today.shifts": "{word} wind",
 	"results.today.gusts": "{word} gusts",
 	"results.today.no_gusts": "No gusts",
 	# the results screen's best line from the race history (menus.md §5, §6)
@@ -108,11 +109,29 @@ const EN := {
 	"results.new_best": "New best: {time}, was {old}",
 	"results.first_race": "First race here",
 	"results.first_finish": "First finish here",
+	# the Start step's summary (menus.md §1.1)
+	"summary.duration": "Duration",
+	"summary.wind": "Wind",
+	"summary.minutes": "about {n} min",
+	"summary.minutes_range": "about {lo} to {hi} min",
+	# the Boat step's character line, one per class (menus.md §1.1)
+	"class.character.wmc": "Light sport catamaran: the fastest, but tacks need speed",
+	"class.character.wm7": "Light and forgiving planing sportsboat: the one to start with",
+	"class.character.wm9": "Classic keelboat: steady and simple, a kite on a pole",
+	"class.character.wm10": "Shorthanded offshore racer: wide and powerful in a breeze",
+	"class.character.wm12": "Crewed one-design: close racing, a code zero for reaching",
+	"class.character.wm16": "Grand prix racer: fast and powerful, slow to turn",
+	"class.character.wm21": "Big classic yacht: heavy, slow to tack, grand downwind",
 }
 
 ## the language in use ("" or "en": English); a later language table goes in TABLES
 static var language := ""
 const TABLES := {}
+
+
+## Whether a table has `key`.
+static func has(key: String) -> bool:
+	return EN.has(key) or (TABLES.get(language, {}) as Dictionary).has(key)
 
 
 ## The text of `key` with its `{name}` parts filled from `parts`; the key itself when no table has it.

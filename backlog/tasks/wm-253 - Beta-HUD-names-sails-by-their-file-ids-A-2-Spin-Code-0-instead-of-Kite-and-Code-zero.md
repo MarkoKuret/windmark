@@ -3,9 +3,11 @@ id: WM-253
 title: >-
   Beta: HUD names sails by their file ids (A 2, Spin, Code 0) instead of Kite
   and Code zero
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - hud
@@ -22,5 +24,11 @@ hud_values.gd:164 (sail strip), hud.gd:679-682 (_sail_name) and race_hud_marks.g
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every class shows Jib/Genoa, Code zero and Kite on the strip and in the hint
+- [x] #1 Every class shows Jib/Genoa, Code zero and Kite on the strip and in the hint
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: HudFormat.sail_name by sail type (main Main, jib Jib, genoa Genoa, code_zero Code zero, spinnaker_* Kite) for the strip, the Sail row, the hoist cue, the gauges and the hint (hud.md §1). hud_test checks every class file's sails.
+<!-- SECTION:NOTES:END -->

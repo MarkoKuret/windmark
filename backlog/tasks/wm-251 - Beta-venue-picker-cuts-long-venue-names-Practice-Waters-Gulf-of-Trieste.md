@@ -1,10 +1,11 @@
 ---
 id: WM-251
 title: 'Beta: venue picker cuts long venue names (Practice Waters, Gulf of Trieste)'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 20:59'
-updated_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - menus
@@ -21,5 +22,11 @@ Menu preview (game/generated/menu_preview/race_venue.jpg): on the Venue step the
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every venue and class name shows in full on the Boat and Venue steps at 1280 x 800 and every UI scale
+- [x] #1 Every venue and class name shows in full on the Boat and Venue steps at 1280 x 800 and every UI scale
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: a picker sets a name too long for its row smaller (28 px down to 20 px) before it would trim (MenuRow._fit_picker); menus_test test_names_fit steps every class and venue at 1280 x 800 at 80 to 130 % and checks none is cut. Practice Waters and Gulf of Trieste show whole.
+<!-- SECTION:NOTES:END -->

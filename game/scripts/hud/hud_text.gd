@@ -140,12 +140,15 @@ static func next_mark(hud: Hud) -> void:
 			hud._put(k, "")
 
 
-## "Leader  Nora  +120 m  ~+0:25", "Ahead  Kestrel  +45 m  +0:08 @ Windward" (hud.md §10): the time gap marked ~
-## when estimated, with the split's label when not
+## "Leader  Nora  +120 m  about +0:25", "Ahead  Kestrel  +45 m  +0:08 at Windward" (hud.md §10): `about` before an
+## estimated time gap, the split's label after one that is not; both finished, the finish times' difference and no
+## distance ("Leader  Nora  +1:45 at the finish")
 static func gap_line(label: String, name: String, dist: String, t: float, estimate: bool, at: String) -> String:
+	if at == "Finish" and not is_nan(t) and not estimate:
+		return "%s  %s  %s at the finish" % [label, name, HudFormat.gap(t)]
 	var s := "%s  %s  %s" % [label, name, dist]
 	if not is_nan(t):
-		s += "  %s%s%s" % ["~" if estimate else "", HudFormat.gap(t), " @ %s" % at if at != "" and not estimate else ""]
+		s += "  %s%s%s" % ["about " if estimate else "", HudFormat.gap(t), " at %s" % at if at != "" and not estimate else ""]
 	return s
 
 

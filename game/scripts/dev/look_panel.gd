@@ -308,7 +308,8 @@ func _host_busy() -> bool:
 
 
 func _input(e: InputEvent) -> void:
-	if _host_busy():
+	# a developer tool (hud.md §18): not in a release build without --dev (menus.md §1)
+	if _host_busy() or not BuildInfo.dev_tools():
 		return
 	if e is InputEventKey and e.pressed:
 		var k := e as InputEventKey

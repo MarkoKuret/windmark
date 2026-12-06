@@ -65,6 +65,8 @@ var course_map: CourseMap
 ## the fleet line-up (menus.md §1.1): every class at one scale, the chosen one marked
 var lineup: ClassLineup
 var facts: GridContainer
+## the Boat step's character line under the picker (menus.md §1.1, key class.character.<id>)
+var character: Label
 var summary: GridContainer
 var body: BoxContainer
 var scroll: ScrollContainer
@@ -118,6 +120,11 @@ func build(race: bool, last: Dictionary) -> void:
 	# the Boat step: the class picker, its character and key numbers, the sail number (menus.md §1.1)
 	_add(MenuRow.picker("class_id", MenuData.ids(_classes), MenuData.names(_classes),
 		_pick(MenuData.ids(_classes), cls)))
+	character = MenuTheme.label("", MenuTheme.ROW_SIZE - 2, MenuTheme.MUTED, 500)
+	character.name = "Character"
+	character.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	character.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rows_box.add_child(_padded(character, 2, 0))
 	lineup = ClassLineup.new()
 	lineup.name = "Lineup"
 	lineup.set_classes(MenuData.ids(_classes), str(rows["class_id"].value))
@@ -151,8 +158,8 @@ func build(race: bool, last: Dictionary) -> void:
 		_course_head = MenuTheme.subheading("Course", MenuTheme.ROW_PAD.x)
 		_course_head.name = "CourseHead"
 		_rows_box.add_child(_course_head)
-		_add(MenuRow.choice("Course", "course", [], [], last.get("course", g.course)))
-		rows["course"]._name.visible = false
+		# left-aligned under its heading (menus.md §1.1)
+		_add(MenuRow.left_choice("course", [], [], last.get("course", g.course)))
 		rows["course"]._value.add_theme_font_size_override("font_size", MenuTheme.ROW_SIZE - 2)
 		_add(MenuRow.range_row("Fleet", "fleet_size", 2, 40, 1, float(last.get("fleet_size", g.fleet_size)),
 			func(v: float) -> String: return "%d boats" % int(v)))
@@ -185,10 +192,13 @@ func build(race: bool, last: Dictionary) -> void:
 	# the Start step's summary (menus.md §1.1)
 	summary = GridContainer.new()
 	summary.name = "Summary"
-	summary.columns = 2
-	summary.add_theme_constant_override("h_separation", 16)
-	summary.add_theme_constant_override("v_separation", 8)
-	_rows_box.add_child(_padded(summary, 8, 8))
+	# each line a small caps label over its value, as the Boat step's key numbers: the value has the column's
+	# whole width, so none wraps (menus.md §1.1)
+	summary.columns = 1
+	summary.add_theme_constant_override("v_separation", 0)
+	var sp := _padded(summary, 4, 8)
+	sp.add_theme_constant_override("margin_right", 0)  # the value may run to the column's edge
+	_rows_box.add_child(sp)
 	rows["class_id"].changed.connect(func(_v: Variant) -> void: _class_changed())
 	rows["livery"].changed.connect(func(_v: Variant) -> void:
 		boat_changed.emit(str(rows["class_id"].value), str(rows["livery"].value)))
@@ -302,6 +312,7 @@ func go(i: int) -> void:
 	for k in rows:
 		rows[k].visible = shown.has(k)
 	lineup.get_parent().visible = id == "boat"
+	character.get_parent().visible = id == "boat"
 	facts.get_parent().visible = id == "boat"
 	if _course_head != null:
 		_course_head.visible = id == "venue"
@@ -643,6 +654,22 @@ func free_course() -> String:
 	return str(list[0]["id"]) if not list.is_empty() else ""
 
 
+## The Duration line (menus.md §1.1): the winner's expected time on the course for the class, over the venue's wind
+## range (Typical and Surprise) or at the Custom speed; "" without a course.
+func duration_text() -> String:
+	var c := _course_doc()
+	if c.is_empty():
+		return ""
+	var cls := str(rows["class_id"].value)
+	var vi := MenuData.venue_info(str(rows["venue"].value))
+	if str(rows["weather"].value) == "custom" or vi.is_empty() or not vi.get("has_conditions", false):
+		var kn := float(rows["wind_kn"].value)
+		return RaceEstimate.text(c, cls, kn, kn, deg_to_rad(float(rows["wind_from_deg"].value)))
+	var cd: Dictionary = vi["conditions"]
+	return RaceEstimate.text(c, cls, float(cd["speed"][0]) / VenueWeather.KNOT, float(cd["speed"][1]) / VenueWeather.KNOT,
+		float(cd["from"]))
+
+
 ## The Start step's summary lines (menus.md §1.1), [label, value].
 func summary_lines() -> Array:
 	var out := []
@@ -650,19 +677,22 @@ func summary_lines() -> Array:
 	out.append(["Venue", MenuData.name_of(_venues, str(rows["venue"].value))])
 	if mode == "race":
 		out.append(["Course", rows["course"].value_text() if not _course_doc().is_empty() else "None"])
+		var dur := duration_text()
+		if dur != "":
+			out.append([Strings.t("summary.duration"), dur])
 		out.append(["Fleet", "%s · %s" % [rows["fleet_size"].value_text(), rows["ai_level"].value_text()]])
 	else:
 		var fc := free_course()
 		var list := MenuData.courses(str(rows["venue"].value), str(rows["class_id"].value))
 		out.append(["Course", MenuData.name_of(list, fc) if fc != "" else "None, open water"])
 	var wmode := str(rows["weather"].value)
-	var w: String = rows["weather"].value_text()
+	out.append([Strings.t("weather.label"), rows["weather"].value_text()])
 	if wmode == "custom":
-		var gusts: String = Strings.t("results.today.no_gusts") if str(rows["gusts"].value) == "none" \
-			else Strings.t("results.today.gusts", {"word": rows["gusts"].value_text()})
-		w = "%s · %d kn from the %s · %s · %s" % [w, int(rows["wind_kn"].value),
-			_compass(float(rows["wind_from_deg"].value)), rows["shift"].value_text(), gusts]
-	out.append([Strings.t("weather.label"), w])
+		# the Custom picks on their own lines, with the rows' names (menus.md §1.1)
+		out.append([Strings.t("summary.wind"), Strings.t("briefing.line.wind_one", {"v": int(rows["wind_kn"].value),
+			"point": _compass(float(rows["wind_from_deg"].value))})])
+		out.append([Strings.t("weather.shifts"), rows["shift"].value_text()])
+		out.append([Strings.t("weather.gusts"), rows["gusts"].value_text()])
 	# the light the session will have; a Surprise does not say
 	if wmode != "random":
 		var li := light_resolved()
@@ -677,12 +707,15 @@ func refresh_summary() -> void:
 	for c in summary.get_children():
 		summary.remove_child(c)
 		c.queue_free()
+	var first := true
 	for l in summary_lines():
-		var k := MenuTheme.label(str(l[0]), MenuTheme.ROW_SIZE - 2, MenuTheme.MUTED, 500)
-		k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		k.custom_minimum_size = Vector2(90, 0)
+		var k := MenuTheme.caps(str(l[0]), MenuTheme.SMALL_SIZE - 2, MenuTheme.MUTED)
+		if not first:
+			k.custom_minimum_size = Vector2(0, 26)
+			k.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		first = false
 		summary.add_child(k)
-		var v := MenuTheme.label(str(l[1]), MenuTheme.ROW_SIZE, MenuTheme.NAVY, 600)
+		var v := MenuTheme.label(str(l[1]), MenuTheme.ROW_SIZE - 2, MenuTheme.NAVY, 600)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		summary.add_child(v)
@@ -716,9 +749,9 @@ static func _mode_names(modes: Array) -> Array:
 	return modes.map(func(m: String) -> String: return Strings.t("weather.mode." + m))
 
 
+## The briefing's 8 compass points (menus.md §1, §1.3: one compass in the menus and the results).
 static func _compass(deg: float) -> String:
-	var pts := ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
-	return pts[posmod(roundi(deg / 22.5), 16)]
+	return VenueWeather.point(deg_to_rad(deg))
 
 
 func _add(r: MenuRow) -> void:
@@ -738,6 +771,7 @@ func _class_changed() -> void:
 func _refresh_class() -> void:
 	var id := str(rows["class_id"].value)
 	lineup.set_chosen(id)
+	character.text = Strings.t("class.character." + id) if Strings.has("class.character." + id) else ""
 	var f := MenuData.class_facts(id)
 	_fact_values["length"].text = "%.1f m" % f["loa"]
 	_fact_values["sail_area"].text = "%d m²" % roundi(f["sail_area"])

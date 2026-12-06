@@ -232,5 +232,6 @@ static func sail_hint(rv: RaceHudValues, sim: SimSource, s: SimSource.BoatState)
 	rv._hint_ticks += 1
 	if rv._hint_ticks >= RaceHudValues.HINT_TICKS:
 		var info := sim.class_info(rv.boat)
-		var nm := "Main only" if rv._hint_best < 0 else info.sails[rv._hint_best].name.capitalize()
+		var nm := "Main only" if rv._hint_best < 0 else HudFormat.sail_name(info.sails[rv._hint_best].type,
+			info.sails[rv._hint_best].name)
 		rv.sail_hint = "%s +%s %%" % [nm, HudFormat.percent(100.0 * (best.y / cur - 1.0))]

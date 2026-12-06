@@ -3,9 +3,11 @@ id: WM-257
 title: >-
   Beta: player text pass (jargon, inconsistent names, odd lines found in the
   sweep)
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 21:00'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - text
@@ -36,5 +38,11 @@ Recommendation: one wording commit per screen, owner reads the before/after list
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every item above changed or consciously kept, specs updated first
+- [x] #1 Every item above changed or consciously kept, specs updated first
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish, item by item: OCS spelled out once on the banner at the gun 'OCS (over early): return behind the line', results tagline 'FINISHED, SCORED OCS (OVER EARLY)'; class names 'Windmark <length> <kind>' (Windmark 21 Classic, Windmark 6 Cat; perf tables regenerated for the new hashes); briefing header drops a tag that repeats a word of the name (header not shown to players); 'Off Cowes' -> 'Cowes windward-leeward', mark label 'Offset mark'; one compass (8 points) in setup, briefing and results; Custom picks as their own summary lines, Today line 'Shifty wind'; HUD table 'Rankings'; gap lines 'at Windward', 'about +0:25', '+1:45 at the finish' without distance; feed 'penalised, rule 10, with you'; 'OVER (I flag): round an end'; settings help lines for colour-blind mode, weather helm and held keys rewritten; Chat online-only (controls.md §2); free camera note names the recentre key from the bindings; 'proj.' -> 'about h:mm:ss', 'Code' -> 'Status'.
+<!-- SECTION:NOTES:END -->

@@ -1,9 +1,11 @@
 ---
 id: WM-252
 title: 'Beta: results screen cuts the last lines of "Your race"'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - menus
@@ -20,5 +22,11 @@ Menu preview race_end.jpg (1280 x 800, 8 boats): the Your race list (start, mark
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 No Your race line is clipped at 1280 x 800 and in portrait with 3 penalties on the island course
+- [x] #1 No Your race line is clipped at 1280 x 800 and in portrait with 3 penalties on the island course
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: Your race in two columns (start, places, top speed, distance | the roundings) over the penalty lines; when the table and summary still do not fit, the scroll area ends at a whole line and up/down scroll by whole lines; Places reads 'Gained/Lost N places since the first mark'; the Code column is Status; projected times 'about h:mm:ss'. race_end_test test_screen_lines: 10 boats, island roundings, 3 penalties, 1280 x 800 and portrait at 100 and 130 %.
+<!-- SECTION:NOTES:END -->

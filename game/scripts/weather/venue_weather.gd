@@ -189,6 +189,10 @@ static func inputs(vi: Dictionary, mode: String, custom: Dictionary, tm: Diction
 static func header(vi: Dictionary) -> String:
 	var n := str(vi.get("name", "")).to_upper()
 	var tag := str(vi.get("tag", ""))
+	# a tag that repeats a word of the name says nothing (`Practice Waters · Practice`, menus.md §1.3)
+	for w in tag.to_upper().split(" ", false):
+		if n.split(" ", false).has(w):
+			return n
 	return Strings.t("briefing.header", {"name": n, "tag": tag}) if tag != "" else n
 
 
@@ -346,11 +350,12 @@ static func sea_text(x: Dictionary) -> String:
 
 ## menus.md §5: the results screen's line after a Random race, from the race's resolved settings (CoreSim
 ## resolve_settings keys: wind_speed, wind_from, shift_amplitude, puffs, puff): `Today: 18 kn from the SW · Shifty
-## · Very strong gusts`.
+## wind · Very strong gusts`.
 static func today(s: Dictionary) -> String:
 	var speed := float(s.get("wind_speed", 0.0))
 	var wind := wind_text(speed, speed, float(s.get("wind_from", 0.0)))
-	var shifts := Strings.t("briefing.word.shifts." + shift_band(float(s.get("shift_amplitude", 0.0))))
+	var shifts := Strings.t("results.today.shifts",
+		{"word": Strings.t("briefing.word.shifts." + shift_band(float(s.get("shift_amplitude", 0.0))))})
 	var p: Dictionary = s.get("puff", {})
 	var puffs := {"enabled": bool(s.get("puffs", true)), "puff_cap_up": float(p.get("cap_up", 0.25)),
 		"puff_strength_max": float(p.get("puff_strength_max", 0.5))}

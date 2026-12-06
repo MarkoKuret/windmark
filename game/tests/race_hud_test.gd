@@ -256,12 +256,12 @@ func test_banner_priority() -> void:
 	sim.race_ev = _gun_events()
 	_refresh(h, sim)
 	sim.race_ev = []
-	t.ok(h.text_of("banner") == "OCS: return behind the line", "over at the gun: her OCS line (%s)" % h.text_of("banner"))
+	t.ok(h.text_of("banner") == "OCS (over early): return behind the line", "over at the gun: her OCS line (%s)" % h.text_of("banner"))
 	t.ok(got.has("ocs"), "and the ocs event for its sound")
 	t.ok(h.feed_text().has("Start") and h.feed_text().has("Individual recall: X flag"),
 		"Start and the recall in the feed: %s" % str(h.feed_text()))
 	_refresh(h, sim, 0, 40)
-	t.ok(h.text_of("banner") == "OCS: return behind the line", "still her OCS line 2 s on")
+	t.ok(h.text_of("banner") == "OCS (over early): return behind the line", "still her OCS line 2 s on")
 	h.free()
 	# the other boat, not over: Start; the recall does not replace it
 	var h2 := _hud(sim, 1)
@@ -484,7 +484,7 @@ func test_laylines_shift_hint() -> void:
 	_refresh(h, sim, 0, 99)
 	t.ok(r.sail_hint == "", "no hint before 5 s")
 	_refresh(h, sim, 0, 2)
-	t.ok(r.sail_hint == "Code Zero +13 %" and h.text_of("hint") == r.sail_hint, "sail hint: " + r.sail_hint)
+	t.ok(r.sail_hint == "Code zero +13 %" and h.text_of("hint") == r.sail_hint, "sail hint: " + r.sail_hint)
 	h.assist = Hud.Assist.STANDARD
 	h.refresh_text()
 	t.ok(h.text_of("hint") == "", "sail hint on Full only")
@@ -512,7 +512,7 @@ func test_position() -> void:
 	h.race.names = {1: "Nora"}
 	_refresh(h, sim)
 	t.ok(h.text_of("rank") == "2 / 3", "rank: " + h.text_of("rank"))
-	t.ok(h.text_of("gap") == "Leader  Nora  +100 m  +0:18 @ Windward",
+	t.ok(h.text_of("gap") == "Leader  Nora  +100 m  +0:18 at Windward",
 		"the leader named, the gap at the common split: " + h.text_of("gap"))
 	t.ok(h.text_of("ahead") == "" and h.text_of("behind") == "Behind  Boat 3  -100 m",
 		"no ahead line when the boat ahead leads (the leader line names her): '%s' | %s" % [h.text_of("ahead"),
@@ -534,7 +534,7 @@ func test_position() -> void:
 	sim.boats_d[1]["last_rounded"] = 2
 	sim.boats_d[1]["next"] = 3
 	_refresh(h, sim, 0, 45)
-	t.ok(h.race.gap_estimate and h.text_of("gap").contains("~+"), "between splits the estimate, marked ~: " + h.text_of("gap"))
+	t.ok(h.race.gap_estimate and h.text_of("gap").contains("about +"), "between splits the estimate, marked about: " + h.text_of("gap"))
 	# a finish changes the order at once
 	sim.boats_d[2]["finished"] = true
 	sim.boats_d[2]["place"] = 1
@@ -580,8 +580,8 @@ func test_opponents() -> void:
 	h.density_auto = false
 	h.density = Hud.Density.RACE
 	_refresh(h, sim)
-	t.ok(h.text_of("gap") == "Leader  Nora  +100 m  +0:18 @ Windward", "leader named: " + h.text_of("gap"))
-	t.ok(h.text_of("ahead") == "Ahead  Kestrel  +50 m  +0:05 @ Windward",
+	t.ok(h.text_of("gap") == "Leader  Nora  +100 m  +0:18 at Windward", "leader named: " + h.text_of("gap"))
+	t.ok(h.text_of("ahead") == "Ahead  Kestrel  +50 m  +0:05 at Windward",
 		"the boat ahead with her split gap: " + h.text_of("ahead"))
 	var bug := _page_texts(h.bug_block)
 	t.ok(h.has_item("bug_ahead") and bug.has(h.text_of("gap")) and bug.has(h.text_of("ahead"))
@@ -599,8 +599,8 @@ func test_opponents() -> void:
 	sim.boats_d[3]["last_rounded"] = 2
 	sim.boats_d[3]["next"] = 3
 	_refresh(h, sim)
-	t.ok(r.ahead_estimate and h.text_of("ahead").begins_with("Ahead  Kestrel  +50 m  ~+")
-		and not h.text_of("ahead").contains("@"), "between splits the estimate: " + h.text_of("ahead"))
+	t.ok(r.ahead_estimate and h.text_of("ahead").begins_with("Ahead  Kestrel  +50 m  about +")
+		and not h.text_of("ahead").contains(" at "), "between splits the estimate: " + h.text_of("ahead"))
 	t.near(r.ahead_time, 50.0 / r._v_ref(sim, 0), 1e-6, "estimate = distance / V_ref")
 	# the ranking list: sail numbers, the boat and skipper as the results name them (menus.md §5)
 	h.show_ranking = true
@@ -858,7 +858,7 @@ func test_penalties_prompts() -> void:
 	sim.rules_ev = [_uev(RaceText.Rev.PENALTY, {"boat": 1, "other": 0, "rule": R.R11})]
 	_refresh(h, sim)
 	sim.rules_ev = []
-	t.ok(h.feed_text().has("Nora penalised, rule 11 (You)"), "fleet feed: %s" % str(h.feed_text()))
+	t.ok(h.feed_text().has("Nora penalised, rule 11, with you"), "fleet feed: %s" % str(h.feed_text()))
 	_refresh(h, sim)  # the panel follows the events one tick later
 	t.ok(not h.penalty_panel.visible and not h.text_of("banner").begins_with("PENALTY"),
 		"another boat's penalty shows no panel or banner")
@@ -973,7 +973,7 @@ func test_results_feed() -> void:
 		"row 1 (place, sail, boat, skipper as on the results screen): %s" % str(rows[0]))
 	t.ok(rows[1][4] == "0:23:32.35" and rows[1][5] == "+0:12" and rows[1][2] == "You" and rows[1][3] == "You",
 		"row 2: %s" % str(rows[1]))
-	t.ok(rows[2][4] == "0:25:00.00 proj." and rows[2][3] == "AI · Medium", "projected AI finish marked: %s" % str(rows[2]))
+	t.ok(rows[2][4] == "about 0:25:00" and rows[2][3] == "AI · Medium", "projected AI finish marked: %s" % str(rows[2]))
 	h.free()
 
 

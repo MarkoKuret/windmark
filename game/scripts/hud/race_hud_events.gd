@@ -24,9 +24,9 @@ static func events(rv: RaceHudValues, sim: SimSource, b: int) -> void:
 					rv.start_ocs = true
 				if eb == b:
 					var fl := int(e["flag"])
-					var txt: String = "OVER: " + RaceText.OVER_CONSEQUENCE[clampi(fl, 0, 4)]
+					var txt: String = RaceText.over_banner(fl)
 					if fl == RaceText.Flag.P:
-						txt = RaceText.ocs_instruction(false)
+						txt = RaceText.ocs_instruction(false, true)
 					rv._banner(txt, RaceHudValues.Tint.RED, RaceHudValues.BANNER_SIGNAL, false, RaceHudValues.PRIO_OWN)
 					rv.hud_event.emit("ocs", {"flag": fl})
 			RaceText.Ev.BOAT_RETURNED:
@@ -91,7 +91,8 @@ static func events(rv: RaceHudValues, sim: SimSource, b: int) -> void:
 					rv.penalties.append({"rule": rule, "other": eo, "state": "pending"})
 				if eb == b:
 					rv._last_penalty_tick = rv._tick
-				var other_txt := " (%s)" % rv.name_of(eo) if eo >= 0 else ""
+				var other_txt := (", with %s" % ("you" if eo == rv.own_boat else rv.name_of(eo))) \
+					if eo >= 0 else ""
 				if eb == b:
 					# hud.md §12.2: short, the panel carries the rule text and the other boat
 					rv._banner("PENALTY · RULE %s" % RaceText.code(rule), RaceHudValues.Tint.RED,

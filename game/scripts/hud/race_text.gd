@@ -118,8 +118,17 @@ static func signal_banner(kind: int, flag: int) -> String:
 
 
 ## hud.md §9.2 OCS instruction after the gun
-static func ocs_instruction(ocs_i: bool) -> String:
-	return "OCS: return round an end" if ocs_i else "OCS: return behind the line"
+## `explain`: the code spelled out, as on the banner at the gun (hud.md §9.1: the one place it is)
+static func ocs_instruction(ocs_i: bool, explain := false) -> String:
+	var code := "OCS (over early)" if explain else "OCS"
+	return "%s: %s" % [code, "return round an end" if ocs_i else "return behind the line"]
+
+
+## The banner as the boat goes over in the last minute under flag `fl` (hud.md §9.2): `OVER (I flag): round an end`.
+static func over_banner(fl: int) -> String:
+	var c: String = OVER_CONSEQUENCE[clampi(fl, 0, 4)]
+	var i := c.find(": ")
+	return "OVER (%s): %s" % [c.substr(0, i), c.substr(i + 2)] if i > 0 else "OVER: " + c
 
 
 ## hud.md §11 right of way in plain words (for the holder, while the other boat is in Warning)

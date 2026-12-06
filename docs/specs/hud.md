@@ -38,6 +38,7 @@ function; race and rules states (rank, penalties, right-of-way colours) come fro
 | distance | < 200 m: metres, integer (`85 m`); 200 m–0.2 nm: metres rounded to 5 m; ≥ 0.2 nm: nautical miles, 2 decimals (`0.43 nm`) |
 | time | race clock and gaps `m:ss`, a gap signed (`+0:23`, the time to burn too: `+0:10`); countdown `m:ss`, with tenths in the last 10 s (`0:07.4`); finish times `h:mm:ss.ss`. No time is shown in bare seconds: an `S` after a number is always starboard |
 | percent | integer with the `%` sign (`60 %`; the helm with its side letter, `35 % S`) |
+| sail name | one name per sail type, never the class file's sail id (`a2`, `spin`, `code0`): `main` Main, `jib` Jib, `genoa` Genoa, `code_zero` Code zero, `spinnaker_sym` and `spinnaker_asym` Kite (`HudFormat.sail_name`); the sail strip, the Sail row, the hoist cue, the trim gauges and the sail hint all use it, so the same sail reads the same on every class |
 
 - Rounding is to nearest (half away from zero). Truncation is never used for display.
 - **One side convention**: the side letters are `P` (port) and `S` (starboard) everywhere: TWA, AWA, heel, the
@@ -109,7 +110,7 @@ A human boat's `performance_scale` is 1.
 | VMG angles | `θ_up` and `θ_dn` at the felt TWS, always (racing or not): the angles the TWA dial marks (§16.3) |
 | Angle reference | the VMG angle the TWA pointer is coloured against: on a beat `θ_up`, on a run `θ_dn`, on a reach none; before the start, free sailing and after the finish the nearer half: `θ_up` while `|twa| < (θ_up + θ_dn) / 2`, else `θ_dn` |
 | Angle error | `Δ = ||twa| − reference|`, degrees |
-| Sail hint | when the best config for the present TWA and TWS (`ai.md` §3.1) is ≥ 3 % faster than the current one for 5 s: "Code zero +6 %" (the gain in polar speed) |
+| Sail hint | when the best config for the present TWA and TWS (`ai.md` §3.1) is ≥ 3 % faster than the current one for 5 s: "Code zero +6 %", "Kite +12 %" (the sail's name of §1 and the gain in polar speed) |
 
 The leg type is `ai.md` §4.1 (beat / run / reach). **No target speed is shown anywhere** (the owner's call,
 2026-10-16: the speed against a target speed was dropped, as the VMG and polar percentages were before): the player
@@ -393,7 +394,8 @@ cameras keep moving and every sound plays. Offline and online alike.
   recall (`Individual recall: X flag`, `X flag down`). A new banner replaces the one showing unless that one has a
   higher priority and is still up; then the new line goes to the feed instead (the signals are in the feed
   anyway). So at a gun with boats over, the player sees `Start` or, when she is over herself, her own OCS line
-  (`OCS: return behind the line`), with its sound (`audio.md` §5); the recall is in the feed and the flags row.
+  (`OCS (over early): return behind the line`: the one place the code is spelled out, as the player first meets
+  it), with its sound (`audio.md` §5); the recall is in the feed and the flags row.
 
 ### 9.2 Start line panel (from the warning signal until the boat starts)
 
@@ -403,8 +405,8 @@ cameras keep moving and every sound plays. Offline and online alike.
 | Time to line | the time to reach the line segment along the current COG at the current SOG: `t_line = distance along COG to the segment / SOG`; `--` if the COG ray misses the segment or SOG < 0.5 kn |
 | Time to burn | `(−t) − t_line`: positive = early by that much (burn it), negative = late; shown as a signed `m:ss` gap (`+0:10`, `-0:03`), never in bare seconds (an `S` would read as starboard) |
 | Bias | `β = wrap_pi(compass(n̂) − TWD)` from the viewed boat's clean wind smoothed 10 s (`ai.md` §5.2 formula), shown as the favoured end and its advantage: `PIN +7° · 30 m` (the upwind distance `|Δu|` by which that end is ahead) |
-| Over | in the last minute and after the gun until started: `OVER` in red when the boat is over under the active flag rule (P: in the line band; I: course side incl. extensions; Z/U/black: in the triangle), with the consequence ("I flag: round an end") |
-| OCS | after the gun, when the boat is OCS: `OCS: return` with the specific instruction (`race.md` §4.3), until returned |
+| Over | in the last minute and after the gun until started: `OVER` in red when the boat is over under the active flag rule (P: in the line band; I: course side incl. extensions; Z/U/black: in the triangle), with the consequence ("I flag: round an end"); the banner as the boat goes over reads `OVER (I flag): round an end`, one colon |
+| OCS | after the gun, when the boat is OCS: `OCS: return` with the specific instruction (`race.md` §4.3), until returned; the banner at the gun spells the code out once, `OCS (over early): return behind the line` |
 
 ### 9.3 Line in the 3-D view
 
@@ -431,15 +433,15 @@ out: she scores `DNS` (or `DNC`) and becomes a ghost; an `OCS` boat is released 
 | Field | Definition |
 | --- | --- |
 | Rank | the live rank (`race.md` §8.3) as `3 / 12`; the displayed rank changes only after the new order has held for 2 s (finishes change it at once) |
-| Gap to leader | the leader by name, the distance `D_me − D_leader` and the time gap: `Leader  Nora  +120 m  +0:23 @ Windward` |
-| Time gap | to the leader or the boat ahead: at the last common split (`race.md` §8.4, both boats' last rounding is the same step) the difference of the split times, with the step's label (`+0:23 @ Windward`); else the estimate, the distance difference over the viewed boat's `V_ref` (`race.md` §7.2), marked `~` (`~+0:25`, no label); with both finished the difference of the finish times (`@ Finish`) |
-| Ahead | the boat directly ahead in the ranking: name, distance difference and time gap as the leader's (`Ahead  Kestrel  +45 m  ~+0:08`); not shown when she is the leader (the leader line names her) |
+| Gap to leader | the leader by name, the distance `D_me − D_leader` and the time gap: `Leader  Nora  +120 m  +0:23 at Windward` |
+| Time gap | to the leader or the boat ahead: at the last common split (`race.md` §8.4, both boats' last rounding is the same step) the difference of the split times, with the step's label (`+0:23 at Windward`); else the estimate, the distance difference over the viewed boat's `V_ref` (`race.md` §7.2), with `about` before it (`about +0:25`, no label); with both finished the difference of the finish times and no distance (`Leader  Nora  +1:45 at the finish`) |
+| Ahead | the boat directly ahead in the ranking: name, distance difference and time gap as the leader's (`Ahead  Kestrel  +45 m  about +0:08`); not shown when she is the leader (the leader line names her) |
 | Behind | the boat directly behind: name and distance difference (`Behind  Maja  -30 m`) |
 | Race clock | time since the start signal |
 | Split at rounding | on each `Rounded` event: `Mark 2 · 4th · +0:18` for 4 s |
 | Finish | on the `Finished` event: place, time, gap to the winner |
 
-The ranking list (Tab) shows every boat: rank, sail number (the one on her hull and sails, `data_format.md` §8.4),
+The ranking list (Tab), titled `Rankings` as its key's action, shows every boat: rank, sail number (the one on her hull and sails, `data_format.md` §8.4),
 boat name, skipper, gap, status code (OCS, pending penalties count, RET, DSQ, finished time). The sail number, boat
 name and skipper read as in the results (§13, `menus.md` §5): the boat's livery name (the player's too), and in the
 skipper column `You` for the player's own boat and the AI badge (`AI · Easy`) for an AI boat, so a boat is named the
@@ -513,7 +515,7 @@ It still reads at a glance; nothing in it is said twice.
 
 On a `Penalty` event for the viewed boat: a 3 s banner `PENALTY · RULE 10` and a sound (the panel of §12.1 appears
 at the same moment with the rule's text and the other boat, so the banner does not repeat them); for other boats, a
-fleet feed line `<boat> penalised, rule 10 (<other>)`. `PenaltyServed`: `Penalty done` banner 2 s.
+fleet feed line `<boat> penalised, rule 10, with <other>` (`with you` when the other boat is the player's). `PenaltyServed`: `Penalty done` banner 2 s.
 `PenaltyLate`: no banner of its own; the `Disqualified` event that follows it shows the full-width banner with the
 reason, `DISQUALIFIED: penalty not taken within 2 minutes`.
 
@@ -554,7 +556,7 @@ umpire does not judge (`rules.md` §15). Rule numbers are those of the 2025-2028
 - **Feed** (bottom corner, 6 lines, 8 s each): signals, starts (`12 boats started, 2 OCS`), roundings of the first
   three boats, penalties, finishes, joins and leaves, retirements.
 - **Results screen** (`menus.md` §5): place, sail number and boat, skipper (`You`, or the AI badge), finish time, gap to winner,
-  code, points; series standings if a series. Projected AI finishes are marked `proj.`. Before `RaceClosed`
+  status, points; series standings if a series. A projected AI finish shows as `about h:mm:ss`, muted. Before `RaceClosed`
   (`race.md` §9) it is the live **finishing** table, which fills in as boats finish. Where there is no results
   screen (a front end without the menus, tests), the HUD draws the same rows as its own centred table
   (`Provisional results` until the close, then `Results`); the sail scene turns that table off and uses the screen.
@@ -594,7 +596,7 @@ already has; nothing else is shown, and an item without data is left out:
 | --- | --- | --- |
 | Start | her `Started` event: `t_start` after the gun; an `OCS` event before it | `+0:04 after the gun`; `OCS, returned and started +0:31` |
 | Roundings | her `Rounded` events: the step's label (with the lap on a course of more laps), her place in the order of that step's splits, the gap to the first | `Windward 2` `4th  ·  +0:18`, one line per rounding |
-| Places | her place at the first rounding and her final place (or projected rank) | `+2 since the first mark`, `-1 since the first mark`, `Held 3rd since the first mark` |
+| Places | her place at the first rounding and her final place (or projected rank) | `Gained 2 places since the first mark`, `Lost 1 place since the first mark`, `Held 3rd since the first mark` |
 | Penalties | her `Penalty` events (rule, other boat), `PenaltyServed`, `PenaltyLate`, `Disqualified` (reason) | `Rule 10: Port tack keeps clear of starboard (Nora), done`; none: `No penalties` |
 | Top speed | the largest boat speed through the water while racing (started, not finished or a ghost) | `7.4 kn` (§1 speed format) |
 | Distance sailed | the sum of her ground track over the ticks from the start signal to her finish or race end | `3.21 nm` (§1 distance format) |
@@ -986,7 +988,8 @@ liveries); a field with no value is left out, never guessed. Numbers refresh at 
 
 ## 17. Frame-time overlay (development)
 
-A measuring tool, not part of the race HUD: a small panel top left over everything, toggled with Shift+F9
+A measuring tool, not part of the race HUD, with the developer tools only (a debug build or `--dev`, `menus.md`
+§1; `--perf` and `--perf-log` work in any build, as the command line is the developer's): a small panel top left over everything, toggled with Shift+F9
 (`controls.md` §3 notes) or the look panel's row (§18), or shown from the start with `--perf`, and a per-second CSV log (`--perf-log=PATH`) so a
 windowed run can be measured without reading the screen. It measures only while shown or logging. Off by default,
 and not saved.
@@ -1013,7 +1016,8 @@ and not saved.
 
 A developer tool for judging the picture in one session instead of restarting with flags: F9 in the race and free
 sail scene opens a side column on the right, under the top margin, over the HUD and under the pause menu (and the
-frame-time overlay). Not part of the player's settings, nothing saved; available in every build for now. Every row
+frame-time overlay). Not part of the player's settings, nothing saved; only with the developer tools on (a debug
+build or `--dev`, `menus.md` §1): in a release export F9 does nothing. Every row
 changes the look live through the same function as its startup flag (`DevLook`), so the flags and the panel stay
 the same:
 

@@ -6,16 +6,25 @@ extends PanelContainer
 ## Left and right (keys, D-pad, stick) step the value; Enter or A steps it forward; the mouse clicks the left or
 ## right half of the value. INFO rows only show a value (the bindings). A PICKER (menus.md §1.1: the class and the
 ## venue) is a CHOICE without a name, its value large and centred; on it Enter or A emits `accepted` (Next) instead
-## of stepping.
+## of stepping. A picker shows its whole name: a name too long for the row is set smaller, down to PICKER_MIN_SIZE,
+## before it is trimmed (menus.md §1.1).
 
 signal changed(value: Variant)
 signal accepted
 
 enum Kind { CHOICE, RANGE, BOOL, INFO }
 
+## the smallest size a picker's name is set at to fit the row before it is trimmed, px (menus.md §1.1)
+const PICKER_MIN_SIZE := 20
+## a left-reading row's gap between its ‹ and the value, px
+const LEFT_ARROW_GAP := 6
+
 var kind := Kind.CHOICE
 ## a picker (menus.md §1.1): no name, the value centred in menu-item caps, Enter or A accepts
 var is_picker := false
+## a row whose value reads from the left (the Venue step's course line, menus.md §1.1): its ‹ is a label of its
+## own before the value, keeping its room, so the value does not move as the focus comes
+var left_value := false
 var key := ""
 var value: Variant
 ## the settings screen's help line for this row (menus.md §3)
@@ -52,6 +61,18 @@ static func picker(k: String, vals: Array, shown: Array, v: Variant) -> MenuRow:
 	var r := MenuRow.new()
 	r.kind = Kind.CHOICE
 	r.is_picker = true
+	r.key = k
+	r.choices = vals
+	r.names = shown
+	r._init_row(k, v)
+	return r
+
+
+## A CHOICE row whose value is left-aligned with no name (the Venue step's course line under its heading).
+static func left_choice(k: String, vals: Array, shown: Array, v: Variant) -> MenuRow:
+	var r := MenuRow.new()
+	r.kind = Kind.CHOICE
+	r.left_value = true
 	r.key = k
 	r.choices = vals
 	r.names = shown
@@ -97,7 +118,7 @@ func _init_row(text: String, v: Variant) -> void:
 	_name = MenuTheme.label(text, MenuTheme.ROW_SIZE, MenuTheme.INK, 500)
 	# the name always shows whole; a value too long for what is left is trimmed (a long course name)
 	_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_name.visible = not is_picker
+	_name.visible = not is_picker and not left_value
 	h.add_child(_name)
 	if is_picker:
 		_value = MenuTheme.label("", MenuTheme.ITEM_SIZE, MenuTheme.NAVY, 700, MenuTheme.ITEM_TRACKING)
@@ -108,7 +129,7 @@ func _init_row(text: String, v: Variant) -> void:
 		_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	else:
 		_value = MenuTheme.label("", MenuTheme.ROW_SIZE, MenuTheme.NAVY, 600)
-		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if left_value else HORIZONTAL_ALIGNMENT_RIGHT
 		_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_value.clip_text = true
 		_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -120,14 +141,18 @@ func _init_row(text: String, v: Variant) -> void:
 		h.add_theme_constant_override("separation", 12)
 		# a picker has an arrow at each end; a row has › after its value and, when focused, ‹ written before the
 		# value in its own label (the value is right-aligned and fills the row, so it does not move)
-		for t in (["‹", "›"] if is_picker else ["›"]):
+		for t in (["‹", "›"] if is_picker or left_value else ["›"]):
 			var a := MenuTheme.label(t, MenuTheme.ITEM_SIZE if is_picker else MenuTheme.ROW_SIZE, MenuTheme.NAVY, 600)
 			a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			_arrows.append(a)
-		if is_picker:
+		if left_value:
+			h.add_theme_constant_override("separation", LEFT_ARROW_GAP)
+		if is_picker or left_value:
 			h.add_child(_arrows[0])
 		h.add_child(_value)
 		h.add_child(_arrows[-1])
+	if is_picker:
+		_value.resized.connect(_fit_picker)
 	focus_entered.connect(func() -> void: _focused = true; _style())
 	focus_exited.connect(func() -> void: _focused = false; _style())
 	mouse_entered.connect(grab_focus)
@@ -138,12 +163,17 @@ func _init_row(text: String, v: Variant) -> void:
 
 func _style() -> void:
 	var pad := MenuTheme.ROW_PAD
-	add_theme_stylebox_override("panel", MenuTheme.focus_box(pad) if _focused
-		else MenuTheme.box(Color(0, 0, 0, 0), 0, 2, pad))
+	var box := MenuTheme.focus_box(pad) if _focused else MenuTheme.box(Color(0, 0, 0, 0), 0, 2, pad)
+	if left_value:
+		# the ‹ sits in the row's padding, so the value lines up with a heading padded as the row (menus.md §1.1)
+		var aw := _arrows[0].get_theme_font("font").get_string_size("‹", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_arrows[0].get_theme_font_size("font_size")).x
+		box.content_margin_left = maxf(2.0, pad.x - aw - LEFT_ARROW_GAP)
+	add_theme_stylebox_override("panel", box)
 	_name.add_theme_color_override("font_color", MenuTheme.NAVY if _focused else MenuTheme.INK)
 	if kind == Kind.INFO:
 		_value.add_theme_color_override("font_color", MenuTheme.NAVY if _focused else MenuTheme.MUTED)
-	if kind != Kind.INFO and not is_picker and _value.text.begins_with("‹  ") != _focused:
+	if kind != Kind.INFO and not is_picker and not left_value and _value.text.begins_with("‹  ") != _focused:
 		_show()
 	# the hidden arrow keeps its room, so the value does not move as the focus passes
 	for a in _arrows:
@@ -166,7 +196,35 @@ func _show() -> void:
 	if kind == Kind.INFO:
 		_value.text = str(value)
 	else:
-		_value.text = ("‹  " if _focused and not is_picker else "") + value_text()
+		_value.text = ("‹  " if _focused and not is_picker and not left_value else "") + value_text()
+	_fit_picker()
+
+
+## A picker's name at the largest size from ITEM_SIZE down to PICKER_MIN_SIZE that fits the row (menus.md §1.1).
+func _fit_picker() -> void:
+	if not is_picker or _value.size.x <= 0.0:
+		return
+	var sz := MenuTheme.ITEM_SIZE
+	while sz > PICKER_MIN_SIZE and _text_width(sz) > _value.size.x:
+		sz -= 1
+	if _value.get_theme_font_size("font_size") != sz:
+		_value.add_theme_font_size_override("font_size", sz)
+
+
+## The value's text width at font size `sz`, px (caps when the label shows caps).
+func _text_width(sz: int) -> float:
+	var txt := _value.text.to_upper() if _value.uppercase else _value.text
+	return _value.get_theme_font("font").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+
+
+## The value is cut (an ellipsis shows): its text is wider than the label at its size (tests, menus.md §1.1).
+func value_trimmed() -> bool:
+	return _text_width(_value.get_theme_font_size("font_size")) > _value.size.x + 0.5
+
+
+## The value label's font size now, px (tests).
+func value_font_size() -> int:
+	return _value.get_theme_font_size("font_size")
 
 
 ## Replace the choices (a list that depends on another row); keeps the value when it is still there.

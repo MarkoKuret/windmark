@@ -34,6 +34,7 @@ func _init() -> void:
 	test_live_and_final()
 	await test_screen()
 	await test_screen_leave()
+	await test_screen_lines()
 	test_finish_view()
 	if CoreSimSource.available():
 		test_autopilot_core()
@@ -240,7 +241,7 @@ func test_summary() -> void:
 	t.ok(by.get("Start", []) == ["+0:04 after the gun"], "start: %s" % str(by.get("Start")))
 	t.ok(by.get("Windward 1", []) == ["3rd  ·  +0:18"], "windward: 3rd +0:18 (%s)" % str(by.get("Windward 1")))
 	t.ok(by.get("Gate 1", []) == ["2nd  ·  +0:05"], "gate: 2nd +0:05 (%s)" % str(by.get("Gate 1")))
-	t.ok(by.get("Places", []) == ["+1 since the first mark"], "places: %s" % str(by.get("Places")))
+	t.ok(by.get("Places", []) == ["Gained 1 place since the first mark"], "places: %s" % str(by.get("Places")))
 	t.ok(by.get("Penalty", []) == ["Rule 10: Port tack keeps clear of starboard (Nora), done"],
 		"penalty with its rule text: %s" % str(by.get("Penalty")))
 	t.ok(by.get("Top speed", []) == ["%s kn" % HudFormat.speed_kn(4.0)], "top speed while racing: %s" % str(by.get("Top speed")))
@@ -433,7 +434,7 @@ func test_screen() -> void:
 		% MenuData.name_of(MenuData.courses("practice_waters", "wm7"), "practice_waters/example_wl"),
 		"final heading: %s / %s" % [rs.heading_label.text, rs.line_label.text])
 	var codes := rs.shown_rows.map(func(x: Array) -> String: return x[6])
-	t.ok(codes == ["", "", "", "OCS", "DSQ"] and rs.shown_rows[2][4] == "0:25:00.00 proj." and rs.shown_rows[3][7] == "6",
+	t.ok(codes == ["", "", "", "OCS", "DSQ"] and rs.shown_rows[2][4] == "about 0:25:00" and rs.shown_rows[3][7] == "6",
 		"codes %s, projected %s" % [str(codes), rs.shown_rows[2][4]])
 	t.ok(rs.shown_rows[0][0] == "1" and rs.shown_rows[0][7] == "1" and rs.shown_rows[1][5] == "+0:12", "places, points, gap")
 	# recorded once at the close (menus.md §5 Recording): her place, time and gap, the session's setup
@@ -575,6 +576,94 @@ func test_screen_leave() -> void:
 	host.queue_free()
 	await process_frame
 	t.ok(RaceHistory.load_from().results.size() == 1, "once")
+
+
+## menus.md §5 No line cut (WM-252): ten boats on the island course (three roundings) with three penalties: at
+## 1280 x 800 and in the portrait window, at 100 % and 130 %, no line of the table or the summary is cut by the
+## scroll area's edge, and up and down scroll by whole lines; the summary is two columns over the penalty lines.
+func test_screen_lines() -> void:
+	t.begin("results screen: no line cut (menus.md §5)")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(HISTORY_PATH))
+	root.size = Vector2i(1280, 800)
+	var n := 10
+	var sim := _racing(n)
+	var host := _screen_host(sim)
+	host.course = "practice_waters/island_port"
+	host.class_id = "wm10"
+	root.add_child(host)
+	var rs := ResultsScreen.new()
+	rs.act = false
+	host.add_child(rs)
+	await process_frame
+	host.hud.tick(sim, 0)
+	var order := PackedInt32Array()
+	for b in n:
+		order.append(b)
+	sim.order = order
+	for b in n:
+		_finish(sim, b, b + 1, 1500000000 + b * 20000000)
+	_tick(host.hud.race, sim, RaceHudValues.CARD_TICKS + 1)
+	var hr := host.hud.race
+	hr.start_t = 4.0
+	hr.roundings.clear()
+	for e in [["East mark", 4], ["North mark", 3], ["West mark", 2]]:
+		hr.roundings.append({"step": hr.roundings.size() + 1, "label": e[0], "place": e[1], "gap": 30.0})
+	hr.penalties.clear()
+	for p in [[RaceText.Rule.R10, 1, "done"], [RaceText.Rule.R11, 2, "done"], [RaceText.Rule.R12, 3, "late"]]:
+		hr.penalties.append({"rule": p[0], "other": p[1], "state": p[2]})
+	hr.top_speed = 4.6
+	hr.distance_sailed = 9800.0
+	rs.refresh()
+	await process_frame
+	await process_frame
+	t.ok(rs.is_open, "open")
+	var parts := {}
+	for ln in hr.summary_lines():
+		var part := ResultsScreen.summary_part(str(ln[0]))
+		parts[part] = parts.get(part, 0) + 1
+	t.ok(parts.get("left", 0) == 4 and parts.get("right", 0) == 3 and parts.get("wide", 0) == 3,
+		"two columns (start, places, speed, distance | the roundings) over the penalties: %s" % parts)
+	for scr in [Vector2i(1280, 800), Vector2i(1080, 1920)]:
+		root.size = scr
+		for k in [1.0, 1.3]:
+			Settings.current().ui_scale = k
+			Settings.current().apply_display(root)
+			root.size = scr
+			for i in 4:
+				await process_frame
+			rs._scroll.scroll_vertical = 0
+			await process_frame
+			var cut := _cut_lines(rs)
+			t.ok(cut.is_empty(), "%s at %d %%: no line cut (%d lines, the area %d of %d px)%s" % [scr, roundi(k * 100),
+				rs.lines().size(), rs._scroll.size.y, rs._body.size.y, "" if cut.is_empty() else ": %s" % [cut]])
+			# down and back up by whole lines: the line at the top whole
+			if rs._body.size.y > rs._scroll.size.y + 0.5:
+				rs.scroll_lines(1)
+				await process_frame
+				var top_cut := _cut_lines(rs, true)
+				t.ok(top_cut.is_empty(), "%s at %d %%: a step down leaves the top line whole%s" % [scr, roundi(k * 100),
+					"" if top_cut.is_empty() else ": %s" % [top_cut]])
+				rs.scroll_lines(-1)
+				await process_frame
+				t.ok(rs._scroll.scroll_vertical == 0, "and back up")
+	Settings.current().ui_scale = 1.0
+	Settings.current().apply_display(root)
+	root.size = Vector2i(1280, 800)
+	host.queue_free()
+	await process_frame
+
+
+## The lines the scroll area's edges cut through (part inside, part outside); `top_only`: its top edge alone.
+func _cut_lines(rs: ResultsScreen, top_only := false) -> Array:
+	var area := rs._scroll.get_global_rect()
+	var out := []
+	for c in rs.lines():
+		var r := c.get_global_rect()
+		var top_cut := r.position.y < area.position.y - 0.5 and r.end.y > area.position.y + 0.5
+		var bottom_cut := r.position.y < area.end.y - 0.5 and r.end.y > area.end.y + 0.5
+		if top_cut or (bottom_cut and not top_only):
+			out.append("%s %s" % [c.name, (c as Label).text if c is Label else ""])
+	return out
 
 
 # ---- cameras.md §9.1 ---------------------------------------------------------------------------------------------

@@ -3,9 +3,11 @@ id: WM-254
 title: >-
   Beta: developer tools reachable by players (F9 look panel, Shift+F9 perf
   overlay, Capture preset, 'dev' version)
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - menus
@@ -22,5 +24,11 @@ F9 opens the look panel (scripts/dev/look_panel.gd) and Shift+F9 the frame-time 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A release export shows no dev panel on F9/Shift+F9, no Capture preset row and a stamped version
+- [x] #1 A release export shows no dev panel on F9/Shift+F9, no Capture preset row and a stamped version
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: BuildInfo.dev_tools() (OS.is_debug_build() or --dev) gates F9, Shift+F9 and the Capture preset row; an unstamped release build shows the version alone, a debug one 'dev'. --perf/--perf-log stay command-line tools. Release export itself is WM-229 (tools/stamp_build.sh before export).
+<!-- SECTION:NOTES:END -->

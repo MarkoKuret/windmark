@@ -98,6 +98,9 @@ func _exit_tree() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	# a developer tool (hud.md §17): Shift+F9 only with the developer tools (menus.md §1); --perf works in any build
+	if not BuildInfo.dev_tools():
+		return
 	if e is InputEventKey and e.pressed and not e.echo and (e as InputEventKey).keycode == TOGGLE_KEY \
 			and (e as InputEventKey).shift_pressed:
 		toggle()

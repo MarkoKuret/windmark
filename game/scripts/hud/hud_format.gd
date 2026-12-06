@@ -69,6 +69,29 @@ static func finish_time(s: float) -> String:
 	return "%d:%02d:%05.2f" % [h, m, sec]
 
 
+## a projected finish (hud.md §13, menus.md §5): `about h:mm:ss`, whole seconds (an estimate shows no hundredths)
+static func projected_time(s: float) -> String:
+	var t := int(round_half_away(maxf(s, 0.0)))
+	return "about %d:%02d:%02d" % [floori(t / 3600.0), floori((t % 3600) / 60.0), t % 60]
+
+
+## The one display name of a sail by its type (hud.md §1 sail name): Main, Jib, Genoa, Code zero, Kite; the id,
+## capitalised, for a type the table lacks.
+static func sail_name(type: String, id := "") -> String:
+	match type:
+		"main":
+			return "Main"
+		"jib":
+			return "Jib"
+		"genoa":
+			return "Genoa"
+		"code_zero":
+			return "Code zero"
+		"spinnaker_sym", "spinnaker_asym":
+			return "Kite"
+	return id.capitalize() if id != "" else type.capitalize()
+
+
 ## a gap m:ss with its sign ("+0:23", "-0:05"; "+0:00" for zero)
 static func gap(s: float) -> String:
 	var t := int(round_half_away(absf(s)))

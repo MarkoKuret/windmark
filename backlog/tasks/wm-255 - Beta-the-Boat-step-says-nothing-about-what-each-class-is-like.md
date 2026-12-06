@@ -1,9 +1,11 @@
 ---
 id: WM-255
 title: 'Beta: the Boat step says nothing about what each class is like'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@ui-polish'
 created_date: '2026-12-06 20:59'
+updated_date: '2026-12-06 21:44'
 labels:
   - beta
   - menus
@@ -20,5 +22,11 @@ The Boat step shows name, the size lineup, length, sail area, crew and kite; not
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each class shows a one-line character on the Boat step
+- [x] #1 Each class shows a one-line character on the Boat step
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 @ui-polish: one muted line under the class picker from the string table (class.character.<id>); wm7's says it is the one to start with. This reverses the 2026-11-10 'no sentence describing the class' line of menus.md §1.1 (owner to confirm).
+<!-- SECTION:NOTES:END -->

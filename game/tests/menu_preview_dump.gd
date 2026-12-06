@@ -316,7 +316,13 @@ func _walk(n: Node, clip: Rect2, items: Array) -> void:
 				var w := r.size.x - (sb.content_margin_left + sb.content_margin_right if sb != null else 0.0)
 				while txt.length() > 1 and font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
 					txt = txt.substr(0, txt.length() - 2) + "…"
-			items.append(_text(l, txt, l.get_theme_color("font_color"), r, clip, l.horizontal_alignment,
+			# the text inside the label's style box margins, as Godot draws it
+			var lr := r
+			if sb != null:
+				lr = Rect2(r.position + Vector2(sb.get_margin(SIDE_LEFT), sb.get_margin(SIDE_TOP)),
+					r.size - Vector2(sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT),
+						sb.get_margin(SIDE_TOP) + sb.get_margin(SIDE_BOTTOM)))
+			items.append(_text(l, txt, l.get_theme_color("font_color"), lr, clip, l.horizontal_alignment,
 				l.vertical_alignment, l.autowrap_mode != TextServer.AUTOWRAP_OFF))
 		if c is ScrollContainer or c.clip_contents:
 			clip = clip.intersection(r)

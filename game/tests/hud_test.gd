@@ -22,7 +22,7 @@ class StubSim:
 		for n in ["main", "jib", "kite"]:
 			var si := SailInfo.new()
 			si.name = n
-			si.type = "main" if n == "main" else "jib"
+			si.type = {"main": "main", "jib": "jib", "kite": "spinnaker_asym"}[n]
 			si.sheet_min = 0.1
 			si.sheet_max = 1.2
 			info.sails.append(si)
@@ -76,6 +76,24 @@ func _init() -> void:
 func test_formats() -> void:
 	t.begin("formats")
 	var K := HudFormat.KNOT
+	# hud.md §1 sail name (WM-253): one name per sail type on every class, never the file's id (A 2, Spin, Code 0)
+	var shown := {}
+	for f in DirAccess.get_files_at(BoatClassData.repo_path("data/classes")):
+		if not f.ends_with(".boat.json"):
+			continue
+		var d: Dictionary = BoatClassData._read_json(BoatClassData.repo_path("data/classes").path_join(f))
+		for sl in d.get("sails", []):
+			shown[HudFormat.sail_name(str(sl["type"]), str(sl["id"]))] = true
+	t.ok(shown.keys().all(func(n: String) -> bool: return n in ["Main", "Jib", "Genoa", "Code zero", "Kite"])
+		and shown.has("Kite") and shown.has("Code zero"), "every class's sails by type: %s" % [shown.keys()])
+	t.ok(HudFormat.projected_time(1500.4) == "about 0:25:00", "a projected finish: about 0:25:00")
+	# WM-257 wording: one colon in the OVER banner, OCS spelled out once at the gun, the gap after the finish
+	t.ok(RaceText.over_banner(RaceText.Flag.I) == "OVER (I flag): round an end", RaceText.over_banner(RaceText.Flag.I))
+	t.ok(RaceText.ocs_instruction(false, true) == "OCS (over early): return behind the line"
+		and RaceText.ocs_instruction(true) == "OCS: return round an end", "the OCS lines")
+	t.ok(HudText.gap_line("Leader", "Nora", "+0 m", 105.0, false, "Finish") == "Leader  Nora  +1:45 at the finish"
+		and HudText.gap_line("Leader", "Nora", "+120 m", 25.0, true, "") == "Leader  Nora  +120 m  about +0:25",
+		"the gap lines in words")
 	t.ok(HudFormat.speed_kn(7.4 * K) == "7.4", "7.4 kn")
 	t.ok(HudFormat.speed_kn(7.45 * K + 1e-6) == "7.5", "half away from zero")
 	t.ok(HudFormat.speed_kn(0.04 * K) == "0.0", "below 0.05 shows 0.0")

@@ -352,6 +352,7 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
   const BoatRules& br = m.br;
   a.dbg.pen_wait = 0;
   a.pen_prepare = false;
+  const std::int32_t held_block = a.pen_block;  // the last clear-water check's (checked twice a second)
   a.pen_block = -1;
   a.pen_zone = false;
   auto stop = [&]() {
@@ -464,6 +465,11 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
         near_zone(x, m, next, 2.0f * R + 20.0f * max(1.0f, m.s.v))) {
       return why(kPenNextZone);
     }
+  }
+  // The clear-water check predicts every boat around; twice a second is enough (it costs the most of any check).
+  if (((x.n + static_cast<std::uint32_t>(a.i)) % 10u) != 0u) {
+    a.pen_block = held_block;
+    return why(urgent ? kPenUrgentBoat : kPenBoat);
   }
   std::int32_t blk = blocked_by(dir_);
   if (blk != -1 && !zones && blocked_by(-dir_) == -1) {

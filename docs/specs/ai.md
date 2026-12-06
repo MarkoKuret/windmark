@@ -573,7 +573,8 @@ anywhere (`rules.md` §9.3, §9.4). With a pending penalty the AI starts a turn 
   the turn's helm, a margin for the speed the turn loses), is at least `Z + r_mark + 1.3·R + 0.6·L` from those
   marks, and the next zone is more than 20 s of sailing (plus the circle) away. A fleet race has no zone condition;
 - boat speed ≥ 0.75 × target, and not within 5 s after a failed turn;
-- clear water: the turn itself, the hull turning at the turn's helm from here over the next 6 s, keeps the rules'
+- clear water (checked twice a second, on the decision ticks with `(n + i) mod 10 = 0`: it predicts every boat
+  around): the turn itself, the hull turning at the turn's helm from here over the next 6 s, keeps the rules'
   margin (`rules.md` §3.1) plus `0.5·L` from every boat moved on her present motion with her drift (a boat coming up
   fast is in the way, one sailing away is not, and one across the circle has gone by the time she gets there; a boat
   taking a penalty must keep clear of all others, rule 21.2), none is within `3·L` ahead, and the turning hull clears

@@ -78,6 +78,7 @@ Loss manoeuvre(const wm::PerfData& p, std::int32_t front, float tws_kn, float tw
   bool turning = true, passed = false;
   double dist = 0.0;
   const int n = static_cast<int>(60.0f / DT);
+  const bool trace = std::getenv("MANOEUVRE_TRACE") != nullptr;
   for (int i = 0; i < n; ++i) {
     const float tw = sim.s().twa;
     if (turning) {
@@ -99,6 +100,12 @@ Loss manoeuvre(const wm::PerfData& p, std::int32_t front, float tws_kn, float tw
       side = sd;
     }
     r.v_min = wm::min(r.v_min, sim.s().v);
+    if (trace && i % 10 == 0)  // MANOEUVRE_TRACE=1: every 0.5 s
+      std::printf("  t %5.1f twa %6.1f v %5.2f kn h %5.2f y %6.1f sway %5.2f eps %6.1f awa %6.1f aws %5.1f\n",
+                  static_cast<double>(static_cast<float>(i) * DT), static_cast<double>(to_deg(sim.s().twa)), static_cast<double>(to_kn(sim.s().v)),
+                  static_cast<double>(sim.s().h), static_cast<double>(sim.s().pos_y - y0),
+                  static_cast<double>(sim.s().sway), static_cast<double>(to_deg(sails.driving_trim_error())),
+                  static_cast<double>(to_deg(sim.s().awa)), static_cast<double>(to_kn(sim.s().aws)));
     dist += static_cast<double>(sim.s().v) * static_cast<double>(DT);
     if (r.t95 < 0.0f && i > 20 && sim.s().v >= 0.95f * r.v_entry && !turning) {
       r.t95 = static_cast<float>(i + 1) * DT;

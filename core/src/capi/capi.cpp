@@ -998,6 +998,7 @@ static void copy_state(const wm::BoatState& s, wm_boat_state* o) {
   o->contact_vx = s.contact_vx; o->contact_vy = s.contact_vy; o->contact_yaw_rate = s.contact_yaw_rate;
   o->twd_from = s.twd_from; o->awd_from = s.awd_from; o->tws = s.tws; o->twa = s.twa; o->aws = s.aws;
   o->awa = s.awa; o->v_filt = s.v_filt; o->sog_filt_x = s.sog_filt_x; o->sog_filt_y = s.sog_filt_y;
+  o->v_sea = s.v_sea;
 }
 
 wm_status wm_world_boat_state(const wm_world* w, int32_t boat, wm_boat_state* out) {

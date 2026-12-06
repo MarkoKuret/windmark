@@ -183,40 +183,71 @@ void Boat::step(const BoatEnv& env) {
   // flogging sails do not remove; scaling it by trim_speed (0 with the sails on the wind line) would stop the boat
   // dead head to wind instead of letting it gather sternway (boat.md §7.4, §10.4).
   const float trim_drive = polar_speed > 0.0f ? trim_speed : 1.0f;
-  float target_speed =
-      ((((polar_speed * trim_drive) * man_coef) * heel_coef) * surf_coef) * ctl_.performance_scale;
+  // The flat-water target: everything but the waves.
+  const float target_flat = (((polar_speed * trim_drive) * man_coef) * heel_coef) * ctl_.performance_scale;
   // A kite flown beyond its usable angle flogs on its sheet whatever the crew does: its own flogging drag, times
   // the share of the main-alone speed the kite costs, brakes the boat and lowers the speed it can hold by that drag
   // over the hull's resistance slope (boat.md §5.8); its luff shows the share (sails.md §7).
   const float f_k = sails_.kite_flog_share(s_.tws, ta);
   const float d_k = f_k > 0.0f ? f_k * sails_.kite_flog_drag(s_.aws, aa) : 0.0f;
   sails_.set_kite_flog(f_k);
+  const bool free_sheets = ctl_.let_fly || !ctl_.auto_trim;
+  const float accel_k = c.accel_k.present ? c.accel_k.table.at(s_.tws, ta) : 0.0f;
+  // The speed law toward a target (boat.md §5.8). `hull`: the hull's own laws (the build-up's tail, the coast
+  // table, the square windage); otherwise the reference laws (the constant build-up, the linear coast law, the
+  // windage secant), which the waves' share of the target follows.
+  const auto law = [&](float target_raw, float vs, bool hull) {
+    float target = target_raw;
+    if (d_k > 0.0f && target > 0.0f && d.decel_linear > 0.0f) target = max(target - d_k / d.decel_linear, 0.0f);
+    const float err = target - vs;
+    float a = accel;
+    if (err > 0.0f && target > 0.0f) {
+      // From rest the drive meets no hull resistance: the rate falls from accel_rest at rest (and in sternway) to
+      // accel at half the target speed.
+      const float v_b = ACCEL_BLEND * target;
+      if (vs < v_b) a = accel_rest + (accel - accel_rest) * (max(vs, 0.0f) / v_b);
+      // Near the target the net force falls to 0 with the deficit: the build-up's exponential tail.
+      if (hull && accel_k > 0.0f) a = min(a, accel_k * err);
+    }
+    if (!(err > 0.0f)) {
+      // Coast before drifting: a boat still making way loses it toward 0 first; only a stopped or backing boat is
+      // pulled toward the negative drift of the no-go zone (boat.md §7.4).
+      const float err_d = (vs > 0.0f ? max(target, 0.0f) : target) - vs;
+      // The hull's own resistance at this speed less that at the target, which the drive still meets; without the
+      // table (an older file), and backing, the linear law. Windage of hull, rig and luffing sails at this tick's
+      // apparent wind, 0 abaft the beam.
+      const float wind = hull ? decel_wind() : decel_wind_secant();
+      if (hull && d.coast_decel.present && vs > 0.0f)
+        a = ((d.coast_decel.table.at(max(target, 0.0f)) - d.coast_decel.table.at(vs)) - d.decel_const) - wind;
+      else
+        a = (d.decel_linear * err_d - d.decel_const) - wind;
+      // Flogging drag: with the sheets free (let fly, or the manual sheet eased) the share of the drive the sails
+      // have lost is sails flogging on the wind line (let fly: all of it); over-sheeted, stalled sails do not
+      // flog, and the auto-trim crew never lets them. Only while the boat makes way ahead.
+      if (free_sheets && vs > 0.0f && eps > 0.0f) a = a - (1.0f - trim_speed) * flog;
+      if (vs > 0.0f) a = a - d_k;
+      if (std::fabs(err_d) < DT * std::fabs(a)) a = err_d / DT;
+    } else if (err < DT * a) {
+      a = err / DT;
+    }
+    return a;
+  };
+  // The waves (surfing, chop) change the target. The speed splits into the flat-water speed `v - v_sea`, which the
+  // hull's laws carry toward the flat-water target, and `v_sea`, the speed the waves have put on or taken off,
+  // which follows the reference laws: so a boat in a seaway keeps the response it had before WM-244 (boat.md §5.8).
+  const float v_flat = s_.v - s_.v_sea;
+  const float a_flat = law(target_flat, v_flat, true);
+  float a_sea = 0.0f;
+  if (surf_coef != 1.0f || s_.v_sea != 0.0f) {
+    // The reference laws as if the flat-water speed sat on its target (where they give 0 without the waves).
+    a_sea = law(target_flat * surf_coef, target_flat + s_.v_sea, false);
+    s_.v_sea = s_.v_sea + DT * a_sea;
+    if (surf_coef == 1.0f && std::fabs(s_.v_sea) < 1e-4f) s_.v_sea = 0.0f;
+  }
+  const float a = a_flat + a_sea;
+  float target_speed = target_flat * surf_coef;  // the output: the target with the waves and the flogging kite
   if (d_k > 0.0f && target_speed > 0.0f && d.decel_linear > 0.0f)
     target_speed = max(target_speed - d_k / d.decel_linear, 0.0f);
-  const float err = target_speed - s_.v;
-  float a = accel;
-  if (err > 0.0f && target_speed > 0.0f) {
-    // From rest the drive meets no hull resistance: the rate falls from accel_rest at rest (and in sternway) to
-    // accel at half the target speed (boat.md §5.8).
-    const float v_b = ACCEL_BLEND * target_speed;
-    if (s_.v < v_b) a = accel_rest + (accel - accel_rest) * (max(s_.v, 0.0f) / v_b);
-  }
-  if (!(err > 0.0f)) {
-    // Coast before drifting: a boat still making way loses it toward 0 first; only a stopped or backing boat is
-    // pulled toward the negative drift of the no-go zone (boat.md §5.8, §7.4).
-    const float err_d = (s_.v > 0.0f ? max(target_speed, 0.0f) : target_speed) - s_.v;
-    // Windage of hull, rig and luffing sails at this tick's apparent wind, 0 abaft the beam (boat.md §5.8).
-    a = (d.decel_linear * err_d - d.decel_const) - decel_wind();
-    // Flogging drag: with the sheets free (let fly, or the manual sheet eased) the share of the drive the sails
-    // have lost is sails flogging on the wind line (let fly: all of it); over-sheeted, stalled sails do not flog,
-    // and the auto-trim crew never lets them. Only while the boat makes way ahead.
-    const bool free_sheets = ctl_.let_fly || !ctl_.auto_trim;
-    if (free_sheets && s_.v > 0.0f && eps > 0.0f) a = a - (1.0f - trim_speed) * flog;
-    if (s_.v > 0.0f) a = a - d_k;
-    if (std::fabs(err_d) < DT * std::fabs(a)) a = err_d / DT;
-  } else if (err < DT * a) {
-    a = err / DT;
-  }
   s_.v = s_.v + DT * a;
   const bool turning_up = (s_.h * tack) > 0.0f;
   const Table& drag_t = turning_up ? d.rudder_drag_luff : d.rudder_drag_bear;
@@ -227,7 +258,6 @@ void Boat::step(const BoatEnv& env) {
   // 5.9 sideways drift (boat.md §6.4): a boat with next to no way on is pushed to leeward by its windage until the
   // keel grips; the target follows from the drift tables, the speed and the sheets, the sway from its inertia.
   if (d.has_drift) {
-    const bool free_sheets = ctl_.let_fly || !ctl_.auto_trim;
     const float s_l = c.drift.present ? c.drift.table.at(s_.tws, ta) : 0.0f;
     float s_d = s_l;
     if (free_sheets && eps > 0.0f && c.drift_flog.present) {
@@ -307,7 +337,13 @@ float Boat::accel_at(float tws, float twa, std::int32_t front_sail) const {
 
 float Boat::decel_wind() const {
   const Dynamics& d = perf_->dynamics;
-  return (d.decel_windage * s_.aws) * max(wm_cos(s_.awa), 0.0f);
+  // The square drag law of hull, rig and luffing sails (boat.md §5.8); an older file: its secant.
+  const float w = d.decel_windage_sq >= 0.0f ? (d.decel_windage_sq * s_.aws) * s_.aws : d.decel_windage * s_.aws;
+  return w * max(wm_cos(s_.awa), 0.0f);
+}
+
+float Boat::decel_wind_secant() const {
+  return (perf_->dynamics.decel_windage * s_.aws) * max(wm_cos(s_.awa), 0.0f);
 }
 
 Vec2 Boat::drift_velocity() const {
@@ -339,7 +375,7 @@ void Boat::save(SnapshotWriter& w) const {
                      s_.h,          s_.yaw_rate,   s_.phi,        s_.phi_rate,   s_.theta,      s_.theta_rate,
                      s_.wobble_phase, s_.contact_vx, s_.contact_vy, s_.contact_yaw_rate,
                      s_.twd_from,   s_.awd_from,   s_.tws,        s_.twa,        s_.aws,
-                     s_.awa,        s_.v_filt,     s_.sog_filt_x, s_.sog_filt_y};
+                     s_.awa,        s_.v_filt,     s_.sog_filt_x, s_.sog_filt_y, s_.v_sea};
   for (float x : f) w.put_f32(x);
   w.put_f32(ctl_.h_cmd);
   w.put_f32(ctl_.sheet_cmd);
@@ -354,7 +390,7 @@ bool Boat::load(SnapshotReader& r) {
                 &s_.h,          &s_.yaw_rate,   &s_.phi,        &s_.phi_rate,   &s_.theta,      &s_.theta_rate,
                 &s_.wobble_phase, &s_.contact_vx, &s_.contact_vy, &s_.contact_yaw_rate,
                 &s_.twd_from,   &s_.awd_from,   &s_.tws,        &s_.twa,        &s_.aws,
-                &s_.awa,        &s_.v_filt,     &s_.sog_filt_x, &s_.sog_filt_y};
+                &s_.awa,        &s_.v_filt,     &s_.sog_filt_x, &s_.sog_filt_y, &s_.v_sea};
   for (float* x : f) *x = r.get_f32();
   ctl_.h_cmd = r.get_f32();
   ctl_.sheet_cmd = r.get_f32();

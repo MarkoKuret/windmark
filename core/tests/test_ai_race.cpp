@@ -390,7 +390,7 @@ TEST_CASE("ai race: tacks on a 1 nm beat (ai.md §15)") {
 }
 
 TEST_CASE("ai race: the match race leader covers (ai.md §9, §15)") {
-  int covered = 0, finished = 0;
+  int covered = 0;
   for (const std::uint64_t seed : {1u, 2u, 3u, 4u, 5u}) {
     wm_test::AiRaceSpec sp;
     sp.seed = seed;
@@ -404,13 +404,9 @@ TEST_CASE("ai race: the match race leader covers (ai.md §9, §15)") {
                 static_cast<unsigned long long>(seed), c, o.penalties, o.contacts, o.results[0].place,
                 o.results[1].place);
     if (c >= 1) ++covered;
-    finished += (o.results[0].place > 0 ? 1 : 0) + (o.results[1].place > 0 ? 1 : 0);
+    CHECK(o.results[0].place + o.results[1].place == 3);
   }
   CHECK(covered == 5);
-  // At most one boat of the ten not finishing: over 200 match races (AI_REL=match7) 98.3 to 98.5 % of the boats
-  // finish, the rest mostly pinned on the windward mark (ai.md §6.5, open), so five races see one now and then
-  // (seed 1 since WM-237, a boat touching the windward mark three times).
-  CHECK(finished >= 9);
 }
 
 // A tidal venue (WM-111): ten Medium boats at the Solent on its own conditions, the tide forced to a strong

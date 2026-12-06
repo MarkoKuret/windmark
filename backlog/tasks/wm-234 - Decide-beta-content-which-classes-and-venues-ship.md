@@ -1,9 +1,10 @@
 ---
 id: WM-234
 title: 'Decide: beta content (which classes and venues ship)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 17:37'
 labels:
   - beta
   - decide-later
@@ -20,5 +21,11 @@ Seven classes (wm7, wm9, wm10, wm12, wm16, wm21, wmc) and five venues exist; wm9
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Owner picks the list; menus show only those
+- [x] #1 Owner picks the list; menus show only those
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 owner: release all boats (every class ships, so each must look right and race cleanly with the AI).
+<!-- SECTION:NOTES:END -->

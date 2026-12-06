@@ -4,15 +4,16 @@ title: Rules help for players and first-play tutorial
 status: To Do
 assignee: []
 created_date: '2026-10-05 09:35'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 17:37'
 labels:
   - game
   - rules
   - tutorial
   - beta
+  - before-release
 dependencies:
   - WM-095
-priority: medium
+priority: low
 ordinal: 128000
 ---
 
@@ -27,3 +28,9 @@ Owner (2026-10-05): document the racing rules as the game uses them, for players
 - [ ] #1 In-game rules help pages written from rules.md, reviewed by the owner
 - [ ] #2 First-play tutorial spec (steps, scenarios, what is checked) uses the rules help; tutorial built and shown on first launch
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 owner: a whole tutorial that runs before the player enters a real race; built second to last before release (after core gameplay and UI are fixed).
+<!-- SECTION:NOTES:END -->

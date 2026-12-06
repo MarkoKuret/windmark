@@ -4,13 +4,14 @@ title: First-race key hints on the water
 status: To Do
 assignee: []
 created_date: '2026-11-07 18:05'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 17:37'
 labels:
   - playability
   - hud
   - beta
+  - before-release
 dependencies: []
-priority: medium
+priority: low
 ordinal: 216000
 ---
 

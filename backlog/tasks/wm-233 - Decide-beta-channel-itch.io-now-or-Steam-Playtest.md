@@ -1,9 +1,10 @@
 ---
 id: WM-233
 title: 'Decide: beta channel (itch.io now, or Steam Playtest)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 17:37'
 labels:
   - beta
   - decide-later
@@ -20,5 +21,11 @@ itch.io: free, same day, no review, but unsigned macOS builds need a right-click
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Owner picks the channel
+- [x] #1 Owner picks the channel
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 owner: release on Steam.
+<!-- SECTION:NOTES:END -->

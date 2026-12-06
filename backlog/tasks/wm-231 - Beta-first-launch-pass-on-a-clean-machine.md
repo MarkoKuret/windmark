@@ -4,11 +4,13 @@ title: 'Beta: first-launch pass on a clean machine'
 status: To Do
 assignee: []
 created_date: '2026-12-06 17:28'
+updated_date: '2026-12-06 17:37'
 labels:
   - beta
   - playability
+  - before-release
 dependencies: []
-priority: high
+priority: low
 ordinal: 246000
 ---
 

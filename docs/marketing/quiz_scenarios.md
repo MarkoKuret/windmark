@@ -25,13 +25,14 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 
 - **Set-up.** Kestrel (7, boat 0) close-hauled on starboard and Sirocco (23, boat 1) close-hauled on port, 300 m up
   the first beat, on a collision course (Sirocco 2 m ahead of a dead-centre hit). Kestrel holds her course; Sirocco
-  bears away hard only at 16.5 s, too late: her side brushes Kestrel's stern at 19.95 s as she ducks (a touch for
-  half a second, no damage). On a broad reach she turns her 360 from 24 s, a gybe, then a tack (served at 40.25 s,
-  about 22 s after the penalty), and heads back up onto the beat.
-- **Freeze frame:** 16.4 s. The boats about 18 m apart, both still close-hauled, Sirocco on port heading for
+  bears away hard only at 16.5 s, too late: her side brushes Kestrel's stern at 20.15 s as she ducks (a touch for
+  under half a second, no damage). On a broad reach she turns her 360 from 24 s, a gybe, then a tack (served at
+  42.65 s, about 24 s after the penalty: she comes out of the tack slow, as real boats do), and heads back up onto
+  the beat from 43.5 s.
+- **Freeze frame:** 16.4 s. The boats about 17 m apart, both still close-hauled, Sirocco on port heading for
   Kestrel's bow.
-- **Engine's call:** Sirocco penalised, rule 10, at 18.40 s (the keep-clear warning shows from 15.2 s). Nobody else:
-  the touch at 19.95 s is a brush well under the damage speed, so Kestrel, who held her course, is exonerated
+- **Engine's call:** Sirocco penalised, rule 10, at 18.45 s (the keep-clear warning shows from 15.2 s). Nobody else:
+  the touch at 20.15 s is a brush well under the damage speed, so Kestrel, who held her course, is exonerated
   (rule 43.1(c)) and gets no rule 14 penalty.
 - **HUD rule text:** `Port tack keeps clear of starboard`; feed line `Sirocco penalised, rule 10 (Kestrel)`.
 - **Answer text:** Sirocco is wrong. She is on port tack (the wind comes over her left side), Kestrel is on
@@ -53,8 +54,8 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
   in line on the same course, Swift a few metres behind. Firecrest sails with no jib (lost it, or dropped it) and is
   about 0.25 m/s slower. Swift holds her course and closes on Firecrest's transom.
 - **Freeze frame:** 17.0 s. Swift's bow under a metre from Firecrest's transom, both on the same heading.
-- **Engine's call:** Swift penalised, rule 12, at 19.0 s (the warning shows from 14.9 s). Swift's bow touches
-  Firecrest's stern at 20.9 s, softly (no damage).
+- **Engine's call:** Swift penalised, rule 12, at 18.75 s (the warning shows from 14.9 s). Swift's bow touches
+  Firecrest's stern at 20.45 s, softly (no damage).
 - **HUD rule text:** `Boat clear astern keeps clear`; feed line `Swift penalised, rule 12 (Firecrest)`.
 - **Answer text:** Swift is wrong. Both boats are on the same tack and not overlapped: Swift is clear astern, and a
   boat clear astern must keep clear of the boat clear ahead. It does not matter that Firecrest is slow; Swift had
@@ -101,13 +102,16 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 
 - **Set-up.** Mistral (404, boat 1) is close-hauled on starboard on the layline, fetching the windward mark (left to
   port); she has been on starboard since she entered the zone. Bora (610, boat 0) comes in on port from the left,
-  short of Mistral's course, and tacks onto starboard at 13.15 s inside the zone (head to wind about 15.3 s, tack
-  done about 17.3 s), just ahead and to leeward of Mistral's course. Bora comes out of the tack slow; Mistral closes
-  from astern and has to luff above close-hauled (she luffs from 18.8 s).
-- **Freeze frame:** 17.5 s. Bora has just finished her tack, on starboard and slow, Mistral about 1 m behind her
-  and closing.
-- **Engine's call:** Bora penalised, rule 18.3, at 18.85 s (a rule 10 warning while Bora is on port from 12.55 s,
-  rule 13 while she tacks). No contact: Mistral luffs clear.
+  short of Mistral's course, and tacks onto starboard at 13.15 s inside the zone (head to wind about 15.4 s, tack
+  done about 17.7 s), just ahead and to leeward of Mistral's course. Bora comes out of the tack slow (under 4 kn);
+  Mistral closes from astern and has to luff above close-hauled (she is pushed up from about 16.9 s, and luffs hard
+  from 18.8 s).
+- **Freeze frame:** 16.5 s. Bora coming out of her tack, nearly on starboard close-hauled and slow, Mistral
+  closing from astern.
+- **Engine's call:** Bora penalised, rule 18.3, at 17.2 s, as she settles on close-hauled (a rule 10 warning while
+  Bora is on port from 12.55 s, rule 13 while she tacks). No contact: Mistral luffs clear. (WM-244, 2026-12-06:
+  tacks now cost what real boats lose, so Bora is slower out of her tack; Mistral starts 0.7 m further back and the
+  call comes 1.65 s earlier than before, just before Bora's tack is complete: check the trap text below.)
 - **HUD rule text:** `Tacked in the zone: keep clear`; banner on Bora `PENALTY: Tacked in the zone: keep clear
   (Mistral)`.
 - **Answer text:** Bora is wrong. She tacked from port to starboard inside the zone of a mark left to port, and
@@ -122,6 +126,8 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
 - **Trap.** "Bora completed her tack, she's clear ahead, rule 12 says Mistral keeps clear": rule 12 does give Bora
   right of way, but 18.3 limits it; and rule 15 also asks a boat that gains right of way by tacking to give the
   other room to keep clear. "Rule 13, she was still tacking": no, the tack was complete (close-hauled) before
-  Mistral had to luff; this is not a rule 13 foul. "Mistral could have borne away": not without hitting Bora or
+  Mistral had to luff; this is not a rule 13 foul. (Since WM-244 the call comes as Bora settles on close-hauled,
+  so the cleaner answer is that rule 18.3 binds from the moment she passed head to wind in the zone, whether or not
+  she has finished turning.) "Mistral could have borne away": not without hitting Bora or
   going inside the mark; luffing was her only way out. "18.3 is gone in the new rules": it was rewritten for
   2025-2028, not removed.

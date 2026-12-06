@@ -1,6 +1,6 @@
 {
   "schema": "windmark.shot/1",
-  "note": "Port meets starboard (scenario port_starboard): the port boat (boat 1, viewed) bears away hard at 16.5 s, too late: she is penalised under rule 10 at 18.4 s and brushes the stern of boat 0 at 19.95 s; on a broad reach she turns her 360 from 24 s (a gybe, then a tack), served at 40.25 s, back on the beat at about 45 s. Long lens on the approach, chase for the contact in half speed, a wider chase for the turn, HUD on for the rule 10 panel, the penalty and the turn.",
+  "note": "Port meets starboard (scenario port_starboard): the port boat (boat 1, viewed) bears away hard at 16.5 s, too late: she is penalised under rule 10 at 18.45 s and brushes the stern of boat 0 at 20.15 s; on a broad reach she turns her 360 from 24 s (a gybe, then a tack), served at 42.65 s, heading back up onto the beat from 43.5 s. Long lens on the approach, chase for the contact in half speed, a wider chase for the turn, HUD on for the rule 10 panel, the penalty and the turn.",
   "portrait": true,
   "hud": true,
   "world_tags": true,
@@ -12,6 +12,6 @@
     { "t": 21.5, "slow": 1 },
     { "t": 22, "camera": "chase", "params": { "R": 45, "el_deg": 24, "az_deg": 0 } },
     { "t": 24, "camera": "chase", "params": { "R": 70, "el_deg": 35, "az_deg": 0 } },
-    { "t": 46, "end": true }
+    { "t": 46.5, "end": true }
   ]
 }

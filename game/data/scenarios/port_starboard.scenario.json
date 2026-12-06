@@ -2,7 +2,7 @@
   "schema": "windmark.scenario/1",
   "id": "port_starboard",
   "name": "Port meets starboard",
-  "note": "Both boats close-hauled on the first beat, on a collision course. The port-tack boat (boat 1) must keep clear (rule 10) and takes the penalty. Her turns: she bears away hard, too late, and her side brushes Kestrel's stern as she ducks (a touch, no damage: Kestrel is not penalised); on a broad reach she gybes, comes up close-hauled on starboard, tacks and bears away again (her 360, served about 22 s after the penalty), then heads back up onto the beat.",
+  "note": "Both boats close-hauled on the first beat, on a collision course. The port-tack boat (boat 1) must keep clear (rule 10) and takes the penalty. Her turns: she bears away hard, too late, and her side brushes Kestrel's stern as she ducks (a touch, no damage: Kestrel is not penalised); on a broad reach she gybes, comes up close-hauled on starboard, tacks and bears away again (her 360, served about 24 s after the penalty), then heads back up onto the beat.",
   "class": "wm7",
   "course": "practice_waters/example_wl",
   "seed": 1,
@@ -19,7 +19,7 @@
         { "t": 27.5, "tack": "starboard", "twa_deg": 45 },
         { "t": 31, "tack": "port", "twa_deg": 45 },
         { "t": 34.5, "tack": "port", "twa_deg": 135 },
-        { "t": 41, "tack": "port", "twa_deg": 45 }
+        { "t": 43.5, "tack": "port", "twa_deg": 45 }
       ] }
   ]
 }

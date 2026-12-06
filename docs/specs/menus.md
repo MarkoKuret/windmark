@@ -187,9 +187,10 @@ the venue and the race rows together. A race has four steps, a free sail three:
   Set sail summary names it, `Course  Windward-leeward, 2 laps`, after the Venue line, and the chart draws
   it at its place; a venue without a course for the boat is never a block in free sail: the line reads
   `Course  None, open water` and the boat sails on empty water as before.
-- **Start step.** Left: the **summary**, label and value lines in the briefing's style (muted sentence-case
-  labels, navy values at 18 px; the label column as wide as its longest label, so the values have the rest of the
-  column and none wraps at 1280 x 800 for any class, venue or course): `Boat  Windmark 7 Sportsboat` (the class
+- **Start step.** Left: the **summary**, each line a small muted caps label over its navy value (18 px), as the
+  Boat step's key numbers, so a value has the column's whole width and none wraps at 1280 x 800 for any class,
+  venue or course (side by side, the 200 px a value had left broke `Windmark 7 Sportsboat` and the course names
+  over two lines): `Boat  Windmark 7 Sportsboat` (the class
   alone), `Venue  Practice Waters`, `Course  Windward-leeward, 2 laps`, `Duration  about 12 min` (below),
   `Fleet  10 boats · Easy`, `Weather  Typical` (`Surprise`; in Custom the line is `Weather  Custom` and the
   picks follow on their own lines with the rows' names, `Wind  14 kn from the NE`, `Shifts  Shifty`,
@@ -201,9 +202,10 @@ the venue and the race rows together. A race has four steps, a free sail three:
   over the venue's speed range, Custom at its speed). `RaceEstimate.minutes` works it out as the core lays the
   course: the legs of the course resolved on the wind direction (`courses.md` §3), each sailed at the class's
   VMG upwind (beats), VMG downwind (runs) or the faster boat speed of the two (reaches) from the performance
-  file's `vpp.vmg` table at the wind speed, plus a fixed allowance per rounding and per tack or gybe; a
-  wind-frame course with a `target_duration` is scaled as `courses.md` §6.3 scales it, with `k` clamped to
-  0.5 to 2.0, so in light air the estimate grows past the target as the race does. Measured against the core's
+  file's `vpp.vmg` table at the wind speed. A wind-frame course with a `target_duration` is scaled as
+  `courses.md` §6.3 scales it, with `k` clamped to 0.5 to 2.0, so in light air the estimate grows past the target
+  as the race does: the longer of 90 % of the target and 42 % of the legs' time, plus 20 s a leg (the start, the
+  roundings, the tacks and gybes); a course at its own distances (the island) takes the legs' time and 4 %. Measured against the core's
   AI fleet (`windmark_race_trace`, every class and course at 6 to 20 kn) the estimate is within 20 % of the
   winner's time.
 - **Narrow pages** (a portrait capture window, a large UI scale): when a wide page is narrower than 760 px
@@ -709,8 +711,8 @@ scene, then the next race or the menu.
   the right the roundings; the penalties (and a disqualification) under both, across the panel's width, as their
   lines are long.
 - **No line cut.** When the table and the summary do not fit, the scroll area ends at a whole line (a table row or
-  a summary line), never through one, and a soft fade of the cloth over its last 24 px and a small `More below`
-  line in the footer's gap say that it scrolls; both go once the end is in view.
+  a summary line), never through one, its thin scroll bar shows that there is more, and up and down scroll by
+  whole lines, so the line at the top is whole too.
 - **Best line**: one muted line under the summary from the race history (§6), for this course and class, compared
   with the history as it was before this race (one line, never more):
   - she finished (a place) and beat her best here: `New best: 0:23:12.40, was 0:23:40.10`;

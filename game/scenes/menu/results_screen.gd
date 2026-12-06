@@ -29,11 +29,10 @@ const MARGIN := MenuTheme.MARGIN
 const PANEL_W := 760.0
 ## the table's columns: header, width (0: takes the rest, at least BOAT_MIN), right-aligned
 const COLUMNS := [["Place", 40, true], ["Sail", 48, true], ["Boat", 0, false], ["Skipper", 140, false],
-	["Time", 140, true], ["Gap", 56, true], ["Code", 46, false], ["Points", 50, true]]
+	["Time", 140, true], ["Gap", 56, true], ["Status", 54, false], ["Points", 50, true]]
 const BOAT_MIN := 100.0
 const CELL_SIZE := 18
 const HEAD_SIZE := 13
-const SCROLL_STEP := 48
 
 ## tests: false keeps the actions from changing the scene (action_requested still fires, the setup is written)
 var act := true
@@ -46,7 +45,12 @@ var heading_label: Label
 var line_label: Label
 ## after a Random race, the conditions it had (menus.md §5): `Today: 18 kn from the SW · Shifty · Very strong gusts`
 var today_label: Label
-var summary_box: GridContainer
+## the summary (menus.md §5): two columns (left: start, places, speed, distance; right: the roundings) over the
+## penalty lines across the width
+var summary_box: VBoxContainer
+var _sum_left: GridContainer
+var _sum_right: GridContainer
+var _sum_wide: GridContainer
 var summary_heading: Label
 ## the best line under the summary (menus.md §5), hidden when there is nothing to say
 var best_label: Label
@@ -144,6 +148,7 @@ func build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.follow_focus = false
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	col.add_child(_scroll)
 	var body := VBoxContainer.new()
 	_body = body
@@ -158,12 +163,23 @@ func build() -> void:
 	summary_heading = MenuTheme.subheading("Your race")
 	summary_heading.name = "SummaryHeading"
 	body.add_child(summary_heading)
-	summary_box = GridContainer.new()
+	summary_box = VBoxContainer.new()
 	summary_box.name = "Summary"
-	summary_box.columns = 2
-	summary_box.add_theme_constant_override("h_separation", 18)
-	summary_box.add_theme_constant_override("v_separation", 4)
+	summary_box.add_theme_constant_override("separation", 4)
 	body.add_child(summary_box)
+	var cols := HBoxContainer.new()
+	cols.name = "Columns"
+	cols.add_theme_constant_override("separation", 24)
+	summary_box.add_child(cols)
+	_sum_left = _summary_grid("Left")
+	_sum_left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_sum_left.size_flags_stretch_ratio = 1.4  # its lines are the longer (Lost 2 places since the first mark)
+	cols.add_child(_sum_left)
+	_sum_right = _summary_grid("Right")
+	_sum_right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	cols.add_child(_sum_right)
+	_sum_wide = _summary_grid("Wide")
+	summary_box.add_child(_sum_wide)
 	best_label = MenuTheme.label("", MenuTheme.SMALL_SIZE, MenuTheme.MUTED, 500)
 	best_label.name = "Best"
 	best_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -190,6 +206,21 @@ func build() -> void:
 	add_child(sounds)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+	# the whole-line cut (menus.md §5) reads the lines' laid-out positions: again after every layout of the body
+	for c in [_body, _sum_left, _sum_right, _sum_wide, table]:
+		(c as Container).sort_children.connect(_queue_fit)
+
+
+var _fit_queued := false
+
+
+func _queue_fit() -> void:
+	if _fit_queued:
+		return
+	_fit_queued = true
+	(func() -> void:
+		_fit_queued = false
+		_fit_height()).call_deferred()
 
 
 func _race() -> RaceHudValues:
@@ -260,7 +291,8 @@ func title_words() -> Array:
 				return [RaceText.ordinal(place).to_upper(),
 					("FINISHED  %s  %s" % [t, HudFormat.gap(g) if not is_nan(g) else ""]).strip_edges()]
 			var code := str(row.get("code", ""))
-			return [code if code != "" else "OCS", "FINISHED, SCORED %s" % (code if code != "" else "OCS")]
+			var c0 := code if code != "" else "OCS"
+			return [c0, "FINISHED, SCORED OCS (OVER EARLY)" if c0 == "OCS" else "FINISHED, SCORED %s" % c0]
 		"retired":
 			return ["RET", "RETIRED"]
 		"dsq", "ghost":
@@ -392,8 +424,8 @@ func table_rows() -> Array:
 		var b := int(row["boat"])
 		var place := str(row["place"]) if int(row["place"]) > 0 else ""
 		var t := "" if is_nan(float(row["time"])) else HudFormat.finish_time(row["time"])
-		if bool(row["projected"]) and t != "":
-			t += " proj."
+		if bool(row["projected"]) and not is_nan(float(row["time"])):
+			t = HudFormat.projected_time(row["time"])
 		var g := "" if is_nan(float(row["gap"])) or float(row["gap"]) <= 0.0 else HudFormat.gap(row["gap"])
 		var pts := ""
 		if not is_nan(float(row["points"])):
@@ -502,7 +534,7 @@ func _build_table(rows: Array, own: int) -> void:
 			var weight := 600
 			if (j == 1 or (j == 3 and String(cells[j]).begins_with("AI"))) and not mine:
 				colour = MenuTheme.MUTED
-			if j == 4 and String(cells[j]).ends_with("proj.") and not mine:
+			if j == 4 and String(cells[j]).begins_with("about") and not mine:
 				colour = MenuTheme.MUTED
 			if j == 6 and cells[j] != "" and cells[j] != "Racing" and not mine:
 				colour = MenuTheme.SIGNAL
@@ -512,20 +544,51 @@ func _build_table(rows: Array, own: int) -> void:
 		table.add_child(p)
 
 
+## the summary lines on the left column (the rest but the penalties are roundings, on the right)
+const SUMMARY_LEFT := ["Start", "Places", "Penalties", "Top speed", "Distance sailed"]
+## the summary lines across the width (long)
+const SUMMARY_WIDE := ["Penalty", "Disqualified"]
+
+
+func _summary_grid(nm: String) -> GridContainer:
+	var g := GridContainer.new()
+	g.name = nm
+	g.columns = 2
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 14)
+	g.add_theme_constant_override("v_separation", 4)
+	return g
+
+
+## Which part of the summary a line goes in (menus.md §5): "left", "right" (a rounding) or "wide".
+static func summary_part(label: String) -> String:
+	if SUMMARY_LEFT.has(label):
+		return "left"
+	if SUMMARY_WIDE.has(label):
+		return "wide"
+	return "right"
+
+
 func _build_summary(lines: Array) -> void:
-	for c in summary_box.get_children():
-		summary_box.remove_child(c)
-		c.queue_free()
+	for g in [_sum_left, _sum_right, _sum_wide]:
+		for c in g.get_children():
+			g.remove_child(c)
+			c.queue_free()
 	summary_heading.visible = not lines.is_empty()
 	for ln in lines:
+		var part := summary_part(str(ln[0]))
+		var g: GridContainer = {"left": _sum_left, "right": _sum_right, "wide": _sum_wide}[part]
 		var k := MenuTheme.caps(str(ln[0]), HEAD_SIZE, MenuTheme.MUTED)
-		k.custom_minimum_size = Vector2(130, 0)
-		summary_box.add_child(k)
+		k.custom_minimum_size = Vector2(0 if part == "right" else 110, 0)
+		k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.add_child(k)
 		var v := MenuTheme.label(str(ln[1]), CELL_SIZE - 1, MenuTheme.INK, 500)
 		v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.custom_minimum_size = Vector2(160, 0)
-		summary_box.add_child(v)
+		v.custom_minimum_size = Vector2(100, 0)
+		g.add_child(v)
+	_sum_right.get_parent().visible = _sum_left.get_child_count() + _sum_right.get_child_count() > 0
+	_sum_wide.visible = _sum_wide.get_child_count() > 0
 
 
 # ---- layout ----
@@ -571,9 +634,65 @@ func _fit_height() -> void:
 	if not wide:
 		avail -= title.get_combined_minimum_size().y + _row.get_theme_constant("separation")
 	var chrome := _panel.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
-	var want := minf(_body.get_combined_minimum_size().y, maxf(avail - chrome, 80.0))
+	var full := _body.get_combined_minimum_size().y
+	var want := minf(full, maxf(avail - chrome, 80.0))
+	if want < full - 0.5:
+		# menus.md §5: the scroll area ends at a whole line, never through one
+		var cut := 0.0
+		for y in _line_bottoms():
+			if y <= want + 0.5:
+				cut = maxf(cut, y)
+		if cut > 0.0:
+			want = cut
 	if absf(want - _scroll.custom_minimum_size.y) > 0.5:
 		_scroll.custom_minimum_size.y = want
+
+
+## The lines of the table and the summary (menus.md §5 No line cut): the table's rows, the summary heading, each
+## summary line and the best line.
+func lines() -> Array[Control]:
+	var out: Array[Control] = []
+	for c in table.get_children():
+		out.append(c)
+	if summary_heading.visible:
+		out.append(summary_heading)
+	for g in [_sum_left, _sum_right, _sum_wide]:
+		if not (g as Control).visible or not ((g as Control).get_parent() as Control).visible:
+			continue
+		var kids := (g as GridContainer).get_children()
+		for i in range(1, kids.size(), 2):
+			out.append(kids[i])  # the value: as tall as its line (a wrapped value counts as one line)
+	if best_label.visible:
+		out.append(best_label)
+	return out
+
+
+## A control's top in the scroll body's frame (px), from the containers' positions.
+func _y_in_body(c: Control) -> float:
+	var y := 0.0
+	var n: Node = c
+	while n != null and n != _body:
+		if n is Control:
+			y += (n as Control).position.y
+		n = n.get_parent()
+	return y
+
+
+## The bottoms of the lines in the body's frame, px.
+func _line_bottoms() -> Array:
+	var out := []
+	for c in lines():
+		out.append(_y_in_body(c) + c.size.y)
+	return out
+
+
+## The tops of the lines in the body's frame, px, in order.
+func _line_tops() -> Array:
+	var out := []
+	for c in lines():
+		out.append(_y_in_body(c))
+	out.sort()
+	return out
 
 
 func _fit_title() -> void:
@@ -593,8 +712,26 @@ func _input(e: InputEvent) -> void:
 	if fo == null or not _footer.is_ancestor_of(fo):
 		return
 	if e.is_action_pressed("ui_up", true) or e.is_action_pressed("ui_down", true):
-		_scroll.scroll_vertical += SCROLL_STEP * (-1 if e.is_action("ui_up") else 1)
+		scroll_lines(-1 if e.is_action("ui_up") else 1)
 		get_viewport().set_input_as_handled()
+
+
+## Up and down scroll by whole lines (menus.md §5): the next line's top, or the one before, at the top.
+func scroll_lines(dir: int) -> void:
+	var cur := float(_scroll.scroll_vertical)
+	var tops := _line_tops()
+	var to := cur
+	if dir > 0:
+		for y in tops:
+			if y > cur + 0.5:
+				to = y
+				break
+	else:
+		to = 0.0
+		for y in tops:
+			if y < cur - 0.5:
+				to = y
+	_scroll.scroll_vertical = roundi(to)
 
 
 ## The actions (menus.md §5): "again" (this setup, a new seed), "setup" (this setup remembered, the main menu on the

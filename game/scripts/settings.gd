@@ -197,8 +197,7 @@ static func gpu_class(adapter: String, vendor := "", device_type := -1, steam_de
 static func detect_gpu() -> Gpu:
 	if gpu_override >= 0:
 		return gpu_override as Gpu
-	var rd := RenderingServer.get_rendering_device()
-	var dt: int = rd.get_device_type() if rd != null else -1
+	var dt: int = RenderingServer.get_video_adapter_type()
 	return gpu_class(RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_vendor(), dt,
 		OS.get_environment("SteamDeck") == "1")
 

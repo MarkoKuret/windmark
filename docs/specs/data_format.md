@@ -219,7 +219,7 @@ or any other speed target, so a class's speeds (and the AI's and HUD's view of t
 | field | | unit | default | range | scales in the performance file |
 | --- | --- | --- | --- | --- | --- |
 | `accel` | | – | 1.0 | 0.2 to 5 | every config's `accel` table (how fast the boat builds speed towards the polar) |
-| `decel` | | – | 1.0 | 0.2 to 5 | `dynamics.decel_linear`, `decel_const` and `decel_windage` (how fast it slows above its target, coasting, in irons) |
+| `decel` | | – | 1.0 | 0.2 to 5 | `dynamics.decel_linear`, `decel_const`, `decel_windage`, `decel_windage_sq` and `coast_decel` (how fast it slows above its target, coasting, in irons) |
 | `turn_rate` | | – | 1.0 | 0.2 to 5 | yaw rate at every helm and speed: `dynamics.turn_radius_full` and `turn_radius_offset` are divided by it (`boat.md` §5.9); `rudder_drag_*` unchanged |
 | `heel` | | – | 1.0 | 0.2 to 5 | every config's `heel` table (clamped to π/2) and `dynamics.heel_max` (kept below `heel_limit`); `heel_speed_factor` and the main's `sheet_max_by_heel` are stretched along their heel axes by the same factor, so the speed at the scaled heel is what it was at the physical heel; `heel_rise` and `heel_trim` are not, they follow the drawn hull at the drawn heel |
 | `tack_time` | | – | 1.0 | 0.2 to 5 | crew and helm speed in manoeuvres (> 1 is slower): `dynamics.helm_rate` and every sail's `rate_in`, `rate_out` and `pole_rate` are divided by it |
@@ -501,6 +501,8 @@ reference values are in the owning spec.
 | `helm_rate`, `rudder_max`, `turn_radius_full`, `turn_radius_offset` | float | boat.md §4 |
 | `yaw_time` | float, s, 0 to 2 | boat.md §4, §5.9 |
 | `decel_linear`, `decel_const`, `decel_windage` | float | boat.md §4 |
+| `decel_windage_sq` | optional float, ≥ 0 | boat.md §4, §5.8; absent: the boat charges `decel_windage` (the secant) |
+| `coast_decel` | optional Table1D(`boat_speed_abs`), m/s², ≥ 0 | boat.md §4, §5.8; absent: the linear coast law of `decel_linear` |
 | `heel_speed_factor` | Table1D(`heel_abs`) | boat.md §4 |
 | `rudder_drag_luff`, `rudder_drag_bear` | Table2D(`boat_speed_abs`, `helm_abs`), m/s² | boat.md §4 |
 | `heel_max`, `heel_limit`, `heel_freq`, `heel_damping` | float | boat.md §4 |
@@ -538,6 +540,7 @@ Schematic:
   "heel":         { table },       // Table2D(tws, twa_abs) -> rad
   "accel":        { table },       // Table2D(tws, twa_abs) -> m/s²
   "accel_rest":   { table },       // Table2D(tws, twa_abs) -> m/s², optional
+  "accel_k":      { table },       // Table2D(tws, twa_abs) -> 1/s, optional
   "trim_speed":   { table },       // Table3D(tws, awa_abs, trim_error) -> 1, optional
   "trim_heel":    { table },       // Table3D(tws, awa_abs, trim_error) -> 1, optional
   "weather_helm": { table },       // Table2D(tws, twa_abs) -> rad/s, optional
@@ -552,18 +555,18 @@ Schematic:
 Semantics in `sails.md` §6. `front_sail` is `null` or the id of a front sail in `sails` (never the main); there
 is exactly one main-only config and exactly one config per front sail.
 
-**Coverage** (config tables only: `polar`, `heel`, `accel`, `accel_rest`, `trim_*`, `weather_helm`, `fall_off`,
+**Coverage** (config tables only: `polar`, `heel`, `accel`, `accel_rest`, `accel_k`, `trim_*`, `weather_helm`, `fall_off`,
 `flog_drag`, `drift`, `drift_flog`, `leeway`, `optimal_angle`; the `dynamics` and `sails` tables are not checked): every `tws` axis has its first
 point exactly 0 and its last point ≥ `20.6f` m/s (40 kn, rounded up); every `twa_abs` and `awa_abs` axis has its
 first point exactly 0 and its last point exactly the binary32 π (`PI`, `conventions.md` §6); every `aws` axis has
 its first point exactly 0. Other axes are not constrained.
 
 `optimal_angle` is keyed by sail id and holds exactly the main and the config's front sail (only the main for
-main-only). `weather_helm` values may be any finite number (signed); `accel_rest`, `fall_off`, `flog_drag`,
+main-only). `weather_helm` values may be any finite number (signed); `accel_rest`, `accel_k`, `fall_off`, `flog_drag`,
 `drift` and `drift_flog` ≥ 0, `leeway` in [0, 0.5] rad (§5). `leeway` is required in every config when
 `dynamics.full_leeway` is true and ignored otherwise; the VPP writes it only then. The VPP writes every table for every config (`sails.md` §6): `trim_heel` 0 with the driving sail on the
 wind line and `trim_speed` there 0 up to 90° AWA and the let-fly share beyond. Absent optional tables: `accel_rest`
-= `accel`, `weather_helm`, `flog_drag`, `drift` and `drift_flog` 0 (`drift_flog` absent: the flogging boat drifts
+= `accel`, `accel_k`: no tail (the constant build-up of `accel` to the target), `weather_helm`, `flog_drag`, `drift` and `drift_flog` 0 (`drift_flog` absent: the flogging boat drifts
 at the `drift` rate).
 
 Above the no-go step the `polar` is never 0. Where no depowering holds a config (heel beyond the limit, or no way
@@ -630,12 +633,12 @@ Schematic:
   | `heel_abs` | rad | [0, π/2] | absolute heel |
   | `aws` | m/s | ≥ 0 | apparent wind speed (over the moving boat, 10 m reference height) |
 
-- `unit` of the values: one of `m`, `m/s`, `rad`, `m/s2`, `rad/s`, `s`, `1`; it must be the unit this spec gives for
+- `unit` of the values: one of `m`, `m/s`, `rad`, `m/s2`, `rad/s`, `1/s`, `s`, `1`; it must be the unit this spec gives for
   that table.
 - Axes: 1 to 3, each with 1 to 256 points, non-decreasing, at most two equal points in a row (a step,
   `conventions.md` §8.1). The number of values is the product of the axis lengths.
 - Every value finite. Range checks per table: `polar` in [−5, 40], `heel` in [0, π/2], `accel`, `accel_rest`,
-  `fall_off`, `flog_drag` and durations ≥ 0, `trim_*` and `heel_speed_factor` in [0, 3], `optimal_angle` in [−π/16, π],
+  `accel_k`, `coast_decel`, `fall_off`, `flog_drag` and durations ≥ 0, `trim_*` and `heel_speed_factor` in [0, 3], `optimal_angle` in [−π/16, π],
   `sheet_max_by_heel`, `pole_angle`, `shiver_angle` in [0, π], `heel_rise` and `speed_rise` in [−1, 1] m, `heel_trim` and
   `speed_trim` in [−π/8, π/8], `rudder_drag_*` and `weather_helm` any finite value.
 - Lookup and interpolation: `conventions.md` §8.

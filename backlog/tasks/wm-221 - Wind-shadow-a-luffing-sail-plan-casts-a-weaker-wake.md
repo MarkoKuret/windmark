@@ -5,11 +5,12 @@ status: In Progress
 assignee:
   - '@rules-fix'
 created_date: '2026-11-08 17:25'
-updated_date: '2026-12-06 18:28'
+updated_date: '2026-12-06 19:05'
 labels:
   - core
   - wind
   - ai
+  - beta
 dependencies: []
 priority: medium
 ordinal: 237000

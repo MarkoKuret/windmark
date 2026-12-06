@@ -5,8 +5,9 @@ status: Done
 assignee:
   - '@rules-fix'
 created_date: '2026-10-17 14:33'
-updated_date: '2026-12-06 18:28'
-labels: []
+updated_date: '2026-12-06 19:05'
+labels:
+  - beta
 dependencies: []
 priority: medium
 ordinal: 201000

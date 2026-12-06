@@ -4,9 +4,10 @@ title: 'Measure: before and after the performance work on the M1'
 status: To Do
 assignee: []
 created_date: '2026-10-06 10:56'
-updated_date: '2026-12-06 18:06'
+updated_date: '2026-12-06 19:05'
 labels:
   - performance
+  - beta
 dependencies: []
 priority: medium
 ordinal: 150000

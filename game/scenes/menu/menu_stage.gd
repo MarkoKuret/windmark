@@ -175,7 +175,7 @@ func sun_shadows() -> bool:
 ## The menu's frame rate (menus.md §4): on tier L at most FPS_L (or the player's lower limit), else the player's.
 ## Call after Settings.apply_display, which sets the player's.
 func apply_frame_cap(s: Settings) -> void:
-	Engine.max_fps = frame_cap(s.effective_quality(), s.fps_limit)
+	Settings.set_max_fps(frame_cap(s.effective_quality(), s.effective_fps_limit()))
 
 
 ## Engine.max_fps for the menu on a tier with the player's limit (0 = none).
@@ -187,7 +187,7 @@ static func frame_cap(tier: SeaQuality.Tier, fps_limit: int) -> int:
 
 ## Leaving the menu: the player's frame rate limit back.
 func _exit_tree() -> void:
-	Engine.max_fps = Settings.current().fps_limit
+	Settings.set_max_fps(Settings.current().effective_fps_limit())
 
 
 func boat_count() -> int:

@@ -217,15 +217,16 @@ func test_device_defaults() -> void:
 			wrong.append("%s -> %s (want %s)" % [c[0], Settings.device_graphics(got)["aa"], c[5]])
 	t.ok(wrong.is_empty(), "adapter classes and anti-aliasing from %d names %s" % [cases.size(), wrong])
 	var g := Settings.device_graphics(I)
-	t.ok(g["quality"] == SeaQuality.Tier.L and is_equal_approx(g["render_scale"], 0.67) and g["aa"] == "fxaa",
-		"integrated: tier L at 67 %, FXAA")
+	t.ok(g["quality"] == SeaQuality.Tier.L and is_equal_approx(g["render_scale"], 0.67) and g["aa"] == "fxaa"
+		and g["fps_limit"] == 60, "integrated: tier L at 67 %, FXAA, 60 fps")
 	g = Settings.device_graphics(Settings.Gpu.STEAM_DECK)
-	t.ok(g["quality"] == SeaQuality.Tier.L and g["render_scale"] == 0.0 and g["aa"] == "smaa",
-		"Steam Deck: tier L, Auto (native), SMAA")
+	t.ok(g["quality"] == SeaQuality.Tier.L and g["render_scale"] == 0.0 and g["aa"] == "smaa" and g["fps_limit"] == 60,
+		"Steam Deck: tier L, Auto (native), SMAA, 60 fps")
 	for k in [D, Settings.Gpu.APPLE, Settings.Gpu.UNKNOWN]:
 		g = Settings.device_graphics(k)
-		t.ok(g["quality"] == SeaQuality.Tier.M and g["render_scale"] == 0.0 and g["aa"] == "smaa",
-			"%s: today's defaults (M, Auto, SMAA)" % Settings.Gpu.keys()[k])
+		var fps := 60 if k == Settings.Gpu.APPLE else 0
+		t.ok(g["quality"] == SeaQuality.Tier.M and g["render_scale"] == 0.0 and g["aa"] == "smaa"
+			and g["fps_limit"] == fps, "%s: M, Auto, SMAA, frame limit %d" % [Settings.Gpu.keys()[k], fps])
 	# the first start: no file, so the detected device decides; a file keeps the player's values
 	var first := "user://menus_test_first_start.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(first))
@@ -257,8 +258,38 @@ func test_device_defaults() -> void:
 	Settings.gpu_override = Settings.Gpu.APPLE
 	Settings.reset_current()
 	s = Settings.current()
-	t.ok(s.quality == SeaQuality.Tier.M and s.render_scale == 0.0 and s.aa == "smaa",
-		"first start on Apple silicon: M, Auto, SMAA")
+	t.ok(s.quality == SeaQuality.Tier.M and s.render_scale == 0.0 and s.aa == "smaa" and s.fps_limit == 60,
+		"first start on Apple silicon: M, Auto, SMAA, 60 fps")
+	# a version 1 file (before the limit had a device default) with the limit off takes the device's once (menus.md §3)
+	s.fps_limit = 0
+	s.save_file()
+	cf = ConfigFile.new()
+	cf.load(first)
+	cf.set_value("settings", "version", 1)
+	cf.set_value("graphics", "render_scale", 1.0)
+	cf.save(first)
+	Settings.reset_current()
+	t.ok(Settings.current().fps_limit == 60, "a version 1 file with no limit takes the 60 fps limit on Apple silicon")
+	t.ok(Settings.current().render_scale == 0.0, "a version 1 file's render scale (the old row's 100 %) back to Auto")
+	Settings.current().fps_limit = 0
+	Settings.current().save_file()
+	Settings.reset_current()
+	t.ok(Settings.current().fps_limit == 0, "a version 2 file keeps the player's Off")
+	Settings.current().render_scale = 0.85
+	Settings.current().save_file()
+	Settings.reset_current()
+	t.ok(is_equal_approx(Settings.current().render_scale, 0.85), "a version 2 file keeps its render scale")
+	cf.load(first)
+	cf.set_value("settings", "version", 1)
+	cf.set_value("graphics", "fps_limit", 90)
+	cf.save(first)
+	Settings.reset_current()
+	t.ok(Settings.current().fps_limit == 90, "a version 1 file keeps a limit the player chose")
+	s = Settings.current()
+	s.fps_limit = 144
+	s.reset("graphics")
+	t.ok(s.fps_limit == 60, "a reset of the graphics fields: the device's frame rate limit")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(first))
 	Settings.gpu_override = Settings.Gpu.STEAM_DECK
 	Settings.reset_current()
 	s = Settings.current()
@@ -350,6 +381,12 @@ func test_apply() -> void:
 	var scale := root.content_scale_factor
 	s.apply_display(root)
 	t.ok(Engine.max_fps == 90, "display: frame rate limit")
+	Settings.set_background(true)
+	t.ok(Engine.max_fps == Settings.BACKGROUND_FPS, "no focus: at most %d fps" % Settings.BACKGROUND_FPS)
+	Settings.set_background(false)
+	t.ok(Engine.max_fps == 90, "the focus back: the player's limit back")
+	t.ok(Settings.background_cap(0) == 30 and Settings.background_cap(144) == 30 and Settings.background_cap(24) == 24,
+		"background cap: 30, or the player's lower limit")
 	t.near(root.content_scale_factor, 1.15, 1e-6, "display: UI scale")
 	Engine.max_fps = fps
 	root.content_scale_factor = scale

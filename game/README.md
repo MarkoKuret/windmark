@@ -308,6 +308,7 @@ Flags after `--`:
 | `--aa=off` | this run's anti-aliasing: `off`, `fxaa` or `smaa`, over the setting (SMAA, or FXAA on an integrated GPU's first start, `water_render.md` §7); not saved |
 | `--quality=M` | this run's quality tier: `L`, `M` or `H`, over the setting; not saved |
 | `--no-vsync` | this run without vsync, to see the headroom; not saved |
+| `--fps-limit=60` | this run's frame rate limit (0 none), over the setting; not saved |
 | `--shadow-splits=0` | this run's sun shadow cascades: `0` (off), `1`, `2` or `4`, over the tier; not saved |
 | `--shadow-atlas=2048` | this run's directional shadow atlas size, over the tier; not saved |
 | `--shadow-distance=40` | this run's sun shadow distance in metres, over the tier; not saved |

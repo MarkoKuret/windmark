@@ -89,10 +89,13 @@ What each table holds:
 - `polar`: equilibrium speed at the best depowering and trim. Below the no-go edge (1.5° below the first TWA
   where the config makes way at 8 kn or more) the steady sternway the windage drives, capped at 0.15 TWS, with
   the spec's step to +0.1 m/s at the edge. Above the edge the polar is never 0: see "Broached speed".
-- `heel`: equilibrium heel. `accel`: the constant acceleration that reproduces the time to build speed from 50 %
-  to 90 % of the polar (the speeds a boat rebuilds through after a tack or a gybe; the tack test measures 90 %),
-  integrating (drive − resistance)/(mass + added mass) with the heel in equilibrium at each speed (8-point
-  Gauss-Legendre); floor 0.005 m/s².
+- `heel`: equilibrium heel. `accel_k` (1/s, WM-244): the slope of the net force (drive − resistance, heel in
+  equilibrium) over the mass plus added mass at the polar speed, from 97 % to 100 % of it: the exponential tail of the
+  build-up near the target. `accel`: the ramp of the core's law `min(accel, accel_k·(V − v))` that, with that tail,
+  reproduces the time to build speed from 50 % to 90 % of the polar (the speeds a boat rebuilds through after a tack
+  or a gybe), integrating (drive − resistance)/(mass + added mass) with the heel in equilibrium at each speed
+  (8-point Gauss-Legendre), solved by bisection; where the tail alone is slower than that time the tail's slope is
+  raised to match. Floor 0.005 m/s²; `accel_k` 10/s (no tail) in the no-go, broached and windless cells.
 - `accel_rest`: the acceleration from rest: the drive of the trimmed sail plan in the true wind (with the heel it
   raises) over mass plus added mass; the hull has no resistance ahead at rest (the keel's side force is taken by
   the boat sliding to leeward until it has way on). The core blends from it to `accel` below half the target
@@ -228,9 +231,11 @@ tables, the VMG optima and the `dynamics` fits.
 | --- | --- |
 | `turn_radius_full` | `0.35 LWL sqrt((A_keel + A_rudder)/A_rudder)` (lateral-plane balance; matches the spec's references) |
 | `turn_radius_offset` | `−(1 − h_s) turn_radius_full`: the turn rate grows with the helm until the rudder stalls at `h_s`, where half the rudder angle (the rest is the flow curving round the stern and the drift the turn needs) reaches the stall of the blade's lift line, `h_s = 1.1 / (0.5 · 2π AR/(AR + 2) · rudder_max)`, held in [0.6, 1]; the law then has the slope of the linear-then-stalled rudder at small helm, `R(h) → h_s R_full / h`, where the boat is steered and held against its helm balance (half helm gives 58 %, `h_s` about 80 % of the full-helm rate; wm7, wm12: `h_s` 0.72, 0.69) |
+| `coast_decel` | the upright hull's resistance over the mass plus added mass at each speed (0 to 20 m/s), less its value at rest, non-decreasing: the core's coast law above the target (`boat.md` §5.8). The linear `decel_linear` below stays in the file for the AI's and the rules' coasting predictions |
+| `decel_windage_sq` | the windage of `decel_windage` as the square law it is: per (m/s)² of apparent wind, the same force at `WINDAGE_AWS_REF`; the core charges it instead of the secant (`boat.md` §5.8, WM-244) |
 | `decel_linear` | the rate for which `dv/dt = −(k v + decel_const)` coasts from the close-hauled VMG speed to half of it in the time the upright hull does with the drive gone, `dv/dt = −(R(v)/(m + m_a) + decel_const)`; median over 6 to 16 kn TWS (a tack, a luff, let-fly) |
 | `decel_const` | the hull at 1 m/s (a crawl), over the mass plus added mass |
-| `decel_windage` | windage of hull, mast and the start config's sails luffing on their sheets head to wind per m/s of apparent wind: the square law's secant through `WINDAGE_AWS_REF` 3.4 m/s, with the wind profile factor at the centre of effort (the core's apparent wind is at 10 m), over the mass plus added mass; the core charges it at its own apparent wind, times `max(cos awa, 0)`. The whole square law made a tack in 22 kn lose most of its way (the coast law gives the sails no drive anywhere in the no-go zone) and full-helm tacks cheaper than half-helm ones; the secant keeps the tack targets of `boat.md` §7.2 |
+| `decel_windage` | windage of hull, mast and the start config's sails luffing on their sheets head to wind per m/s of apparent wind: the square law's secant through `WINDAGE_AWS_REF` 3.4 m/s, with the wind profile factor at the centre of effort (the core's apparent wind is at 10 m), over the mass plus added mass; the core charges it at its own apparent wind, times `max(cos awa, 0)`, only for the waves' share of the speed and for files without `decel_windage_sq` (`boat.md` §5.8) |
 | `heel_speed_factor` | 1 up to `vpp.max_heel`; beyond, the surge equilibrium with the heel held there, relative to the limit |
 | `rudder_drag_luff`, `_bear` | rudder lift-line drag with stall beyond the centred blade's own drag (which is in the hull resistance, so in the polar: 0 at helm 0, `boat.md` §4), plus the keel's induced drag carrying the turn's centripetal force at the turn radius of that helm (the radius law with the offset above), over the mass. The blade's incidence is the same share (0.5) of the rudder angle the radius law's offset assumes, so the drag's stall knee is the radius law's stall helm `h_s`; past the stall incidence the flow separates over 5° and the blade's force becomes a normal force of about its maximum lift, whose drag is `cl_max sin α`. The bear-away table is the same evaluated 0.75 m/s slower |
 | `heel_max` | heel of the maximum righting moment, at most 65° |
@@ -627,16 +632,14 @@ real fix would need.
    cloth by weight and aspect ratio, or a calibration against timed let-fly runs; the VPP would then take
    `CD_flog` per sail type.
 2. **Windage linear in the apparent wind** (`decel_windage`, `perf.py` `_dynamics`, `WINDAGE_AWS_REF` 3.4 m/s).
-   The windage is not charged at a fixed wind: the core multiplies `decel_windage` by its own apparent wind each
-   tick, times `max(cos awa, 0)` (`boat.md` §5.8). The simplification is the law: one coefficient, the secant of
-   the square drag law through 3.4 m/s, so the brake grows with `aws` instead of `aws²`, uses the start config's
-   sails for every config and drops the topsides' side area off the wind line. `decel_const` holds no windage at
-   all: it is the upright hull's resistance at 1 m/s over the mass plus added mass. *Why*: the coast law gives
-   the sails no drive anywhere in the no-go zone, so the whole square law made a tack in a breeze lose most of
-   its way; the secant keeps the tack targets of `boat.md` §7.2 while a boat head to wind still stops faster in
-   more wind. *Affects*: how quickly a boat loses way in a tack, a luff or in irons, more so in a breeze.
-   *Real fix*: the square law per config, together with sails that still draw part of their drive through the
-   tack (a drive curve into the no-go zone), recalibrated against the tack tests.
+   Since WM-244 (2026-12-06) the core charges the square law `decel_windage_sq·aws²` when the file has it (every
+   generated file does); the secant through 3.4 m/s stays only as the reference law the waves' share of the speed
+   follows (`boat.md` §5.8) and for older files. What remains simplified: the start config's sails for every config,
+   and the topsides' side area dropped off the wind line. The secant was kept before because the whole square law
+   made a tack in a breeze lose most of its way; measured against the sailing record (`boat.md` §7.3) a tack in a
+   breeze does cost more than in a moderate wind, and with the hull's own coast table and the build-up's tail the
+   tack losses now come out near the record, so the square law is charged as it is. *Real fix still open*: sails
+   that draw part of their drive into the no-go zone (a drive curve through the tack).
 3. **`fall_off` rates are reference values** (`perf.py`: `FALL_OFF_RATE` 8°/s for S and 5°/s for L by
    waterline length, `FALL_OFF_FN` 0.05, shape `FALL_OFF_TWA`/`FALL_OFF_SHAPE`). The rates are the spec's
    (`boat.md` §7.4, `sails.md` §6), not a yaw balance of the windage forward of the keel against the hull's yaw

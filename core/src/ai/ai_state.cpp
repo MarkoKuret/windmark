@@ -11,7 +11,7 @@ namespace wm {
 namespace {
 
 constexpr std::uint32_t kAiMagic = 0x49414D57u;  // "WMAI"
-constexpr std::uint32_t kAiVersion = 5;
+constexpr std::uint32_t kAiVersion = 6;
 constexpr std::uint32_t kMaxBadAir = 100000;
 
 struct Put {
@@ -100,6 +100,7 @@ void visit_boat(V& v, AiSkippers::Boat& a) {
   visit_telemetry(v, a.tel);
   visit_debug(v, a.dbg);
   v(a.slow_t); v(a.pen_seen); v(a.ocs_counted); v(a.tack_prev);
+  v(a.ap_stopped);
 }
 
 }  // namespace

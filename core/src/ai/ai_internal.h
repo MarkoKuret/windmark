@@ -177,6 +177,9 @@ struct AiSkippers::Boat {
   std::int32_t pen_seen = 0;       // penalties received already counted
   bool ocs_counted = false;
   std::int8_t tack_prev = 0;
+
+  // The finished-boat autopilot (§11.1): stopped at her point, until she has crept more than 4 L from it.
+  bool ap_stopped = false;
 };
 
 struct AiSkippers::Ctx {

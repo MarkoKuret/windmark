@@ -1218,8 +1218,9 @@ void pinned_escape(AC& x, AB& a, const Me& m) {
 
 // race.md §6.2 the finished-boat autopilot: 5 L beyond the finish line and 2·(i + 1)·L along it (i = the finishing
 // place), so finished boats spread out and leave the line clear; there she stops (luffed, sails let fly, the
-// spinnaker dropped). A ghost
-// that did not finish (retired, disqualified) stops where she is.
+// spinnaker dropped) within 2 L of the point; once she has lost her way there (under 1 m/s) she stays stopped as she
+// creeps on, until she is more than 4 L from the point (§11.1). A ghost that did not finish (retired, disqualified)
+// stops where she is.
 void finished_autopilot(AC& x, AB& a, const Me& m) {
   a.tactic = AiTactic::None;
   if (!m.rb.finished) {
@@ -1235,7 +1236,10 @@ void finished_autopilot(AC& x, AB& a, const Me& m) {
   if (x.race.finish_s(v_add(mid, beyond)) < x.race.finish_s(mid)) beyond = v_scale(beyond, -1.0f);
   const float place = static_cast<float>(m.rb.place > 0 ? m.rb.place : 1);
   const Vec2 P = v_add(v_add(mid, v_scale(beyond, 5.0f * m.L)), v_scale(u, 2.0f * (place + 1.0f) * m.L));
-  if (v_dist(m.c, P) < 2.0f * m.L) {
+  const float d = v_dist(m.c, P);
+  if (d < 2.0f * m.L && m.s.v < 1.0f) a.ap_stopped = true;
+  else if (d > 4.0f * m.L) a.ap_stopped = false;
+  if (d < 2.0f * m.L || a.ap_stopped) {
     a.psi_target = heading_for(m.twd, (m.tack != 0.0f ? m.tack : 1.0f) * 50.0f * DEG);
     a.let_fly = true;
     // A kite let fly is held at its fully eased angle and still draws on a reach (sails.md §5.3): down with it.

@@ -702,7 +702,10 @@ behaviour triggers whatever the shadow's calibration.
 After finishing, an AI boat is sailed by the finished-boat autopilot of `race.md` §6.2: to the point `5·L` beyond the
 finish line's middle and `2·(i + 1)·L` along it (`i` = her finishing place), where she stops (luffed to `twa 50°`,
 sails let fly, the spinnaker dropped: a kite let fly is held at its fully eased angle and still draws on a reach,
-`sails.md` §5.3). It keeps doing so after the race has closed. A ghost that did not finish (retired, disqualified)
+`sails.md` §5.3) while within `2·L` of the point. Once she has lost her way there (under 1 m/s), she stays stopped
+while she creeps on (a boat luffed with her sails let fly still makes about 0.2 m/s), until she is more than `4·L`
+from the point, when she sails back to it; without this margin she would creep out of the `2·L` circle and sail a
+loop back to it about once a minute. It keeps doing so after the race has closed. A ghost that did not finish (retired, disqualified)
 and any boat still sailing when the race closes stop where they are. `AiSkippers::add_autopilot` gives a human boat
 (offline) only this autopilot: it steers her from her finish on and never before.
 
@@ -1032,7 +1035,7 @@ themselves and serialise it as a **block of their own**, taken at the same momen
 ticks) and stored or sent next to it:
 
 ```
-uint32 magic 0x49414D57 ("WMAI"), uint32 version = 5
+uint32 magic 0x49414D57 ("WMAI"), uint32 version = 6
 uint32 tick (the world's next tick), uint64 race_seed, uint32 boat count of the world
 list   AI boats, in the order they were added:
   int32 boat index
@@ -1040,7 +1043,8 @@ list   AI boats, in the order they were added:
     speed_only, autopilot_only, active; the RNG draw counters of streams 16 and 17 (§1); the wind filters; the
     manoeuvre, strategy (with the stream and trend routing of §4.7), start, rules, pinned (§6.5), bad air, cover,
     penalty and sail state; the outputs of the last decision
-    (target heading, let fly, fixed helm, helm integral, tactic); the telemetry (§15) and the debug record
+    (target heading, let fly, fixed helm, helm integral, tactic); the telemetry (§15) and the debug record; the
+    finished-boat autopilot's stopped flag (§11.1)
   list bad air records (§15): uint32 tick, float deficit at the trigger, float deficit 20 s later
 ```
 

@@ -30,7 +30,11 @@ every screen: **a name, a number or a picture, not a sentence about it.**
   one scene (`scenes/menu/wordmark.tscn`), so a later logo replaces it without touching the menu.
 - **Version**: the bottom-right corner shows the build, small and dim: `v<version>` from the project settings
   (`application/config/version`), followed by the export stamp when the build has one (`game/build.txt`, written
-  by `tools/stamp_build.sh` before an export from `git describe --tags --always --dirty`), else `dev`.
+  by `tools/stamp_build.sh` before an export from `git describe --tags --always --dirty`; every export is stamped),
+  else `dev` when the developer tools are on (below) and nothing in a release build.
+- **Developer tools** (the look panel on F9 and the frame-time overlay on Shift+F9, `hud.md` §17 and §18, and the
+  Capture preset row of §3) are on only in a debug build (`OS.is_debug_build()`: the editor, `godot --path`, a
+  debug export) or with `--dev` on the command line (`BuildInfo.dev_tools()`); a release export has none of them.
 - **First launch**: the first time the game starts (the settings file has no `menu.welcomed`), a short screen comes
   before the menu: a heading, two rows,
   **Steering** (the helm key mode of `controls.md` §5.2: Set and hold or Hold to steer; the controls preset, since
@@ -49,6 +53,10 @@ every screen: **a name, a number or a picture, not a sentence about it.**
   courses from `game/data/courses/<venue>/*.course.json` that list the chosen class
   in their `classes` (a course without `classes` suits every class). A venue without a course for the class cannot
   start a race.
+- **Class names** follow one pattern, `Windmark <length> <kind>`: the length over all in whole metres, then one
+  word or two for what the boat is (`Windmark 6 Cat`, `Windmark 7 Sportsboat`, `Windmark 9 Classic`,
+  `Windmark 10 Offshore`, `Windmark 12 One-Design`, `Windmark 16 Grand Prix`, `Windmark 21 Classic`). The class
+  ids stay as they are (`wmc`, `wm7`, ...).
 - **Sail number**: the player's boat, from the boats of the class's livery file (`data_format.md` §8.4, in file
   order, shown as sail number and name, for example `7  Kestrel`); the list follows the class. Every boat wears the
   class livery and sails; the AI boats get the other sail numbers and names by the fleet rule of
@@ -72,7 +80,8 @@ every screen: **a name, a number or a picture, not a sentence about it.**
     before the start or in the race tells the conditions; the player reads them from the instruments and the
     water. After the finish the results screen reveals them (§5, `Today:` line).
   - **Custom**: four more rows. **Wind speed** 4 to 25 kn in 1 kn steps and **wind direction** 0° to 355° in 5°
-    steps (defaults: the middle of the venue's range, rounded, and its typical direction rounded to 5°); **Shifts**
+    steps, shown as `030°  NE` with the briefing's 8 compass points (§1.3: one compass everywhere in the menus
+    and the results, never 16 points) (defaults: the middle of the venue's range, rounded, and its typical direction rounded to 5°); **Shifts**
     Steady, Stable, Oscillating, Shifty, Unstable (the shift presets of `wind.md` §1); **Gusts** None, Light,
     Moderate, Very strong (the puff presets `none`, `light`, `standard`, `gusty` of `wind.md` §6.1, named after the
     word the briefing gives them). Shifts and Gusts default to the venue's (for an explicit venue shift, the preset
@@ -138,8 +147,13 @@ the venue and the race rows together. A race has four steps, a free sail three:
   the live backdrop (§4.1), standing on its cradle in the boatyard with its keel in view, the camera circling it slowly;
   changing the class swaps the boat at once, changing the sail number repaints it. On the page: the **class
   picker**, `‹  WINDMARK 7 SPORTSBOAT  ›` (menu-item sized caps, centred, an arrow at each end of the row, the
-  focus when the step opens); no sentence describing the class (its name says what it is, the line-up and the
-  numbers the rest); then the **fleet line-up**: every class as a small
+  focus when the step opens); a picker always shows the whole name: a name too long for the row at 28 px is set
+  smaller, down to 20 px, and only a name that does not fit even then is trimmed (none of the shipped classes and
+  venues is, at 1280 x 800 and every UI scale, `menus_test.gd`); then the class's **character line**, one short
+  muted line in plain words saying what the boat is like and who it suits (key `class.character.<id>` in the
+  string table; for example `Light and forgiving planing sportsboat: the one to start with`), so a stranger can
+  choose among seven classes; the Windmark 7 Sportsboat's line names it as the boat to start with (beta sweep
+  WM-255; it replaces the earlier rule of no sentence about the class); then the **fleet line-up**: every class as a small
   profile silhouette (hull with its sheer, mast, main and headsail, drawn from the class file's hull, rig and
   freeboard numbers) side by side at one scale on a faint waterline, in the picker's order, the chosen class navy
   and the others muted (`#b9b3a3`), the strip 76 px tall and the row centred, so one glance says how big the chosen
@@ -149,8 +163,10 @@ the venue and the race rows together. A race has four steps, a free sail three:
   the headsail, `sails[].area`), **Crew** (`4`, `crew.count`), **Kite** (`Asymmetric 54 m²`, `Symmetric 45 m²`, or
   `None`, from the spinnaker's type and area); then the **Sail number** row (§1). The numbers follow the picker at once.
 - **Venue step.** A wide page in two columns. Left: the **venue picker** `‹  PRACTICE WATERS  ›` (as the class
-  picker, the focus when the step opens) and, in a race, the **Course** row (the courses of the venue for the
-  class; its name is a small heading over the row, so a long course name has the row's width). Right, the **preview column**, the same on every wide step: the **chart** of §1.1.1 (the course in its
+  picker, the focus when the step opens, the whole name shown as there) and, in a race, the **Course** row (the
+  courses of the venue for the class; its name is a small heading over the row, so a long course name has the
+  row's width; the course name is left-aligned under that heading, its arrows keeping their room so it does not
+  move as the focus comes). Right, the **preview column**, the same on every wide step: the **chart** of §1.1.1 (the course in its
   surroundings, with the venue's land, a scale bar and N) and under it, in a race, the **briefing** of §1.3 as
   plain lines on the cloth (the weather mode chosen on the Race step, Local at first: the full briefing with the
   Tip; Random: the one Unknown line). Changing the venue redraws the chart, the briefing and the Course row at
@@ -172,11 +188,24 @@ the venue and the race rows together. A race has four steps, a free sail three:
   it at its place; a venue without a course for the boat is never a block in free sail: the line reads
   `Course  None, open water` and the boat sails on empty water as before.
 - **Start step.** Left: the **summary**, label and value lines in the briefing's style (muted sentence-case
-  labels, navy values): `Boat  Windmark 7 Sportsboat` (the class alone), `Venue  Practice Waters`,
-  `Course  Windward-leeward, 2 laps`, `Fleet  10 boats · Easy`, `Weather  Typical` (`Custom · 14 kn from the NE ·
-  Shifty · Moderate gusts`, `Surprise`), `Light  14:30, fair` (the hour and sky the session will have; no Light
-  line in a Surprise). Right: the preview column (the chart and the briefing). The primary action is
-  **Start race**, menu-item sized.
+  labels, navy values at 18 px; the label column as wide as its longest label, so the values have the rest of the
+  column and none wraps at 1280 x 800 for any class, venue or course): `Boat  Windmark 7 Sportsboat` (the class
+  alone), `Venue  Practice Waters`, `Course  Windward-leeward, 2 laps`, `Duration  about 12 min` (below),
+  `Fleet  10 boats · Easy`, `Weather  Typical` (`Surprise`; in Custom the line is `Weather  Custom` and the
+  picks follow on their own lines with the rows' names, `Wind  14 kn from the NE`, `Shifts  Shifty`,
+  `Gusts  Moderate`), `Light  14:30, fair` (the hour and sky the session will have; no Light line in a
+  Surprise). Right: the preview column (the chart and the briefing). The primary action is **Start race**,
+  menu-item sized.
+- **Duration**: how long the winner will take, `about 12 min` (whole minutes, rounded to the nearest), or
+  `about 10 to 14 min` when the low and the high end of the wind differ by 2 min or more (Typical and Surprise
+  over the venue's speed range, Custom at its speed). `RaceEstimate.minutes` works it out as the core lays the
+  course: the legs of the course resolved on the wind direction (`courses.md` §3), each sailed at the class's
+  VMG upwind (beats), VMG downwind (runs) or the faster boat speed of the two (reaches) from the performance
+  file's `vpp.vmg` table at the wind speed, plus a fixed allowance per rounding and per tack or gybe; a
+  wind-frame course with a `target_duration` is scaled as `courses.md` §6.3 scales it, with `k` clamped to
+  0.5 to 2.0, so in light air the estimate grows past the target as the race does. Measured against the core's
+  AI fleet (`windmark_race_trace`, every class and course at 6 to 20 kn) the estimate is within 20 % of the
+  winner's time.
 - **Narrow pages** (a portrait capture window, a large UI scale): when a wide page is narrower than 760 px
   (logical, after the UI scale), its right column goes under the left one. The body scrolls with the focus when
   it does not fit; the step bar and the footer never scroll.
@@ -280,7 +309,7 @@ Ranges join with a hyphen (`10-16 kn`); equal ends show one value.
 
 | Line | Text | Source and rule |
 | --- | --- | --- |
-| header (not shown in the setup) | `<NAME> · <tag>` | venue `name` in capitals, a middle dot, `briefing.tag` (`data_format.md` §6.8) |
+| header (not shown in the setup) | `<NAME> · <tag>` | venue `name` in capitals, a middle dot, `briefing.tag` (`data_format.md` §6.8); the name alone when the tag repeats a word of the name (`FREMANTLE`, not `FREMANTLE · Fremantle Doctor`) |
 | Wind | `<s0>-<s1> kn from the <point>` | `S` and `θ`; e.g. `14 kn from the NE` with an explicit speed |
 | Shifts | `<word>: <size>, <pace> (<A>°)` and, with a trend, `, veers <N>°` or `, backs <N>°` | `A` = `shift_amplitude`, `H` = `shift_hold_max`; `steady` alone when `A < 1.5°`; trend below |
 | Gusts | `<word>: to +<g> %, <spread>`, or `None` | `g = min(puff_cap_up, puff_strength_max)`; `None` when puffs are off |
@@ -334,7 +363,7 @@ so a language can reorder them: `briefing.header` (`{name} · {tag}`), `briefing
 `briefing.line.sea_range` and `briefing.line.swell`; the Time of day and Sky rows' `light.time`, `light.sky` and
 `light.sky.<clear|fair|hazy|overcast>`, and the summary's Light line, `light.label`, `light.line`
 (`{time}, {sky}`) and `light.sky_word.<clear|fair|hazy|overcast>`; the results' `results.today` (`Today: {wind} · {shifts} ·
-{gusts}`), `results.today.gusts` (`{word} gusts`) and `results.today.no_gusts`, and the best line's
+{gusts}`), `results.today.shifts` (`{word} wind`), `results.today.gusts` (`{word} gusts`) and `results.today.no_gusts`, and the best line's
 `results.best` (`Your best here: {time}`), `results.new_best` (`New best: {time}, was {old}`),
 `results.first_race` and `results.first_finish` (§5). The table is
 `game/scripts/text/strings.gd`. The venue's
@@ -377,7 +406,7 @@ game has the setting and is saved when the settings screen closes, to one file p
 | HUD | assist preset (Full, Standard, Minimal; online lobbies may force a lower one), instruments (Auto, Glance, Race, Data: the density of `hud.md` §16.1; Auto picks the device default, the `hud_density` key stores its choice here) |
 | Graphics | quality (Low, Medium, High: the tiers of `water_render.md` §7, default Medium or the device default, below), display (windowed, fullscreen) |
 | Audio | master, effects, signals (the race signals; the hails too once online play has them, `controls.md` §2), ambience, interface volumes, 0 to 100 % (default 100 %, master 80 %) |
-| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144; default off or the device default, below), capture preset (Off, Portrait 9:16; below); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
+| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144; default off or the device default, below), capture preset (Off, Portrait 9:16; below; the row shows only with the developer tools on, §1); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
 
 **No row** (owner, 2026-11-10: a player should not have to know what they are): the **render scale** stays on
 Auto (below; the device default at the first start, Reset section in Advanced puts that back) and the **onboard
@@ -519,7 +548,8 @@ a 3840 × 2160 window at 53 % (2035 × 1145), a 6880 × 2880 window (a 3440 × 1
 34 % (2359 × 987), and the Steam Deck's 1280 × 800 at full size. Auto is resolved again whenever the display settings
 apply and when the window changes size. The setting is independent of the quality tier.
 
-**Capture preset.** For recording vertical clips; while it is on the capture keys of `controls.md` §7 (the clean
+**Capture preset.** For recording vertical clips (a developer tool: its row shows only in a debug build or with
+`--dev`, §1); while it is on the capture keys of `controls.md` §7 (the clean
 pause and slow motion) are live, otherwise they do nothing. **Portrait 9:16** makes the window 1080 × 1920 pixels (windowed,
 centred on its screen; on a screen too small for that, the largest 9:16 window that fits its usable area) and the HUD
 takes its portrait layout (`hud.md` §16.5); the display row has no effect while it is on and render scale Auto picks
@@ -653,26 +683,34 @@ scene, then the next race or the menu.
 - **Title**, over the scene in the logo's styles (§1.2, the Wordmark lockup with other words): the place
   (`3RD`) or the code (`RET`, `DNF`, `DSQ`, `OCS`; `NO RACE` when the race was abandoned) as the title, and in the
   tagline bar the result in words: `FINISHED 0:23:32.35  +0:42`, `WINNER 0:23:32.35`, `RETIRED`,
-  `DID NOT FINISH`, `DISQUALIFIED`, `DID NOT START` (a boat ghosted at the start limit, `race.md` §6.4, is a `DNS`,
+  `DID NOT FINISH`, `DISQUALIFIED`, `FINISHED, SCORED OCS (OVER EARLY)` (a finish with no place because she never
+  returned after starting early), `DID NOT START` (a boat ghosted at the start limit, `race.md` §6.4, is a `DNS`,
   not a disqualification), `DID NOT COMPETE`, `RACE ABANDONED`. Top left at 76 px, scaled down by font size to fit.
 - **Panel** (cloth, §4), beside the title on the right, or under it when the window is narrower than 1100 px or in
   portrait (there inside the HUD's portrait margins, `hud.md` §16.5), as tall as its content and at most the
   window's height, so the scene stays in view around it: the heading `RESULTS` with one line under it (`Practice Waters · Windward-leeward · 10 boats`; the venue is left out
-  when the course's name starts with it), after a Random race a second line `Today: 18 kn from the SW · Shifty ·
+  when the course's name starts with it), after a Random race a second line `Today: 18 kn from the SW · Shifty wind ·
   Very strong gusts` built from the race's actual settings with the briefing's rating words (the drawn speed and
-  direction, the shift word, the gust word with `gusts`, or `No gusts`; keys `results.today`, `results.today.gusts`,
+  direction, the shift word with `wind`, the gust word with `gusts`, or `No gusts`; keys `results.today`, `results.today.gusts`,
   `results.today.no_gusts`; Local and Custom show none), the
   **table**, the **summary** under the table, and a footer with the actions. The table and the summary scroll
   (mouse wheel, or up and down on the actions) when they do not fit; the heading and the footer never scroll.
 - **Table**: Place, Sail (sail number), Boat (name), Skipper (`You` for the player; an AI boat shows the AI badge,
-  `AI · Hard`, here), Time (finish time, `h:mm:ss.ss`, `proj.` after a projected one), Gap (to the winner),
-  Code, Points (low point, `race.md` §9). The player's row is the accent: a yellow bar with navy text and the navy
+  `AI · Hard`, here), Time (finish time, `h:mm:ss.ss`; a projected one, an AI boat still racing when the race closed, as
+  `about h:mm:ss` in the muted colour), Gap (to the winner),
+  Status (the result code, `RET`, `DSQ`, `OCS`, ..., or `Racing` while finishing), Points (low point, `race.md` §9). The player's row is the accent: a yellow bar with navy text and the navy
   edge on its left (the focus look of §4); the other rows navy on the cloth, a faint navy tint on every other row.
 - **Finishing** (before `RaceClosed`, e.g. while other humans race on): the heading reads `FINISHING` and the line
   `4 of 10 home · results when the race closes`; the rows are the live order (finished boats with place, time
   and gap, the others with their status: `Racing`, `RET`, `DSQ`, `OCS`) and fill in as boats finish; at the close
   it becomes the final table.
-- **Summary** (`YOUR RACE`, a heading in caps and label value lines): the items of `hud.md` §13.3 that have data.
+- **Summary** (`YOUR RACE`, a heading in caps and label value lines): the items of `hud.md` §13.3 that have data,
+  in two columns so it stays short: on the left the start, the places, the top speed and the distance sailed, on
+  the right the roundings; the penalties (and a disqualification) under both, across the panel's width, as their
+  lines are long.
+- **No line cut.** When the table and the summary do not fit, the scroll area ends at a whole line (a table row or
+  a summary line), never through one, and a soft fade of the cloth over its last 24 px and a small `More below`
+  line in the footer's gap say that it scrolls; both go once the end is in view.
 - **Best line**: one muted line under the summary from the race history (§6), for this course and class, compared
   with the history as it was before this race (one line, never more):
   - she finished (a place) and beat her best here: `New best: 0:23:12.40, was 0:23:40.10`;

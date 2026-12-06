@@ -165,7 +165,8 @@ A fly camera for looking around the course, spectating and replays.
 - **Cycle**: chase → onboard → aerial → free → chase. Direct keys select a mode (`controls.md` §3). The clip
   cameras (§9) have their own key and are outside this cycle: `camera_next` from a clip camera selects chase.
 - **Named**: a switch to another regular camera is named in the HUD's helm notes for 3 s (`Camera: chase`,
-  `Camera: onboard`, `Camera: aerial`, `Camera: free. The boat keys fly it, R puts it back`), so a player who
+  `Camera: onboard`, `Camera: aerial`, `Camera: free. The boat keys fly it, R puts it back`, the key the `camera_recentre` binding names now, as the
+  prompts of `controls.md` §3 name keys), so a player who
   cycles into the free camera knows why the boat stopped answering. The camera the session starts in, the clip
   cameras and the finish view are not named.
 - **Cuts** by default. The code's `smooth_switch` option (not offered in the settings, `menus.md` §3): chase ↔

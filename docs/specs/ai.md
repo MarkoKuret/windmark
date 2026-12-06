@@ -437,8 +437,10 @@ bump; one within the last second counts, since the contact comes and goes while 
 1 m/s over the ground for 0.5 s is **pinned** (a current holding her on a mark, a crowd pressing her onto a committee
 boat, a slow rounding that ends against the buoy). A boat pressed against an object by her own drive, her drift or a
 stream soon loses the last of her way, and with no way on the rudder cannot turn her: a hard helm only wedges her
-harder against it, and the contact friction (`collisions.md` §4, 0.5 against a mark) eats the drive from rest while
-the drift presses her on. What still moves a stalled boat is the physics of `boat.md` §6.4 and §7.4: she falls off the
+harder against it, and against a course object, an obstacle or land the contact friction (`collisions.md` §4, 0.5)
+eats the drive from rest while the drift presses her on. A buoy gives (`collisions.md` §4.3, WM-245): pressed on it,
+she scrapes along it and off it with her drive, her drift or the stream, so the escape is mostly needed at committee
+and mark boats, piers and the shore. What still moves a stalled boat is the physics of `boat.md` §6.4 and §7.4: she falls off the
 wind at up to 8°/s between 20° and 60° off it (nothing head to wind, nothing beam on), she drifts to leeward at
 0.3 to 0.5 m/s, head to wind the windage pushes her astern at up to 1 m/s, the eased sails give her a crawl ahead
 across the wind, and the object itself kicks her bow round as it presses on the hull. The escape works with these:
@@ -1026,6 +1028,14 @@ traces show two physical traps the AI cannot leave once in them: a boat stopped 
 stream pressing her onto it (no way, so no steering, and the mark's contact friction, `collisions.md` §4, eats any
 drive along it; every fixed control was probed for 60 s, `AI_PIN`, without moving her), and a boat stopped head to
 wind with the mark on her lee bow. Whether a buoy should be so sticky is a physics question for the owner.
+
+**Buoys give (WM-245, 2026-12-06).** The owner chose the physics: a pressed buoy gives no impulse and the hull slides
+along it and off it (`collisions.md` §4.3; a first touch still bounces, with mark friction 0.2). Races with a boat
+pinned for more than 30 s, 40 seeds each (`AI_REL=fleet<c>` and `match12`, `AI_VENUE=solent AI_TIDE=ebb|flood`),
+before → after: fleet7 0 → 0, fleet9 0 → 0, fleet10 1 → 0, fleet12 2 → 1, fleet16 0 → 0, fleet21 0 → 0, match12
+0 → 0, Solent ebb 2 → 0, Solent flood 1 → 0 (6 → 1 of 360 races). Finishers 3046 → 3046 of 3280 boats, contacts
+and penalties within the noise. The one left (fleet12 seed 31) is
+a boat stopped against a mark boat (a course object, which does not give) at 19 kn.
 
 ## 16. The skippers' memory in a snapshot
 

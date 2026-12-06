@@ -582,14 +582,17 @@ void Collisions::step(std::uint64_t tick, std::span<Boat> boats, std::span<const
       A.pos_y = A.pos_y + n.y * corr;
     }
 
-    // 4.2 impulse
+    // 4.2 impulse; 4.3: a mark pressed (its pair already in the set, not a `begin`) gives: no impulse.
+    const std::uint64_t key = pair_key(c.a, c.kind, c.other);
+    const bool begin = !std::binary_search(pairs_.begin(), pairs_.end(), ContactPair{key, 0}, by_key);
+    const bool pressed = c.kind == ContactKind::mark && !begin;
     const float vn = dot(vr, n);
     float j = 0.0f;
-    if (vn < 0.0f) {
+    if (vn < 0.0f && !pressed) {
       const float e = bb ? C::REST_BOAT
                          : (c.kind == ContactKind::mark || c.kind == ContactKind::course_object ? C::REST_MARK
                                                                                                : C::REST_FIXED);
-      const float mu = bb ? C::FRICTION_BOAT : C::FRICTION_FIXED;
+      const float mu = bb ? C::FRICTION_BOAT : (c.kind == ContactKind::mark ? C::FRICTION_MARK : C::FRICTION_FIXED);
       j = (-(1.0f + e) * vn) / inv;
       const Vec2 t{-n.y, n.x};
       const float vt = dot(vr, t);
@@ -610,7 +613,6 @@ void Collisions::step(std::uint64_t tick, std::span<Boat> boats, std::span<const
     }
 
     // §5 event
-    const std::uint64_t key = pair_key(c.a, c.kind, c.other);
     ContactEvent ev;
     ev.tick = tick;
     ev.boat = c.a;
@@ -621,7 +623,7 @@ void Collisions::step(std::uint64_t tick, std::span<Boat> boats, std::span<const
     ev.depth = c.hit.depth;
     ev.closing_speed = max(0.0f, -vn);
     ev.impulse = j;
-    ev.begin = !std::binary_search(pairs_.begin(), pairs_.end(), ContactPair{key, 0}, by_key);
+    ev.begin = begin;
     events.push_back(ev);
     next.push_back(key);
   }

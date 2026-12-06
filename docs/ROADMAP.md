@@ -6,7 +6,28 @@ not code. Launch timing also watches the market: avoid launching into a huge rel
 Revised 2026-09-30 (proposed, for the owner): social media and the Discord start now as a marketing track alongside
 phases 3 and 4, instead of after the online prototype (`marketing/social_plan.md`).*
 
-## Overview
+## Revision 2026-12-06: free beta before online
+
+Owner decision: release the game as a **free public beta as early as possible**, built only from what exists now.
+No new features. First clean up, finish and polish (core gameplay issues, unfinished tasks, first-session problems),
+then release the beta, and only after that build online racing. The public is the tester (no recruited testers or
+measured boat logs). This replaces the old order where the online prototype (4) and the closed online beta (6) came
+before any public build.
+
+New order:
+
+| Phase | Gate to the next phase |
+| --- | --- |
+| 1 to 3 | Done or finishing: core, boats, front end, race against AI |
+| 3b. Beta polish | Every Backlog task labelled `beta` is Done; a clean machine downloads, runs and finishes a quick race |
+| 3c. Free beta release | Builds out on the chosen channel with a feedback route; first player reports triaged |
+| 4. Online prototype | As before, after the beta |
+| 5 to 8 | As before (Steam page, online beta, demo, Early Access), re-planned from beta feedback |
+
+Backlog labels: `beta` (must land before the release), `after-beta` (parked: online, replays, new content).
+Tasks waiting only on the owner's look are bundled in one owner look session.
+
+## Overview (plan of 2026-09-25)
 
 | Phase | Gate to the next phase |
 | --- | --- |
@@ -129,4 +150,5 @@ Opens when the marketing track's traction gate holds, which may be during phase 
 | 14 | Help | Open: a volunteer community manager from the beta, when? |
 | 15 | America's Cup push | Open: how much effort (generic foiling class, no event marks) |
 | 16 | Front end or online first | **Decided:** front end first (phase 3), a playable race against AI, then networking (phase 4) |
+| 18 | Public build before online | **Decided 2026-12-06:** free public beta of the offline game first, online after it |
 | 17 | When marketing starts | **Proposed 2026-09-30:** social media and the Discord now, as a track alongside phases 3 and 4; the Steam page stays gated on traction, with a measurable social gate and Racing Fest (April 2027) as the target. Owner to confirm |

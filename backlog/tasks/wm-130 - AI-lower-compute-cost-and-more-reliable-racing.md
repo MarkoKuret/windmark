@@ -5,9 +5,10 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-10-15 17:30'
-updated_date: '2026-10-15 20:39'
+updated_date: '2026-12-06 17:28'
 labels:
   - ai
+  - beta
 dependencies: []
 priority: medium
 ordinal: 162000

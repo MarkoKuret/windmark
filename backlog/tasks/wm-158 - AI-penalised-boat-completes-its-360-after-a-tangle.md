@@ -4,8 +4,10 @@ title: 'AI: penalised boat completes its 360 after a tangle'
 status: To Do
 assignee: []
 created_date: '2026-10-16 20:40'
+updated_date: '2026-12-06 17:28'
 labels:
   - ai
+  - beta
 dependencies: []
 priority: high
 ordinal: 183000

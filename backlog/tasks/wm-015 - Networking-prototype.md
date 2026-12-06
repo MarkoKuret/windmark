@@ -4,8 +4,10 @@ title: Networking prototype
 status: To Do
 assignee: []
 created_date: '2026-09-25 13:31'
+updated_date: '2026-12-06 17:28'
 labels:
   - server
+  - after-beta
 dependencies: []
 priority: high
 ordinal: 15000

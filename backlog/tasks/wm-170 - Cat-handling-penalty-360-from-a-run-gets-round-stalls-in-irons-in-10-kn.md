@@ -4,9 +4,11 @@ title: 'Cat handling: penalty 360 from a run gets round (stalls in irons in 10 k
 status: To Do
 assignee: []
 created_date: '2026-10-17 10:47'
+updated_date: '2026-12-06 17:28'
 labels:
   - boats
   - wmc
+  - beta
 dependencies: []
 priority: medium
 ordinal: 194000

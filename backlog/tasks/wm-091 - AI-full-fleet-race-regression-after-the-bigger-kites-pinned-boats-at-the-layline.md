@@ -6,10 +6,11 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-10-04 23:09'
-updated_date: '2026-10-17 10:18'
+updated_date: '2026-12-06 17:28'
 labels:
   - core
   - ai
+  - beta
 dependencies: []
 priority: medium
 ordinal: 120000

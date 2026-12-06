@@ -6,10 +6,11 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-07 18:05'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-06 17:28'
 labels:
   - playability
   - decide-later
+  - beta
 dependencies: []
 priority: medium
 ordinal: 218000

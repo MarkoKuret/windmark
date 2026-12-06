@@ -4,9 +4,11 @@ title: 'Cameras: onboard eye clears the boom in a cat tack'
 status: To Do
 assignee: []
 created_date: '2026-11-08 17:14'
+updated_date: '2026-12-06 17:28'
 labels:
   - cameras
   - wmc
+  - beta
 dependencies: []
 priority: medium
 ordinal: 236000

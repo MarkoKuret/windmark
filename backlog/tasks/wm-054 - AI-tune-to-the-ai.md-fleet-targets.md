@@ -4,9 +4,10 @@ title: 'AI: tune to the ai.md fleet targets'
 status: To Do
 assignee: []
 created_date: '2026-09-25 19:18'
-updated_date: '2026-10-17 10:18'
+updated_date: '2026-12-06 17:28'
 labels:
   - core
+  - after-beta
 dependencies: []
 priority: low
 ordinal: 71000

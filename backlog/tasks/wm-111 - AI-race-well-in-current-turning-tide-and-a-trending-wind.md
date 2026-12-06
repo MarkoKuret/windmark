@@ -5,10 +5,11 @@ status: In Progress
 assignee:
   - '@ai-current'
 created_date: '2026-10-06 08:27'
-updated_date: '2026-10-06 14:08'
+updated_date: '2026-12-06 17:28'
 labels:
   - venues
   - ai
+  - beta
 dependencies:
   - WM-107
   - WM-108

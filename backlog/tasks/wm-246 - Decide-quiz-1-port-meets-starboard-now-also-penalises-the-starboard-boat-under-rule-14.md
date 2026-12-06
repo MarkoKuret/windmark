@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06 19:18'
+updated_date: '2026-12-06 20:22'
 labels:
   - beta
   - decide-later
@@ -25,3 +26,9 @@ After WM-157 the engine correctly gives Kestrel rule 14 for holding course into 
 <!-- AC:BEGIN -->
 - [ ] #1 Owner picks; quiz_scenarios.md and the scenario follow
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 owner: re-set so the boats only brush.
+<!-- SECTION:NOTES:END -->

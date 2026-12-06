@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-06 19:18'
+updated_date: '2026-12-06 20:22'
 labels:
   - beta
   - decide-later
@@ -25,3 +26,9 @@ WM-236 finding: the remaining pinned boats (about 1 race in 40, mostly wm12, wm1
 <!-- AC:BEGIN -->
 - [ ] #1 Owner decides; collisions.md and the core follow; pinned races measured
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-06 owner: do it.
+<!-- SECTION:NOTES:END -->

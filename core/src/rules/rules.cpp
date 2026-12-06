@@ -1495,9 +1495,15 @@ void Rules::contacts(std::uint32_t n, const Race& race, std::span<const ContactE
         ps.contact_pen_boat = culprit;
         ps.contact_pen_tick = n;
       }
-      // §5.1 rule 14 for the right-of-way boat in a damaging contact.
+      // §5.1 rule 14 for the right-of-way boat in a damaging contact, when the other boat had been in Breach long
+      // enough before it for her to see that and act (the contact itself makes this tick a Breach).
+      std::uint32_t run = 0;
+      while (run < 31u && n > run && n - run - 1u >= ps.first_tick &&
+             static_cast<KcState>(ps.kc_hist[(n - run - 1u) % 32u]) == KcState::breach) {
+        ++run;
+      }
       if (c.closing_speed >= p_.v_damage && culprit != holder && rule_on(RuleCode::r14, race) &&
-          ps.has_breach_tick && n - ps.last_breach_tick <= ticks(p_.r14_window) + 1) {
+          run >= ticks(p_.r14_react)) {
         // The newest history sample is the state after the collision step that made the contact (its bounce
         // cuts speed and turns the hull), so the 2 s before the contact end one sample earlier.
         const BoatState& hs = st_[static_cast<std::size_t>(holder)];

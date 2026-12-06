@@ -48,6 +48,7 @@ struct RulesParams {
   float r17_dist = 2.0f, r17_clear = 2.2f;       // L of the leeward boat
   float v_damage = 1.5f;         // m/s
   float r14_window = 2.0f;       // s
+  float r14_react = 1.0f;        // s: the other boat's Breach before the contact that leaves time to act (§5.1)
   float zone_lengths = 3.0f;     // overridden by the course (courses.md §5.2)
   float doubt = 0.25f;           // s
   float room_horizon = 4.0f;     // s

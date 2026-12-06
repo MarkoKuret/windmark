@@ -256,9 +256,11 @@ clear that the other is not keeping clear or giving room, and is exonerated for 
 or injury (rule 43.1(c)).
 
 Windmark: a contact is **damaging** when the contact event's `closing_speed` (`collisions.md` §5) is at least
-`v_damage = 1.5 m/s`. For a damaging contact the right-of-way boat is also penalised under rule 14 if, during
-the 2 s before the contact, she was in a pair state where the other boat was in `Breach` (§3.5) and she neither
-changed heading by at least 10° nor reduced speed by at least 10 %. Those 2 s end with her state before the
+`v_damage = 1.5 m/s`. For a damaging contact the right-of-way boat is also penalised under rule 14 if the other
+boat had been in `Breach` towards her (§3.5) without a break for at least `T_r14 = 1.0 s` before the contact (the
+time it takes to see that she is not keeping clear and act: a give-way boat that tacks or swerves into her less
+than a second before the contact leaves her no time, and the contact itself does not count), and during the 2 s
+before the contact she neither changed heading by at least 10° nor reduced speed by at least 10 %. Those 2 s end with her state before the
 collision step that made the contact: the engine sees a contact on the tick after it (§2.2), when the bounce has
 already slowed and turned both boats, and a bounce is not avoiding action (WM-157). A non-damaging contact never penalises the
 right-of-way boat under rule 14. The give-way boat is always penalised for a contact under her own obligation (unless
@@ -786,6 +788,7 @@ Rule codes in events are strings: `"10"`, `"11"`, `"12"`, `"13"`, `"14"`, `"15"`
 | rule 16 window | 3 s | §5.3 |
 | rule 17 distance | 2 L (clear at 2.2 L) | §5.4 |
 | `v_damage` | 1.5 m/s | §5.1 |
+| rule 14: Breach before the contact, look-back | `T_r14` 1.0 s, 2 s | §5.1 |
 | zone | 3 L (course), 2 L match; from the mark's outline | §7.1 |
 | overlap doubt window | 0.25 s | §7.3 |
 | rounding circle | r_mark + 0.5 B + 0.25 L | §7.4 |
@@ -809,7 +812,8 @@ Scenario tests (two or three scripted boats, headless) with the expected obligat
 - Port–starboard crossing on a beat: port boat ducks (Clear), port boat on a collision course bears away when warned
   (Warning, no penalty; §3.5), port boat forces starboard to bear away (Breach persisted → penalty rule 10),
   collision → penalty rule 10 (and rule 14 for a starboard boat that did nothing before a damaging contact, also
-  when the bounce of the collision slows her; none when she bore away before it).
+  when the bounce of the collision slows her; none when she bore away before it, nor when the contact comes less
+  than 1 s after the port boat's breach began).
 - Starboard boat bears away onto a ducking port boat (16.2) and luffs into a port boat crossing ahead (16.1 when the
   port boat had no escape; rule 10 when she had one and did not take it).
 - Tack too close: a boat tacks onto starboard 1 L ahead of a port-tack boat so that the port boat cannot avoid her

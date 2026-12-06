@@ -80,19 +80,20 @@ TEST_CASE("rules: port and starboard on a beat") {
   }
   SUBCASE("collision: rule 10 at once") {
     RulesRig rig = port_starboard(0.0f);
-    bool hit = false;
+    int since_breach = -1;
     for (int k = 0; k < 500; ++k) {
       rig.watch_step();
       const wm::PairRecord* r = rig.rules.pair(0, 1);
-      if (!hit && r != nullptr && r->kc_state == KcState::breach) {
-        rig.touch(0, wm::ContactKind::boat, 1, 2.5f);
-        hit = true;
-      }
+      if (since_breach < 0 && r != nullptr && r->kc_state == KcState::breach) since_breach = 0;
+      if (since_breach < 0) continue;
+      if (since_breach == 0) rig.touch(0, wm::ContactKind::boat, 1, 2.5f);
+      ++since_breach;
     }
-    REQUIRE(hit);
+    REQUIRE(since_breach > 0);
     CHECK(rig.penalties(1, RuleCode::r10) == 1);
-    // A damaging contact, and the starboard boat did nothing: she is penalised under 14 as well.
-    CHECK(rig.penalties(0, RuleCode::r14) == 1);
+    // A damaging contact on the first tick of the breach: the starboard boat had no time to act, no rule 14
+    // (with time and no action she gets it, below).
+    CHECK(rig.penalties(0, RuleCode::r14) == 0);
     bool contact_incident = false;
     for (const wm::RulesEvent& e : rig.events) {
       if (e.kind == wm::RulesEventKind::incident && e.boat == 1 && e.contact) contact_incident = true;
@@ -103,19 +104,21 @@ TEST_CASE("rules: port and starboard on a beat") {
     // The rules see the contact on the tick after the collision step, when the bounce has already cut the
     // starboard boat's speed and turned her: that is not her acting to avoid the contact.
     RulesRig rig = port_starboard(0.0f, 3.9f);
-    bool hit = false;
+    int since_breach = -1;
     for (int k = 0; k < 500; ++k) {
       rig.watch_step();
       const wm::PairRecord* r = rig.rules.pair(0, 1);
-      if (!hit && r != nullptr && r->kc_state == KcState::breach) {
+      if (since_breach < 0 && r != nullptr && r->kc_state == KcState::breach) since_breach = 0;
+      if (since_breach < 0) continue;
+      if (since_breach == 22) {
         rig.touch(0, wm::ContactKind::boat, 1, 3.9f);
         rig.b[0].v *= 0.5f;
         rig.b[0].psi = wm::wrap_2pi(rig.b[0].psi + 15.0f * wm::DEG);
         rig.b[1].v *= 0.5f;
-        hit = true;
       }
+      ++since_breach;
     }
-    REQUIRE(hit);
+    REQUIRE(since_breach > 22);
     CHECK(rig.penalties(1, RuleCode::r10) == 1);
     CHECK(rig.penalties(0, RuleCode::r14) == 1);
   }
@@ -127,17 +130,32 @@ TEST_CASE("rules: port and starboard on a beat") {
       const wm::PairRecord* r = rig.rules.pair(0, 1);
       if (since_breach < 0 && r != nullptr && r->kc_state == KcState::breach) since_breach = 0;
       if (since_breach < 0) continue;
-      // She acts once it is clear P is not keeping clear: 12 degrees down in 0.6 s, then the contact.
+      // She acts once it is clear P is not keeping clear: 12 degrees down in 0.6 s; the contact 1.1 s after.
       if (since_breach == 0) rig.b[0].r = -20.0f * wm::DEG;
-      if (since_breach == 12) {
-        rig.b[0].r = 0.0f;
-        rig.touch(0, wm::ContactKind::boat, 1, 3.9f);
-      }
+      if (since_breach == 12) rig.b[0].r = 0.0f;
+      if (since_breach == 22) rig.touch(0, wm::ContactKind::boat, 1, 3.9f);
       ++since_breach;
     }
-    REQUIRE(since_breach > 12);
+    REQUIRE(since_breach > 22);
     CHECK(rig.penalties(1, RuleCode::r10) == 1);
     CHECK(rig.penalties(0, RuleCode::r14) == 0);
+    CHECK(rig.penalties(0) == 0);
+  }
+  SUBCASE("hard collision too soon after the breach began for her to act: no rule 14") {
+    // The port boat only gets onto the collision course 0.4 s before the contact (here she tacks onto port right
+    // under the starboard boat's bow): the starboard boat had no time to see it and act.
+    RulesRig rig = port_starboard(0.0f, 3.9f);
+    int since_breach = -1;
+    for (int k = 0; k < 500; ++k) {
+      rig.watch_step();
+      const wm::PairRecord* r = rig.rules.pair(0, 1);
+      if (since_breach < 0 && r != nullptr && r->kc_state == KcState::breach) since_breach = 0;
+      if (since_breach < 0) continue;
+      if (since_breach == 8) rig.touch(0, wm::ContactKind::boat, 1, 3.9f);
+      ++since_breach;
+    }
+    REQUIRE(since_breach > 8);
+    CHECK(rig.penalties(1, RuleCode::r10) == 1);
     CHECK(rig.penalties(0) == 0);
   }
 }

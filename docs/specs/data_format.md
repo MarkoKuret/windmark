@@ -1207,11 +1207,12 @@ to it (`race.md` §14 step 5), so a turn from port to starboard close-hauled is 
 from close-hauled to a reach on the same tack is a bear-away.
 
 Example (`game/data/scenarios/port_starboard.scenario.json`): the starboard boat and the port boat close-hauled,
-meeting 300 m up the first beat 20 s after the set-up, written in degrees and knots. The port boat is penalised
-under rule 10 at 18.85 s; her `turns` bear her away as they touch (she comes free of the starboard boat's stern on
-a reach at about 40 s), then sail her penalty turn one way, each step less than 180° so the hold helm keeps turning
-the same way: a gybe to starboard, a tack back to port and onto the beat. The turn is served at about 57 s, and
-`after` runs the clip a few seconds past it.
+on a collision course 300 m up the first beat 20 s after the set-up (the port boat's `at` 2 m further along her
+course, so that her late bear-away only brushes the starboard boat's stern), written in degrees and knots. Her
+`turns` bear her away hard at 16.5 s; she is penalised under rule 10 at 18.4 s and brushes the other boat at
+19.95 s, then from a broad reach sails her penalty turn one way, each step less than 180° so the hold helm keeps
+turning the same way: a gybe to starboard, up to close-hauled, a tack back to port and away to the broad reach, then
+up onto the beat. The turn is served at about 40 s, and `after` runs the clip a few seconds past it.
 
 ```json
 {
@@ -1222,16 +1223,17 @@ the same way: a gybe to starboard, a tack back to port and onto the beat. The tu
   "course": "practice_waters/example_wl",
   "wind": { "speed_kn": 12, "from_deg": 0 },
   "lead": 20,
-  "after": 42,
+  "after": 27,
   "boats": [
     { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "starboard", "twa_deg": 45 },
-    { "at": { "bearing_deg": 0, "dist": 300 }, "tack": "port", "twa_deg": 45,
+    { "at": { "bearing_deg": 0.2688, "dist": 301.418 }, "tack": "port", "twa_deg": 45,
       "turns": [
-        { "t": 19.2, "tack": "port", "twa_deg": 90 },
-        { "t": 42, "tack": "port", "twa_deg": 180 },
-        { "t": 46, "tack": "starboard", "twa_deg": 90 },
-        { "t": 50, "tack": "starboard", "twa_deg": 45 },
-        { "t": 52.5, "tack": "port", "twa_deg": 45 }
+        { "t": 16.5, "tack": "port", "twa_deg": 135 },
+        { "t": 24, "tack": "starboard", "twa_deg": 135 },
+        { "t": 27.5, "tack": "starboard", "twa_deg": 45 },
+        { "t": 31, "tack": "port", "twa_deg": 45 },
+        { "t": 34.5, "tack": "port", "twa_deg": 135 },
+        { "t": 41, "tack": "port", "twa_deg": 45 }
       ] }
   ]
 }

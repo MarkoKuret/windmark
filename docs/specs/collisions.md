@@ -12,6 +12,8 @@ a simple impulse response that fits the boat model (`boat.md`), and the contact 
   or convex polygons; land is arbitrary polygons.
 - **Resolve, then report**: penetration is removed by moving the boats apart, closing speed by an impulse split
   into the boat's forward speed, a decaying lateral "contact velocity" and a yaw kick. Every contact is reported.
+- **Buoys give**: a mark is a float on a mooring line. Struck, it throws the boat off; pressed, it yields and the
+  hull slides along it and off it (§4.3).
 - **Deterministic order**: contacts are found and resolved in a fixed order, one pass per tick.
 
 ## 2. Shapes
@@ -137,7 +139,7 @@ Constants:
 | `PUSH` | 0.8 | fraction of the remaining penetration removed per contact |
 | `PUSH_MAX` | 0.5 m | largest correction per contact |
 | `REST_BOAT`, `REST_MARK`, `REST_FIXED` | 0.2, 0.3, 0.1 | restitution boat–boat, boat–mark/course object, boat–obstacle/land |
-| `FRICTION_BOAT`, `FRICTION_FIXED` | 0.3, 0.5 | Coulomb friction coefficients: boat–boat, boat–any static shape (marks included) |
+| `FRICTION_BOAT`, `FRICTION_MARK`, `FRICTION_FIXED` | 0.3, 0.2, 0.5 | Coulomb friction coefficients: boat–boat, boat–mark (a round float), boat–course object, obstacle or land |
 | `YAW_KICK_MAX` | 1.0 rad/s | clamp of `contact_yaw_rate` |
 | `CONTACT_KEEP` | 0.9 per tick | decay of the contact velocity and yaw rate (`boat.md` §5.10; e-folding time 0.47 s) |
 | `CONTACT_GAP` | 30 ticks (1.5 s) | ticks without contact before the same pair gives a new `begin` (§5) |
@@ -160,7 +162,7 @@ current at the boat that its step read this tick (step 5); fixed objects have `V
 same contact (the separation moves positions only).
 ```
 vr = V_A - V_B ; vn = dot(vr, normal)
-if vn < 0:                                              // closing
+if vn < 0 and not pressed:                              // closing (pressed: a mark that gives, §4.3)
     inv = 1/mA + (boat-boat ? 1/mB : 0)
     j  = -(1 + e) * vn / inv
     t  = (-normal.y, normal.x) ; vt = dot(vr, t)
@@ -177,12 +179,32 @@ apply(boat, J):
     contact_yaw_rate = clamp(contact_yaw_rate - torque / yaw_inertia, -YAW_KICK_MAX, YAW_KICK_MAX)
 ```
 (the minus turns the counter-clockwise torque into a clockwise heading rate). Positions and velocities changed
-here are the ones stored at the end of the tick; their effect on heading and track starts with the next boat step.
+here are the ones stored at the end of the tick; their effect on heading and track starts with the next boat step. `e` is `REST_BOAT`,
+`REST_MARK` (marks and course objects) or `REST_FIXED`; `mu` is `FRICTION_BOAT`, `FRICTION_MARK` (marks only) or
+`FRICTION_FIXED` (course objects, obstacles, land).
+
+### 4.3 A pressed buoy gives
+A mark is a float on a mooring line, not a post. Struck, it throws the boat off like any static shape (§4.2, with
+the low friction of a round float). Pressed, by a boat's drift, her sails or the stream holding her on it, it heels,
+dips and swings aside on its line instead of holding her, and the hull scrapes along it. So a contact with a
+`mark` is **pressed** when its pair is already in the pair set (§6: the boat touched the same mark within the last
+`CONTACT_GAP` ticks, the contact is not a `begin`), and a pressed contact gets no impulse: only the push-out of
+§4.1 keeps the hull off the buoy. The boat keeps her speed through the water, her drift and her contact velocity;
+the push-out takes away only the part of her motion into the buoy, so she slides along it, tangentially, at the
+rest of her ground speed and comes off it at the end of her hull. With no impulse there is no friction and no yaw
+kick from a pressed buoy. At a steady press of `u` m/s into the buoy the hull sits `SLOP + u·DT/PUSH` into it
+(about 8 cm at 1 m/s). Course objects (committee and mark boats), obstacles and land do not give.
+
+The first touch of an incident is a `begin` and gets the full impulse, so a boat that hits a mark is bounced off
+it as before; one that stays on it (stopped against it with her drift or the stream pressing her on, or sailing
+along it) slides off within a few seconds: before, the friction of every tick's impulse held a stopped boat on
+the buoy, where she could not steer (no way on) and could not slide.
 
 What it feels like: two boats touching bounce apart gently (restitution 0.2), the one hit in the side is pushed
 sideways and spun a little, a boat that rams another loses most of its forward speed. A boat pressed against land
 or a pier is held off it: the push-out removes the penetration each tick, the impulse removes the closing speed,
-friction slows it along the shore. There is no damage and no special grounding state.
+friction slows it along the shore. A boat pressed onto a buoy scrapes along it and off it (§4.3). There is no
+damage and no special grounding state.
 
 ## 5. Contact events
 
@@ -196,13 +218,14 @@ Every resolved contact produces one event, in list order:
 | `other` | boat index, mark or object index in the course, obstacle or land index in the venue |
 | `point`, `normal`, `depth` | as detected |
 | `closing_speed` | `max(0, −vn)` before the impulse, m/s |
-| `impulse` | `j` (0 when not closing) |
+| `impulse` | `j` (0 when not closing, or pressed on a mark, §4.3) |
 | `begin` | true if the same pair had no contact in the previous `CONTACT_GAP` ticks |
 
 A pair is `(boat A, other_kind, other)`. `begin` is debounced so that a glancing touch that bounces off and
 touches again a moment later (a hull sliding past a mark, a boat grinding along a pier) is one incident for the
 rules, the audio and the camera: a pair gives a new `begin` only after `CONTACT_GAP` ticks without contact. The
 pair set is state (§6).
+Every contact is reported, pressed ones included, so a boat scraping along a mark keeps touching it for the rules.
 Consumers: the rules engine (boat–boat contact, touching a mark or a course object, `rules.md`) in tick step 1 of
 the next tick, the audio and camera shake (`begin` with `closing_speed`), replays.
 
@@ -235,3 +258,8 @@ The boat values changed by collisions (`pos`, `v`, `contact_vx/vy`, `contact_yaw
    graze the mark more than once as it bounces off).
 5. Rotating the vertex list of a land polygon (a different start vertex) does not change whether a contact is
    found or its depth.
+6. A buoy gives (§4.3): a wm12 stopped with her port bow 0.2 m off a 1.5 m mark (the hull edge there about 19° off
+   her heading), pressed onto it (a) by her leeway drift in 10 kn on the starboard beam with the sheets let fly and
+   (b) by a 1 m/s stream on her starboard beam in a calm, slides along it and is clear of it within 10 s (measured
+   7.8 s and 7.2 s; with an impulse and `FRICTION_FIXED` on every tick, as before §4.3, she lay on it for the whole
+   minute of the test in the drift and 41 s in the stream), never more than 0.2 m into it, with one `begin`.

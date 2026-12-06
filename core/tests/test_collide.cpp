@@ -417,3 +417,45 @@ TEST_CASE("collide: the venue's obstacles and land from the example venue") {
   CHECK(wd.last[0].closing_speed == doctest::Approx(2.0f));
   CHECK(wd.b(0).state().v == doctest::Approx(2.0f - 1.1f * 2.0f));  // restitution 0.1 on a fixed object
 }
+
+// §7 test 6: a pressed buoy gives (§4.3). A wm12 stopped with her port bow against a 1.5 m mark, pressed on it by
+// her leeway drift (10 kn on the starboard beam, sheets let fly) or by a 1 m/s stream on her starboard beam in a
+// calm, slides along it and comes clear.
+TEST_CASE("collide: a boat pressed on a buoy by her drift or the stream slides along it and comes free") {
+  for (const bool tide : {false, true}) {
+    CAPTURE(tide);
+    World wd(1, tide ? 0.0f : 10.0f, wm::HALF_PI, "wm12");  // wind from the east, the boat heading north
+    if (tide) {
+      wd.env.current_x = -1.0f;  // the stream sets west
+      wd.input[0].current = {-1.0f, 0.0f};
+    }
+    wd.place(0, 0.0f, 0.0f, 0.0f, 0.0f);
+    wd.b(0).set_let_fly(true);
+    REQUIRE(wd.scene.add_virtual() == 0);
+    // The mark 0.2 m off the port bow edge (body (2.85, 1.16) to (4.29, 0.67), normal about 19 deg off the beam).
+    const float bx = 3.57f, by = 0.916f, nx = 0.327f, ny = 0.945f, r = 1.5f;
+    const float cx = bx + nx * (r + 0.2f), cy = by + ny * (r + 0.2f);  // body frame (x forward, y port)
+    REQUIRE(wd.scene.add_mark({-cy, cx}, r) == 1);
+    int first = -1, last = -1, begins = 0;
+    float deepest = 0.0f;
+    for (int k = 0; k < 1200; ++k) {
+      wd.step();
+      for (const ContactEvent& e : wd.last) {
+        CHECK(e.other_kind == ContactKind::mark);
+        if (first < 0) first = k;
+        last = k;
+        begins += e.begin ? 1 : 0;
+        deepest = std::fmax(deepest, e.depth);
+      }
+    }
+    const wm::BoatState& st = wd.b(0).state();
+    MESSAGE("tide ", tide, ": first contact tick ", first, ", last ", last, " (", (last - first) * 0.05f,
+            " s on it), begins ", begins, ", deepest ", deepest, " m, at (", st.pos_x, ", ", st.pos_y, ") psi ",
+            st.psi / wm::DEG, " v ", st.v);
+    REQUIRE(first >= 0);
+    CHECK(begins == 1);
+    CHECK(deepest < 0.2f);
+    CHECK(static_cast<float>(last - first) * 0.05f < 10.0f);  // clear of it within 10 s (before: 41 s and over 58 s)
+    CHECK(std::hypot(st.pos_x, st.pos_y) > 20.0f);           // and gone on her way
+  }
+}

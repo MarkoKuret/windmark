@@ -24,7 +24,8 @@ struct CollideConst {
   static constexpr float REST_MARK = 0.3f;   // marks and course objects
   static constexpr float REST_FIXED = 0.1f;  // obstacles and land
   static constexpr float FRICTION_BOAT = 0.3f;
-  static constexpr float FRICTION_FIXED = 0.5f;  // every static shape
+  static constexpr float FRICTION_MARK = 0.2f;   // marks (round floats); a pressed mark gives no impulse (§4.3)
+  static constexpr float FRICTION_FIXED = 0.5f;  // course objects, obstacles and land
   static constexpr float YAW_KICK_MAX = 1.0f;
   static constexpr std::uint8_t CONTACT_GAP = 30;  // ticks (1.5 s) without contact before a new `begin`
 };

@@ -481,9 +481,10 @@ shape cannot turn it further.
   square to its corner plane that lean would tip the level foot down by 2 m on wm21, so its depth is taken along the
   series' wind direction (`z`) instead of square to the corner plane: `p = T + a e_a + l e_l + n z` (an oblique
   frame; the same corner map), and the foot and every section stay level with the belly down the wind.
-  On a pole the kite's head stays at the masthead on purpose (2026-11-07): wm21's 12 Metre rule caps the spinnaker
-  halyard at the foretriangle height I (rule 33.2), which the game does not follow, so the kite keeps its size and
-  its head above the forestay.
+  A kite's head is at the masthead unless the class gives `rig.spinnaker_hoist` (`data_format.md` §3.4). wm21
+  does (owner decision 2026-12-07, replacing the masthead hoist of 2026-11-07): the 12 Metre rule ties the spinnaker
+  halyard to the foretriangle height I, so her kite is hoisted 0.3 m above the hounds, 242 m2 instead of 294 m2,
+  with the bare topmast above it; its head is still above the forestay.
 
 On wm7 (AC33): the corner map is nearly a plain scale (`a` 0.0318, `l` 0.0350 of the model's millimetres to metres, no
 shear); the outline along the cloth over the luff, measured against the class: leech 0.87 / 0.86, foot 0.59 / 0.56,

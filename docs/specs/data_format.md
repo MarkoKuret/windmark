@@ -113,6 +113,7 @@ own stock on the centreline above the blades (or the wheel). `y` and `cant` are 
 | `fractional` | | – | forestay height / mast height above the sheer; 1 = masthead [0.8] |
 | `bowsprit` | | m | bowsprit (tack point) length forward of the stem, 0 = none [0] |
 | `pole` | | m | spinnaker pole length (symmetric spinnakers) [0] |
+| `spinnaker_hoist` | | m | height of the spinnaker halyard above the forestay's hounds: a fractional hoist, as a rule that ties the halyard to `I` asks (the 12 Metre: wm21) [absent: at the masthead] |
 | `rig_mass` | | kg | mass of mast, boom and rigging (part of `displacement`) [estimate] |
 
 ### 3.5 `sails`

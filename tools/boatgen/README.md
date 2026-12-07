@@ -71,7 +71,7 @@ All base fields are those of `docs/specs/data_format.md` §3 and are used as spe
 transom_width, stem_x, transom_x, max_beam_station, lcb_x, bow_fineness}`, `keel.{type, depth, chord_root,
 chord_tip, thickness, sweep, x, fin_mass, bulb_mass, bulb_length, bulb_diameter}`, `rudder.{type, depth,
 chord_root, chord_tip, thickness, x, count, y, cant}`, `rig.{I, J, P, E, mast_height, mast_x, boom_height, fractional,
-bowsprit, pole}`, `sails[].{id, type, area, luff, tack_x}`, `crew.{count, weight}`; on code zeros and
+bowsprit, pole, spinnaker_hoist}`, `sails[].{id, type, area, luff, tack_x}`, `crew.{count, weight}`; on code zeros and
 spinnakers also `sails[].{leech, foot, mid_girth, mid_girth_frac, luff_round, leech_round, foot_round,
 luff_round_pos, leech_round_pos, foot_round_pos}` (below).
 
@@ -205,6 +205,7 @@ Every key is optional; defaults scale with LOA.
 | `hull.bilge_fillet` | 0.12 | bilge-turn fairing radius as a fraction of the station depth (keel to sheer); 0 leaves the raw curves |
 | `hull.lcb_fraction` | 0.535 | LCB target when `hull.lcb_x` is absent |
 | `hull.chine_start` | 0.42 | where a hard chine begins, fraction of LOA aft of the stem |
+| `hull.keel_line_exponent_fwd` | = `keel_line_exponent` | the forebody's own keel-line fullness (wm21 1.55: a nearly straight forefoot that runs on into the shallow stem) |
 | `hull.counter_height` | none | a counter stern: aft of the waterline the profile runs on as a smooth cubic (the keel line's slope continued at the waterline end) up to this height above the DWL at the transom, so a long stern overhang ends in a small transom instead of the keel line's power law meeting the sheer; needs `rocker.aft` = `draft_canoe` |
 | `deck.cockpit` | length 0.30 LOA, width 0.62, depth 0.42 (LOA/12)^0.5, open_transom true, aft_deck 0 | cockpit well: width as a fraction of the local half-beam |
 | `deck.cabin` | height 0.26 (LOA/12)^0.6, meet_aft_of_mast 0.05 (LOA/12)^0.5, slope_from 0.3, width 0.58, side_rake 0.35, edge_radius 0.05 (LOA/12)^0.5, windows true | the coachroof (`docs/specs/data_format.md` §3.7.2: height aft, where the top meets the deck, where it starts to slope, base width, side rake, edge radius; `length` instead of `meet_aft_of_mast`); `null` for a flush deck (wm16), whose cockpit's forward bulkhead then takes the face's own rectangle of the deck plan (`Deck.face_frame`) |
@@ -215,6 +216,7 @@ Every key is optional; defaults scale with LOA.
 | `deck.wheel` | diameter min(0.855 cockpit width, 1.35 (LOA/12)^0.7) (twin: min(0.45 cockpit width, 1.2 (LOA/12)^0.7)), well false, hub_height (well) 0.62 (LOA/12)^0.5 else diameter/2 + 0.12, twin false, spacing (twin) each rim 0.25 m inside the cockpit's side | the helm of a wheel boat (`docs/specs/data_format.md` §3.7.3): with `well` the wheel's lower part runs through a slot in the cockpit floor; with `twin` two wheels abreast, `spacing` m between the hubs, each with its own pedestal and slot |
 | `deck.hatches` | 2 from 9 m, else 1 | foredeck hatch, plus one on the cabin top (a flush deck, `cabin` null, has the foredeck hatch only) |
 | `deck.halyard_leads` | `painted` | the halyards where they lie on the deck, and their deck organisers: painted into the deck maps (`painted`), or kept as geometry in the game model (`modelled`, wm16: one continuous line from the mast foot through the organiser into the clutch at every distance; about 3,300 more triangles, no extra draw) |
+| `deck.winch_scale` | 1 | the primary and secondary winches' size over the rule's, 0.5 to 2 (wm21 1.4: a Twelve's big drums) |
 | `deck.grinders` | 0 | coffee-grinder pedestals (0 to 4) on the cockpit's centreline, 0.85 s forward of the traveller and 0.9 s apart: a carbon column, a gearbox head and two cranks with grips (about 700 triangles each in the game model, part of `body`, so no extra draw) |
 | `deck.coaming`, `deck.dodger`, `deck.offshore` | none | a shorthanded offshore deck (`docs/specs/data_format.md` §3.7.4): raised coamings, a hard dodger over the companionway (with a solar panel), foot braces, liferaft canister, stowed autopilot ram (`boatgen/offshore.py`) |
 | `keel.bulb_flat` | 1.25 | bulb cross-section width / height |
@@ -225,6 +227,7 @@ Every key is optional; defaults scale with LOA.
 | `rig.spreader_sweep` | 0.35 | spreader sweep (rad) |
 | `rig.backstay` | fractional > 0.93 | permanent backstay to the transom |
 | `sails.<id>.head_width` | 0.28 | mainsail head width as a fraction of E |
+| `sails.<id>.roach_peak`, `roach_power` | 0.55, 0.9 | mainsail only: where along the leech (from the clew) the roach is deepest, and how broad it is (a lower power spreads it toward the ends); the roach's depth still comes from the class area |
 | `sails.<id>.clew_height` | 0.35 (LOA/12)^0.5 | headsail clew height above the deck (m) |
 | `sails.<id>.luff_frac` | 0.96 | headsail luff as a fraction of the forestay |
 | `sails.<id>.look` | per sail type, `docs/specs/sail_visuals.md` §4 | the run-time look of the sail (below) |
@@ -257,21 +260,27 @@ glossy), so no extra draw call.
 
 | key | default | meaning |
 | --- | --- | --- |
-| `hull.stem_curve` | 0 | a spoon bow: above the DWL the stem bows forward of the straight raked line by up to this (m), fullest a third of the way up, meeting the DWL and the stem head where the straight stem does (the waterline, the overhang and the hydrostatics stay; clamped so the profile stays a function of height). wm9 0.12, wm21 0.45 |
+| `hull.stem_curve` | 0 | a spoon bow: above the DWL the stem bows forward of the straight raked line by up to this (m), fullest a third of the way up, meeting the DWL and the stem head where the straight stem does (the waterline, the overhang and the hydrostatics stay; clamped so the profile stays a function of height). wm9 0.12 |
 | `deck.cockpit.width_aft` | = `width` | a tapered cockpit: the well's width at its aft end (of the local half-beam), linear to `width` at the forward end. The wheel must still fit (3.7.3) |
 | `deck.cabin.front` | `faired` | `upright`: a trunk cabin whose top slopes gently to `front_height` (0.75) of `height`, then drops along a quarter ellipse over `front_length` (0.12 s) to the deck, so the front stands nearly upright (the classic one-design, wm9) |
 | `deck.cabin.plan_round` | 0.2 | how far from the nose, as a fraction of the coachroof's length, its plan starts rounding in to the centreline (0.1 keeps the sides straight almost to the front) |
 | `deck.toe_rail` | 0.035 (LOA/12)^0.4 | the rail's size (m); 0 leaves it out (a flush grand-prix deck edge keeps only the rub strake) |
-| `deck.toe_rail_material` | `gelcoat` | `gelcoat` (a moulded lip), `alloy` (an anodised rail, wm12) or `wood` (a varnished rail, taller than wide with a flat top, wm9 and wm21) |
+| `deck.toe_rail_material` | `gelcoat` | `gelcoat` (a moulded lip), `alloy` (an anodised rail, wm12) or `wood` (a varnished rail, taller than wide with a flat top, wm9) |
 | `deck.coaming_board` | none | `{"height": 0.12, "thickness": 0.03, "material": "wood"}`: low boards standing on the deck round the cockpit (along both sides, across the aft end on an aft deck, across the forward end on a flush deck), in `wood`, `gelcoat` or `carbon` |
 | `deck.hardware_finish` | `stainless` | `bronze`: the winches, cleats, clutch and organiser plates, tracks, cars, traveller and blocks in polished bronze, the tiller and the wheel's rim in varnished wood on alloy spokes (the classics); `black`: the same fittings in black anodised alloy (the carbon slot; the grand prix boat) |
 | `deck.hatch_style` | `flush` | `classic`: raised varnished-wood hatches with a framed lens, modelled in the game (tag `skylight_*`, about 60 triangles each) instead of the flush alloy hatches painted into the deck maps |
 | `rig.spars` | `carbon` | the mast, boom, spreaders, crane, sprit and pole: `carbon` (dark clear-coated), `alloy` (silver anodised, wm9 and wm21) or `white` (painted, the gelcoat slot, wm7) |
 | `rig.boom_section` | `rect` | `round`: an oval boom section (the classics) instead of the deep rounded rectangle |
 | `rig.runners` | false | running backstays: a wire each side from the mast (the hounds on a fractional rig, 0.78 of the height on a masthead one) down to a tackle block over the quarter, a padeye on the aft deck (or beside the cockpit) and the tail between the two |
-| `rig.jumpers` | false | jumper struts on the topmast (0.72 of the height, forward and outboard) with jumper stays to the masthead and down the mast (the classic masthead rig, wm21) |
+| `rig.jumpers` | false | jumper struts on the topmast (0.72 of the height, forward and outboard) with jumper stays to the masthead and down the mast (wm21) |
+| `rig.boom_droop` | 0 | the boom's fall aft from the gooseneck (rad, up to 0.3): the boom, its fittings, the mainsail's foot, the mainsheet's upper block and the shadow proxy follow it; the sidecar's `rig.boom_droop` gives it to the game (wm21 0.11) |
+| `hull.transom_rake` | 0 | a reverse transom: its plane leans forward from its bottom edge by this angle (rad). The skin's aft rows lean with it (the last one lies in the plane), the aft deck's rows with the deck's aft edge, and the fittings at the stern stand from that edge (`Deck.aft_x`); needs an aft deck behind the cockpit (wm21 0.78) |
+| `hull.stem_knuckle` | none | a rounded stemhead: `{"angle": 0.23, "rake": 0.2, "radius": 0.32}`: a shallow straight stem rising at `angle` above the horizontal, turning up through a knuckle of blend `radius` (m) into a stemhead that leans forward by `rake` from the upright (a 1980s Twelve; the waterline and the hydrostatics stay) |
+| `deck.cockpit.bridges` | none | bridge decks across the cockpit, `[[from the cockpit's aft end, length], ...]` in metres: the deck carried over the well with a bulkhead at each end, so one long cockpit reads as separate crew pits (wm21: a helm pit and a crew pit). The coffee grinders then stand evenly along the forward pit |
+| `deck.pedestal_finish` | `carbon` | `alloy`: the grinder columns and the wheel pedestals in anodised alloy, the wheels bare metal (wm21) |
+| `keel.wings` | none | winglets on the fin's tip: `{"span", "chord_root", "chord_tip", "anhedral", "sweep", "thickness", "x"}` (span each along the wing; anhedral and leading-edge sweep in rad; `x` the root's leading edge aft of the fin tip's, of the tip chord). They droop below the fin, the class draft is theirs, and they count with the fin's volume (wm21) |
 
-The classes as set: wm7 (sportboat) white painted spars, a small moulded toe rail; wm9 (classic one-design) a spoon bow, a trunk cabin with an upright front, a tapered cockpit with wood coaming boards, a wood toe rail, bronze hardware, classic hatches, alloy spars with a round boom, straight spreaders and runners; wm10 (offshore) as 3.7.4; wm12 (40-footer) an alloy toe rail; wm16 (grand prix) a flush deck edge and black hardware; wm21 (12 Metre style) a long spoon bow, a tapered cockpit with wood coaming boards, a wood toe rail, bronze hardware, classic hatches, alloy spars with a round boom, in-line spreaders, runners and jumpers. The colour language is in each class's livery file (`data/liveries`, `data_format.md` §8).
+The classes as set: wm7 (sportboat) white painted spars, a small moulded toe rail; wm9 (classic one-design) a spoon bow, a trunk cabin with an upright front, a tapered cockpit with wood coaming boards, a wood toe rail, bronze hardware, classic hatches, alloy spars with a round boom, straight spreaders and runners; wm10 (offshore) as 3.7.4; wm12 (40-footer) an alloy toe rail; wm16 (grand prix) a flush deck edge and black hardware; wm21 (a 1980s 12 Metre) a short bow with a shallow stem and a rounded stemhead, a straight sheer falling to a low stern, a reverse transom, a winged keel with an inverted taper, a flush deck without a toe rail, a helm pit with twin wheels and a crew pit with two grinders either side of a bridge deck, big winches, alloy spars with a drooping boom, the traveller on the aft deck, in-line spreaders, runners and jumpers, and a kite hoisted at the hounds. The colour language is in each class's livery file (`data/liveries`, `data_format.md` §8).
 
 ## How the geometry is made
 
@@ -330,8 +339,9 @@ mast round the sheave of their turning block at the mast foot, then along the de
 it (`hardware.lead_path`: a span between two surface points follows the surface 2 mm above it, a span to a fitting
 runs straight and never dips into it), through the organiser at its sheave height and the clutch's jaws, to tails
 flaked on the top (wm12) or over the top's aft edge and down its aft face into the cockpit (wm7); jib tracks under
-the clew, outboard of the coachroof's foot, the traveller under the boom end with its control lines and a
-four-part mainsheet with its tail, cleats at bow and quarters. Lifelines as on a real boat of the size: the
+the clew, outboard of the coachroof's foot (beside the cockpit of a flush deck: out by the rail, clear of the well
+and the winches), the traveller under the boom end (on the aft deck behind the cockpit when a long boom ends there,
+wm21) with its control lines and a four-part mainsheet with its tail, cleats at bow and quarters. Lifelines as on a real boat of the size: the
 pushpit wraps the quarters to 0.9 s forward of the transom, the pulpit's aft legs stand 1.3 s aft of the stem, the
 stanchions only between them, evenly at most 2.1 m apart (OSR 3.14: 2.2 m), raked slightly outboard; the end legs
 of the pushpit and pulpit stand in the stanchions' line, and both tiers run fitting to fitting (upper through the
@@ -400,7 +410,7 @@ builds the game model and `Boat.write_game_glb` writes it with the shadow proxy:
 
 | | wm7 | wm12 |
 | --- | --- | --- |
-| nodes drawn without the sails | 4 (body, rudder, boom, mainsheet) | 5 (with the wheel); wm16 6 (twin wheels) |
+| nodes drawn without the sails | 4 (body, rudder, boom, mainsheet) | 5 (with the wheel); wm16 6 (twin wheels); wm21 7 (twin wheels and the pole) |
 | model triangles without the sails (full model: 72 k, 92 k) | ~51 k | ~60 k |
 
 The sidecar's `model` gives the game model's `triangles` and `surfaces` without the sails, `sail_triangles`, the

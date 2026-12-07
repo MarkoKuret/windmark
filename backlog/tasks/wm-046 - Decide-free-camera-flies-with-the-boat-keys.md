@@ -1,12 +1,13 @@
 ---
 id: WM-046
-title: 'Decide: free camera flies with the boat keys'
+title: Remove the free camera
 status: To Do
 assignee: []
 created_date: '2026-09-25 17:14'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-07 21:47'
 labels:
   - decide-later
+  - beta
 dependencies:
   - WM-016.08
 priority: low
@@ -28,4 +29,6 @@ From WM-016.05: the free camera takes over the boat keys to fly (the boat keeps 
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-08 recommendation: dedicated fly keys so the boat keys keep sailing the boat while the free camera is up.
+
+2026-12-07 owner: remove the free camera (instead of giving it its own fly keys).
 <!-- SECTION:NOTES:END -->

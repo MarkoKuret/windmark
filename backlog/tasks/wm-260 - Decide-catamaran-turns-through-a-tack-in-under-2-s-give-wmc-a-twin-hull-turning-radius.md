@@ -3,10 +3,10 @@ id: WM-260
 title: >-
   Decide: catamaran turns through a tack in under 2 s; give wmc a twin-hull
   turning radius?
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 21:27'
-updated_date: '2026-12-07 21:19'
+updated_date: '2026-12-07 21:47'
 labels:
   - decide-later
   - physics
@@ -24,4 +24,6 @@ WM-244: wmc turns about 50 deg/s at helm 0.6, so its tack takes under 2 s agains
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-07 owner: not now; keep as a task.
+
+2026-12-07 owner: not important, removed.
 <!-- SECTION:NOTES:END -->

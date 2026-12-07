@@ -4,9 +4,10 @@ title: 'Decide: spinnaker pole rest pose'
 status: To Do
 assignee: []
 created_date: '2026-09-25 15:50'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-07 21:47'
 labels:
   - decide-later
+  - beta
 dependencies:
   - WM-016.08
 priority: low
@@ -28,4 +29,6 @@ At rest the pole node points straight forward about 1 m above the deck and passe
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-08 recommendation: rest the pole along the deck (stowed, as on a real boat); it only swings out when flown.
+
+2026-12-07 owner: yes, stow the pole along the deck; it swings out only when flown.
 <!-- SECTION:NOTES:END -->

@@ -1,11 +1,11 @@
 ---
 id: WM-172
 title: 'Decide: penalty 360 deadline for heavy boats (wm21 AI fleets finish 4-6 of 10)'
-status: To Do
+status: Done
 assignee:
   - '@ai-quality'
 created_date: '2026-10-17 11:28'
-updated_date: '2026-12-06 22:53'
+updated_date: '2026-12-07 21:47'
 labels:
   - decide-later
   - ai
@@ -33,4 +33,6 @@ wm21 needs 70-120 s for a penalty 360 against the 120 s deadline, so AI boats ar
 2026-11-08 recommendation: option (a): AI starts its penalty sooner, one rule for all; yes to the smaller wm21 kite if the VPP shows it slower than wm12 in light air.
 
 2026-12-06 @ai-quality: option (a) in progress with WM-247 (measured turn, urgency from it and every pending deadline). Starting sooner alone did not help: forcing every turn urgent gave the same late DSQ (102 vs 101 of 512 boats at 6 kn) with more mark touches.
+
+2026-12-07 owner: settled: the AI starts its penalty turn sooner, one rule for all (being finished in the AI work).
 <!-- SECTION:NOTES:END -->

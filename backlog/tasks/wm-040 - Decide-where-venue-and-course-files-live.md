@@ -1,10 +1,10 @@
 ---
 id: WM-040
 title: 'Decide: where venue and course files live'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-09-25 15:52'
-updated_date: '2026-11-08 16:36'
+updated_date: '2026-12-07 21:47'
 labels:
   - decide-later
 dependencies:
@@ -28,4 +28,6 @@ Venue physics files are in data/venues/, course files in game/data/courses/<venu
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-11-08 recommendation: keep split: physics in data/venues (core reads it), courses in game/data/courses (front end).
+
+2026-12-07 owner: keep split.
 <!-- SECTION:NOTES:END -->

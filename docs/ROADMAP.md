@@ -55,7 +55,7 @@ Runs alongside phases 3 and 4; plan in `marketing/social_plan.md`, strategy in `
 - **Traction gate for the Steam page** (the owner's rule that the page waits for traction stays; the signal is now
   social, not the online prototype): two of 1,000 followers across platforms, 150 Discord members, one clip over
   50K views, weekly "where can I wishlist?" requests; plus capsule, a 30–60 s trailer and three distinct scenes.
-  Reviewed monthly, aiming for a page before Steam Racing Fest (12–19 April 2027), which lists Coming Soon games.
+  Reviewed monthly. 2026-12-07 owner: no Racing Fest target; the free beta goes out on Steam as soon as it is ready.
 - Name search closed by owner decision (2026-10-05, WM-030): no WINDMARK in the EU register; no legal gate.
 
 ## 1. Foundations
@@ -151,4 +151,4 @@ Opens when the marketing track's traction gate holds, which may be during phase 
 | 15 | America's Cup push | Open: how much effort (generic foiling class, no event marks) |
 | 16 | Front end or online first | **Decided:** front end first (phase 3), a playable race against AI, then networking (phase 4) |
 | 18 | Public build before online | **Decided 2026-12-06:** free public beta of the offline game first, online after it |
-| 17 | When marketing starts | **Proposed 2026-09-30:** social media and the Discord now, as a track alongside phases 3 and 4; the Steam page stays gated on traction, with a measurable social gate and Racing Fest (April 2027) as the target. Owner to confirm |
+| 17 | When marketing starts | **Proposed 2026-09-30:** social media and the Discord now, as a track alongside phases 3 and 4. **2026-12-07:** no Racing Fest target; release the free beta on Steam as soon as it is ready |

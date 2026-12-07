@@ -1,11 +1,11 @@
 ---
 id: WM-059
 title: 'Boats: spinnaker planform and size'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-25 20:42'
-updated_date: '2026-09-29 21:40'
+updated_date: '2026-12-07 21:20'
 labels:
   - boats
 dependencies: []
@@ -23,7 +23,7 @@ Owner after the first races (2026-09-25): the gennakers and spinnakers are far t
 <!-- AC:BEGIN -->
 - [x] #1 Kite planforms follow standard proportions; clew near the transom
 - [x] #2 wm7 and wm12 kite areas reduced to what the planform gives; data/perf regenerated
-- [ ] #3 Owner looks at the new kites and they no longer look huge
+- [x] #3 Owner looks at the new kites and they no longer look huge
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -32,4 +32,6 @@ Owner after the first races (2026-09-25): the gennakers and spinnakers are far t
 Planform rule in docs/specs/data_format.md 3.5 and tools/boatgen/README.md. Class areas now the planform's rule area rounded down to 0.5 m2: wm7 kite 60 -> 43.0, wm12 a2 150 -> 126.0, code0 82 -> 81.0. AC2: class areas done on branch kites; data/perf still to be regenerated after the feel branch merges (coordinator).
 
 2026-09-29: class areas are the planform's rule area rounded down to 0.5 m2 (wm7 kite 43.08 -> 43.0, wm12 a2 126.19 -> 126.0, code0 81.36 -> 81.0; originally 60, 150, 82). data/perf regenerated with the VPP from the class files and the boatgen sidecar: byte-identical to the committed tables and plots (already built from these areas in b880046 and later). VPP 46 tests, core ctest (-LE ai_long) 3/3 pass.
+
+2026-12-07 owner approved as is.
 <!-- SECTION:NOTES:END -->

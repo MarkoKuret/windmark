@@ -1,11 +1,11 @@
 ---
 id: WM-093
 title: 'Wind shadow: stronger blanket so covering and bad air bite'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-10-05 09:07'
-updated_date: '2026-11-08 17:47'
+updated_date: '2026-12-07 21:20'
 labels:
   - core
   - wind
@@ -24,7 +24,7 @@ Owner (2026-10-05): the blanket loss is too gentle. blanket_depth is 0.22 (0.25 
 <!-- AC:BEGIN -->
 - [x] #1 wind_shadow.md updated with the new depths and the reason
 - [x] #2 Core tests and ai_long fleet runs pass; ai.md 15 measurements recorded before and after
-- [ ] #3 Owner sails in and out of a blanket and approves
+- [x] #3 Owner sails in and out of a blanket and approves
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -37,4 +37,6 @@ DATA STEP STILL TO DO (not on this branch, tools/vpp and data/perf belong to the
 AI (ai.md 8, 15.1): threshold 0.35 x peak kept, code unchanged. Fleet runs before -> after (new perf files): ai_races 10 Intermediate 47 -> 48 of 50 finish, 0.60 -> 0.48 penalties/boat, 3.6 -> 3.0 contacts/race, bad air 2.2 -> 3.2 triggers/boat (deficit 0.145 -> 0.042 twenty s later, after 0.202 -> 0.079). 200 Intermediate races: contacts 2.65 -> 2.85/race, start contacts 0.76 -> 0.78, start penalties 0.90 -> 0.95. Expert (100) and Pro (200): contacts 2.91 -> 3.60 and 2.96 -> 3.26, before-the-gun penalties 0.74 -> 0.92 and 0.92 -> 1.16 per race; not from the guard (0.45 threshold, no reaction or no anticipation before the gun all tested, none better). Open: a boat with sails let fly casts the full shadow; a weaker shadow while luffing would ease the pre-start crowd (follow-up).
 
 2026-11-08: merged to main; perf generator constants applied and every class regenerated (bdf7d78). In the game now; owner feel test (#3) pending. Luffing-rig follow-up: WM-221.
+
+2026-12-07 owner approved as is.
 <!-- SECTION:NOTES:END -->

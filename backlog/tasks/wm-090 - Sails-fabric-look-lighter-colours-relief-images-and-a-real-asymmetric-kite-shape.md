@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-10-04 22:30'
-updated_date: '2026-10-04 22:30'
+updated_date: '2026-12-07 21:19'
 labels:
   - boats
   - visuals
@@ -45,4 +45,6 @@ Kite: planform leech 0.82, foot 0.57 of the luff, mid girth 0.88 of the foot, ed
 Cloth: sail textures rebaked with liverybake --only sails (git history: never edited by hand); white dacron, wm12 laminate #8b8e93 with #2c2d30 yarns, kites royal blue #2a62ad (livery files); roughness 0.82 / 0.55 / 0.68; plies 1.5 %, thread 12 % (30 % on laminate), panels +-1.5 %; patches 0.05 luff (0.03 kites); battens 4 with top 2 full (<10 m LOA), 5 with top 3 full (>= 10 m); creases softer and fewer. Shaders: cloth (Charlie) sheen replaces the Blinn-Phong highlight, same cost; GPU proxy baked sails 0.42 to 0.74 of the procedural (was 0.42 to 0.71). New <sail>_relief.png per sail (8-bit grey, 128 flat, +-4 mm), the normal map is made from it on every liverybake run or with --normals-from-relief; README documents painting it.
 
 Previews: game/tests/previews/sails_look_before_after.png (17 before/after pairs: the kite from the cockpit, abeam, astern and the chase quarter on both boats, backlit, close-ups, race distance), livery_*.jpg and livery_contact.png republished; boatgen downwind previews regenerated.
+
+2026-12-07 owner: try once more for realistic sail fabrics, maybe real downloaded fabric textures.
 <!-- SECTION:NOTES:END -->

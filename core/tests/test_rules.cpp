@@ -386,7 +386,14 @@ TEST_CASE("rules: rule 22") {
     rig.b[0].r = -20.0f * wm::DEG;
     bool turning = false;
     const std::uint32_t t_pen = rig.n;
-    for (int k = 0; k < 200; ++k) {
+    // Until then the turn is an ordinary bear-away and gybe: she keeps her rights (§9.3).
+    for (int k = 0; k < 140; ++k) {
+      rig.watch_step();
+      const wm::PairRecord* r = rig.rules.pair(0, 1);
+      if (r != nullptr) CHECK(r->kc_rule != RuleCode::r21_2);
+    }
+    // She bears away from the beat: the gybe comes 135° into the turn and rule 21.2 90° after it (§9.3), 11 s in.
+    for (int k = 0; k < 300; ++k) {
       rig.watch_step();
       turning = turning || rig.rules.boat(0).turning_for_penalty;
       const wm::PairRecord* r = rig.rules.pair(0, 1);
@@ -474,7 +481,7 @@ TEST_CASE("rules: penalty turns, deadline and disqualification") {
     rig.step();
     REQUIRE(rig.rules.boat(0).pending.size() == 1);
     rig.b[0].r = -20.0f * wm::DEG;
-    rig.run(9.0f);
+    rig.run(13.0f);  // past the gybe (135°) and 90° on: taking the penalty (§9.3)
     REQUIRE(rig.rules.boat(0).turning_for_penalty);
     // Boat 1 comes slowly at her bow; she stops turning to keep clear for 4 s.
     rig.b[0].r = 0.0f;

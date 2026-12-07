@@ -61,6 +61,7 @@ void Rules::save(SnapshotWriter& w) const {
     w.put_bool(s.t_started);
     w.put_f32(s.t_theta);
     w.put_f32(s.t_extreme);
+    w.put_f32(s.t_cross);
     w.put_bool(s.has_last_penalty);
     w.put_u32(s.last_penalty_tick);
     w.put_bool(s.dsq_done);
@@ -280,6 +281,7 @@ bool Rules::load(SnapshotReader& r) {
     s.t_started = r.get_bool();
     s.t_theta = r.get_f32();
     s.t_extreme = r.get_f32();
+    s.t_cross = r.get_f32();
     s.has_last_penalty = r.get_bool();
     s.last_penalty_tick = r.get_u32();
     s.dsq_done = r.get_bool();

@@ -1,6 +1,7 @@
 #include "ai/ai_polar.h"
 
 #include <cmath>
+#include <utility>
 
 #include "boat/boat.h"
 
@@ -71,6 +72,59 @@ ManCost measure(const PerfData& p, float tws, float theta, std::int32_t front, b
   return c;
 }
 
+// ai.md §7.6: a penalty 360 at a fixed helm from 20 s settled on a beam reach (starboard), luffing first, sailed with
+// the class's own boat model in a steady wind on flat water with auto-trim; the track every kPenDt in the frame of
+// the start. Gives up after 120 s (the deadline).
+AiPolar::PenTurn measure_360(const PerfData& p, float tws, float twa0, std::int32_t front, float helm,
+                             float v_frac = 1.0f) {
+  Boat b;
+  b.init(&p, 1u, 0u);
+  b.set_weather_helm(false);
+  BoatEnv env;
+  env.wind_speed = tws;
+  env.wind_speed_clean = tws;
+  env.wind_from = twa0;  // the boat heads 0 (north) with the wind on her starboard beam
+  b.reset(0.0f, 0.0f, 0.0f, p.config_for(front)->polar.at(tws, twa0), front, true, env);
+  for (std::int32_t i = 0; i < 400; ++i) {  // 20 s settled, the helm holding the heading
+    const float h = 4.0f * wrap_pi(0.0f - b.state().psi);
+    b.set_helm(clamp(h, -0.5f, 0.5f));
+    b.step(env);
+  }
+  if (v_frac < 1.0f) {
+    const BoatState s = b.state();
+    b.reset(s.pos_x, s.pos_y, s.psi, s.v * v_frac, front, true, env);
+  }
+  const float x0 = b.state().pos_x, y0 = b.state().pos_y, psi0 = b.state().psi;
+  AiPolar::PenTurn t;
+  t.helm = helm;
+  t.v0 = b.state().v;
+  float turned = 0.0f, prev = psi0, slow_t = 0.0f;
+  constexpr float kTrackRate = 0.0349065850f;  // 2°/s
+  const std::int32_t every = static_cast<std::int32_t>(AiPolar::kPenDt / DT + 0.5f);
+  constexpr std::int32_t kMax = 2400;  // 120 s
+  std::int32_t i = 0;
+  for (; i <= kMax && turned < TWO_PI; ++i) {
+    if (i % every == 0) {
+      const SinCos sc = wm_sincos(psi0);
+      const float dx = b.state().pos_x - x0, dy = b.state().pos_y - y0;
+      // Into the start frame (heading psi0 = +y): rotate by -psi0.
+      t.p.push_back({dx * sc.c - dy * sc.s, dx * sc.s + dy * sc.c});
+      t.psi.push_back(turned);
+    }
+    b.set_helm(b.state().v >= 0.0f ? helm : -helm);
+    b.step(env);
+    const float d = wrap_pi(b.state().psi - prev);
+    turned = turned + d;
+    prev = b.state().psi;
+    // The engine's turn tracker resets a turn that slows below 2°/s for more than 3 s (rules.md §9.3): such a turn
+    // does not count, however far round it gets.
+    slow_t = d < kTrackRate * DT ? slow_t + DT : 0.0f;
+    if (i > 10 && slow_t > 3.0f) break;
+  }
+  t.time = turned >= TWO_PI ? static_cast<float>(i) * DT : 120.0f;
+  return t;
+}
+
 }  // namespace
 
 AiPolar::AiPolar(const PerfData& perf) : perf_(&perf) {
@@ -121,7 +175,53 @@ AiPolar::AiPolar(const PerfData& perf) : perf_(&perf) {
   for (std::int32_t k = 0; k < kManN; ++k) {
     (void)man_at(k, true, false);
     (void)man_at(k, false, false);
+    (void)pen_at(k);
   }
+}
+
+const AiPolar::PenTurn& AiPolar::pen_at(std::int32_t k) const {
+  const std::size_t i = static_cast<std::size_t>(k);
+  if (!pen_done_[i]) {
+    const float tws = kManTws[k];
+    // Under the upwind front sail: the turn starts on a reach the boat bears away to from a beat, and a kite comes
+    // down for the turn in a breeze.
+    const std::int32_t front = best_sail(tws, theta_up(tws));
+    bool first = true;
+    for (const float h : kPenHelms) {
+      PenTurn t = measure_360(*perf_, tws, kPenTwa, front, h);
+      if (first || t.time < pen_[i].time) pen_[i] = std::move(t);
+      first = false;
+    }
+    for (std::int32_t q = 0; q < kPenSlowN; ++q)
+      pen_[i].t_slow[q] = measure_360(*perf_, tws, kPenTwa, front, pen_[i].helm, kPenSlow[q]).time;
+    pen_done_[i] = true;
+  }
+  return pen_[i];
+}
+
+const AiPolar::PenTurn& AiPolar::pen_turn(float tws) const {
+  std::int32_t k = 0;
+  while (k + 1 < kManN && kManTws[k + 1] <= tws) ++k;
+  // The nearer grid point.
+  if (k + 1 < kManN && tws - kManTws[k] > kManTws[k + 1] - tws) ++k;
+  return pen_at(k);
+}
+
+float AiPolar::pen_time(float tws, float v_frac) const {
+  // At one grid point: linear in the entry speed between the measured fractions 0.2, 0.5 and 1.
+  const auto at = [&](std::int32_t k) {
+    const PenTurn& t = pen_at(k);
+    const float f = min(v_frac, 1.0f);
+    if (f >= kPenSlow[0]) return lerp(t.t_slow[0], t.time, (f - kPenSlow[0]) / (1.0f - kPenSlow[0]));
+    if (f >= kPenSlow[1]) return lerp(t.t_slow[1], t.t_slow[0], (f - kPenSlow[1]) / (kPenSlow[0] - kPenSlow[1]));
+    // Below a fifth: towards a stall (120 s) at a tenth.
+    return lerp(120.0f, t.t_slow[1], clamp((f - 0.1f) / (kPenSlow[1] - 0.1f), 0.0f, 1.0f));
+  };
+  if (!(tws > kManTws[0])) return at(0);
+  for (std::int32_t k = 1; k < kManN; ++k) {
+    if (tws <= kManTws[k]) return lerp(at(k - 1), at(k), (tws - kManTws[k - 1]) / (kManTws[k] - kManTws[k - 1]));
+  }
+  return at(kManN - 1);
 }
 
 float AiPolar::man_at(std::int32_t k, bool tack, bool time) const {

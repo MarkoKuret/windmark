@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ai/ai_polar.h"
 #include "ai/ai_predict.h"
 #include "ai/ai_steps.h"
 
@@ -100,7 +101,8 @@ bool escape(AC& x, std::size_t j, const Track& tj, std::int32_t k0, const Track&
 // The own track of a candidate: a heading (turning at |v|/R_full), a tack (helm 0.6) or a gybe (as the helm sails it,
 // §10: |v|/R_full, at most kGybeRate; a fast boat gybes on a wide arc), or braking.
 enum class Turn : std::uint8_t { heading, tack, gybe };
-void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind, Track& out, float delay = 0.0f) {
+void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind, Track& out, float delay = 0.0f,
+               std::int32_t samples = kSamples) {
   Motion mo;
   mo.c = m.c;
   mo.psi = m.s.psi;
@@ -118,7 +120,7 @@ void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind
   const std::int32_t front = m.b.sails().front();
   p.v_target = m.b.polar_at(max(0.5f, m.tws), twa, front) * m.scale;
   p.accel = 0.5f * m.b.accel_at(max(0.5f, m.tws), twa, front);
-  predict_plan(mo, p, kSamples, out);
+  predict_plan(mo, p, samples, out);
 }
 
 struct Candidate {
@@ -212,27 +214,65 @@ bool tack_safe(AC& x, AB& a, const Me& m, float psi_new, bool gybe) {
   return true;
 }
 
-std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir_, float h, float extra) {
-  // The turn as the helm sails it: at |v| / R(h) the whole way round (a target heading 340° on, in `dir`).
-  Motion mo;
-  mo.c = m.c;
-  mo.psi = m.s.psi;
-  mo.v = max(0.0f, m.s.v);
-  mo.cur = m.cur;
-  OwnPlan p = plan_to(m, wrap_2pi(m.s.psi + dir_ * 340.0f * DEG), static_cast<std::int8_t>(dir_), false,
-                      max(0.5f, mo.v) / radius_for_helm(m.b.perf().dynamics, h));
+std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir_, float h, float extra, float t_max) {
+  // The turn as the class sails it (AiPolar's measured 360 at this wind), placed at her pose and mirrored for a turn
+  // to port. The radius law does not depend on the speed, so a slower entry sails about the same circle more slowly:
+  // the measured track stretched in time by the measured turn time from her speed over that from full speed (WM-261:
+  // a turn predicted at constant speed sees a boat coming up from astern go by, where the slowing boat is still in
+  // her way).
+  (void)h;
+  const AiPolar::PenTurn& pt = a.pol->pen_turn(m.tws);
+  const float V0 = max(0.5f, pt.v0 * m.scale);
+  const float stretch = clamp(a.pol->pen_time(m.tws, m.s.v / V0) / max(1.0f, pt.time), 0.7f, 4.0f);
+  const float T = t_max > 0.0f ? t_max : min(15.0f, pt.time * stretch);
+  const std::int32_t K = std::max(1, static_cast<std::int32_t>(T / 0.1f + 0.5f));
   static thread_local Track own;
-  predict_plan(mo, p, kSamples, own);
+  own.forget_hulls();
+  own.c.resize(static_cast<std::size_t>(K) + 1);
+  own.psi.resize(static_cast<std::size_t>(K) + 1);
+  const SinCos sc = wm_sincos(m.s.psi);
+  const Vec2 right{sc.c, -sc.s}, fwd{sc.s, sc.c};
+  const std::size_t n_meas = pt.p.size();
+  for (std::int32_t k = 0; k <= K; ++k) {
+    const float t = static_cast<float>(k) * 0.1f;
+    Vec2 q{0.0f, 0.0f};
+    float turned = 0.0f;
+    if (n_meas > 0) {
+      const float u = (t / stretch) / AiPolar::kPenDt;
+      const std::size_t i0 = std::min(static_cast<std::size_t>(u), n_meas - 1);
+      const std::size_t i1 = std::min(i0 + 1, n_meas - 1);
+      const float f = clamp(u - static_cast<float>(i0), 0.0f, 1.0f);
+      q = {lerp(pt.p[i0].x, pt.p[i1].x, f), lerp(pt.p[i0].y, pt.p[i1].y, f)};
+      turned = lerp(pt.psi[i0], pt.psi[i1], f);
+    }
+    const Vec2 w = v_add(v_scale(right, dir_ * q.x), v_scale(fwd, q.y));
+    own.c[static_cast<std::size_t>(k)] = v_add(v_add(m.c, w), v_scale(m.cur, t));
+    own.psi[static_cast<std::size_t>(k)] = wrap_2pi(m.s.psi + dir_ * turned);
+  }
   // Not into a course object either: a turn started beside a mark wedges her on it.
   if (!track_clear_of_objects(x, a, own, 0.5f)) return kTurnHitsObject;
   const std::size_t i = static_cast<std::size_t>(a.i);
   const float mg = margin(x) + extra;
+  float reach = 0.0f;
+  for (const Vec2 c : own.c) reach = max(reach, v_dist(c, m.c));
   static thread_local std::vector<std::size_t> nb;
-  neighbours(x, a, m, extra + 2.0f * radius_for_helm(m.b.perf().dynamics, h) + 12.0f * max(1.0f, m.s.v) + 2.0f * x.r_hull[i], nb);
+  neighbours(x, a, m, extra + reach + (6.0f + max(1.0f, m.s.v)) * T + 2.0f * x.r_hull[i], nb);
   static thread_local Track tj;
   for (const std::size_t j : nb) {
-    predict_ctrv(motion_of(x, j), kSamples, tj);
-    if (tracks_gap(hull(x, j), x.r_hull[j], tj, hull(x, i), x.r_hull[i], own, 0, kSamples, mg + 1.0f) < mg) {
+    // On her present motion; a turn she is making is held for 3 s at most (no boat circles for 15 s).
+    Motion mj = motion_of(x, j);
+    predict_ctrv(mj, std::min(K, 30), tj);
+    if (K > 30) {
+      mj.c = tj.c.back();
+      mj.psi = tj.psi.back();
+      mj.r = 0.0f;
+      static thread_local Track rest;
+      predict_ctrv(mj, K - 30, rest);
+      tj.forget_hulls();
+      tj.c.insert(tj.c.end(), rest.c.begin() + 1, rest.c.end());
+      tj.psi.insert(tj.psi.end(), rest.psi.begin() + 1, rest.psi.end());
+    }
+    if (tracks_gap(hull(x, j), x.r_hull[j], tj, hull(x, i), x.r_hull[i], own, 0, K, mg + 1.0f) < mg) {
       return static_cast<std::int32_t>(j);
     }
   }
@@ -545,6 +585,16 @@ bool avoid_objects_plan(AC& x, AB& a, const Me& m, std::int32_t skip_mark) {
 void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
   if (!x.race.rules_live() || m.rb.ghost) return;
   const std::size_t i = static_cast<std::size_t>(a.i);
+  // §7.2 the keep-clear horizon of the level, longer by the time this boat takes to turn 60° at her speed beyond
+  // what a 7 m sportsboat at 3 m/s takes (2.2 s), at most 6 s more: a big or slow boat turns late and slowly (wm21 at
+  // 1.5 m/s: 9 s), so she starts keeping clear sooner and looks as far ahead when she picks her way (WM-250). The
+  // speed is at least 0.6 of her polar speed on her course: a nearly stopped boat that kept clear of everyone in
+  // sight would brake and stay stopped (a wm7 lay a minute and a half at the windward mark).
+  const Dynamics& dyn = m.b.perf().dynamics;
+  const float v_turn = max(max(0.5f, m.s.v), 0.6f * polar_speed(a, m, max(std::fabs(m.twa), m.theta_up)));
+  const float t60 = reaction_time(dyn) + (PI / 3.0f) * dyn.turn_radius_full / v_turn;
+  const float h_avoid = a.P.h_avoid + clamp(t60 - 2.2f, 0.0f, 6.0f);
+  const std::int32_t K = std::max(kSamples, std::min(120, static_cast<std::int32_t>((h_avoid + 2.5f) / 0.1f)));
   std::int32_t B = -1;
   float best_ttc = 1e30f;
   bool emergency = false;
@@ -572,7 +622,7 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
     // Keeping clear (§7.2), or giving mark-room the engine says is not being given (§6.1): the same evaluation.
     const bool room_owed = p->room_giver == a.i && p->room_entitled == j && p->room_state != KcState::clear;
     if (p->kc_giver == a.i || room_owed) {
-      const bool trig = room_owed || p->kc_state != KcState::clear || p->ttc < a.P.h_avoid;
+      const bool trig = room_owed || p->kc_state != KcState::clear || p->ttc < h_avoid;
       if (trig && p->ttc < best_ttc) {
         best_ttc = p->ttc;
         B = j;
@@ -625,11 +675,11 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
       if (tr.size() < nb.size()) tr.resize(nb.size());
       std::size_t kB = nb.size();
       for (std::size_t q = 0; q < nb.size(); ++q) {
-        predict_ctrv(motion_of(x, nb[q]), kSamples, tr[q]);
+        predict_ctrv(motion_of(x, nb[q]), K, tr[q], kSamples);
         if (static_cast<std::int32_t>(nb[q]) == B) kB = q;
       }
       static thread_local Track trB;
-      if (kB == nb.size()) predict_ctrv(motion_of(x, static_cast<std::size_t>(B)), kSamples, trB);
+      if (kB == nb.size()) predict_ctrv(motion_of(x, static_cast<std::size_t>(B)), K, trB, kSamples);
       const Track& tB = kB < nb.size() ? tr[kB] : trB;
       const std::size_t jB = static_cast<std::size_t>(B);
       const float mg = margin(x);
@@ -638,6 +688,16 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
       const float vmc_ref = V_ref * wm_cos(wrap_pi(a.psi_target - brg_aim));
       const float brg_B = bearing(m.c, x.race.boat(jB).c);
       const std::vector<Vec2>& oh = hull(x, i);
+      // The helm takes the class's reaction time to turn her (boat.md §5.9: the rudder's travel and the hull's yaw
+      // lag): a big boat runs on almost a second before a turn takes hold (WM-250).
+      const float t_react = reaction_time(m.b.perf().dynamics);
+      // §7.6: a penalty turn broken off to keep clear goes on once clear, and the engine's tracker resets when she
+      // turns back more than 20° (rules.md §9.3): turning back costs.
+      auto turn_back_cost = [&](const Candidate& c) {
+        if (!a.pen_broken || c.slow) return 0.0f;
+        if (c.manoeuvre) return static_cast<float>(c.turn) * a.pen_dir < 0.0f ? 15.0f : 0.0f;
+        return wrap_pi(c.psi - m.s.psi) * a.pen_dir < -15.0f * DEG ? 15.0f : 0.0f;
+      };
       // The full evaluation of a candidate: false when it is ruled out (∞), else its cost.
       auto evaluate = [&](Candidate& c) -> bool {
         if (emergency && !c.slow) {
@@ -646,13 +706,14 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
           if (std::fabs(e) > 1.0f * DEG && sgn(e) == sgn(eb)) return false;
         }
         static thread_local Track own;
-        own_track(m, c.psi, c.turn, c.slow, !c.manoeuvre ? Turn::heading : (upwind ? Turn::tack : Turn::gybe), own);
+        own_track(m, c.psi, c.turn, c.slow, !c.manoeuvre ? Turn::heading : (upwind ? Turn::tack : Turn::gybe), own,
+                  t_react, K);
         if (!track_clear_of_objects(x, a, own)) return false;  // never into a mark or a committee boat
-        const float gB = tracks_gap(hull(x, jB), x.r_hull[jB], tB, oh, x.r_hull[i], own, 0, kSamples, 4.0f * m.L);
+        const float gB = tracks_gap(hull(x, jB), x.r_hull[jB], tB, oh, x.r_hull[i], own, 0, K, 4.0f * m.L);
         if (gB < mg) return false;
         for (std::size_t q = 0; q < nb.size(); ++q) {
           if (q == kB) continue;
-          if (tracks_gap(hull(x, nb[q]), x.r_hull[nb[q]], tr[q], oh, x.r_hull[i], own, 0, kSamples, 0.5f) <= 0.0f) {
+          if (tracks_gap(hull(x, nb[q]), x.r_hull[nb[q]], tr[q], oh, x.r_hull[i], own, 0, K, 0.5f) <= 0.0f) {
             return false;
           }
         }
@@ -673,6 +734,7 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
         if (emergency) cost = cost + 2.0f * std::fabs(wrap_pi(c.psi - x.w.boat(jB).state().psi));
         // §7.2: not onto the wrong side of the mark being rounded.
         if (rounding && !c.slow && into_rounding_mark(a, m, c.psi)) cost = cost + 30.0f;
+        cost = cost + turn_back_cost(c);
         c.cost = cost;
         return true;
       };
@@ -705,6 +767,7 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
           float lb = prox_min + 4.0f * (vmc_ref - vmc) / V_ref + (c.manoeuvre ? 3.0f : 0.0f);
           if (emergency) lb = lb + 2.0f * std::fabs(wrap_pi(c.psi - x.w.boat(jB).state().psi));
           if (rounding && !c.slow && into_rounding_mark(a, m, c.psi)) lb = lb + 30.0f;
+          lb = lb + turn_back_cost(c);
           order.push_back({lb - 1e-3f * (1.0f + std::fabs(lb)), static_cast<std::int32_t>(k)});
         }
         std::sort(order.begin(), order.end());

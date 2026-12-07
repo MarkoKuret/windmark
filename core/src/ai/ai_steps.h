@@ -34,6 +34,13 @@ Me me_of(AC& x, AB& a);
 // Decision entry (every 0.1 s): ai_course.cpp.
 void ai_decide(AC& x, AB& a);
 
+// §11 the largest helm the heading controller uses unless forced: its rudder drag at speed v is at most 0.1 m/s²
+// (luffing or bearing away), never below 0.25.
+float gentle_helm(const Dynamics& dyn, float v, bool luff);
+// The time to turn the heading by `angle` (rad, ≥ 0) as the heading controller steers it at speed v: the reaction
+// time, then |v| / R at the gentle helm (bearing away).
+float turn_seconds(const Me& m, float angle, float v);
+
 // Polar speed at |twa| with the boat's performance scale.
 float polar_speed(const AB& a, const Me& m, float twa_abs);
 inline float heading_for(float twd, float twa) { return wrap_2pi(twd - twa); }
@@ -63,8 +70,9 @@ void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool tri
 // Sail to a point: beat on laylines when it is upwind, else straight (current corrected).
 void sail_to_point(AC& x, AB& a, const Me& m, Vec2 p);
 
-// §7.6 penalty turns: true while a turn owns the helm (ai_course.cpp).
-bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg);
+// §7.6 penalty turns: true while a turn owns the helm (ai_course.cpp). When it waits for speed, `pen_build` is set
+// and the caller sails a reach.
+bool penalty_turns(AC& x, AB& a, const Me& m);
 
 // Start (§5): ai_start.cpp.
 void free_sailing(AC& x, AB& a, const Me& m);
@@ -74,8 +82,9 @@ void prestart(AC& x, AB& a, const Me& m);
 void after_gun(AC& x, AB& a, const Me& m);
 void hover(AC& x, AB& a, const Me& m, Vec2 S, bool may_loop);
 // Race time to reach `spot` from the present state along ψ_app (§5.5).
-float time_to_spot(const Me& m, Vec2 spot);
-float time_to_spot_go(const Me& m, Vec2 spot);
+// `beat_extra` ≥ 0: the spot is out of reach on starboard and she beats up to it, with that much time for her tacks.
+float time_to_spot(const Me& m, Vec2 spot, float beat_extra = -1.0f);
+float time_to_spot_go(const Me& m, Vec2 spot, float beat_extra = -1.0f);
 
 // Rules (§7): ai_rules.cpp.
 // §7.3: false if the manoeuvre onto `psi_new` would leave a boat within 5 L without escape or tacks into the path
@@ -91,10 +100,11 @@ bool holding_course(AC& x, AB& a, const Me& m);
 // the heading for one.
 bool avoid_objects(AC& x, AB& a, const Me& m, std::int32_t skip_mark);
 // §7.6 a penalty turn in direction `dir` (+1 clockwise) at helm `h`: the first boat whose hull comes within the rules'
-// margin plus `extra` of the turning hull over the next 6 s (each boat on her present motion), -1 when none does.
-// kTurnHitsObject when the turning hull would come within 0.5 m of a course object.
+// margin plus `extra` of the turning hull over the turn's first `t_max` seconds (0: the whole turn, at most 15 s; the
+// own hull on the class's measured 360 slowed to her speed, each other boat on her present motion), -1 when none
+// does. kTurnHitsObject when the turning hull would come within 0.5 m of a course object.
 inline constexpr std::int32_t kTurnHitsObject = -2;
-std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir, float h, float extra);
+std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir, float h, float extra, float t_max);
 // §6.5 pinned on an object: the escape, when it runs (ai_course.cpp).
 void pinned_escape(AC& x, AB& a, const Me& m);
 // §4.6 land, obstacles and the race area: true (and the escape set) when the boat must turn away.

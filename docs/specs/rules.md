@@ -227,7 +227,7 @@ code. The first matching line wins:
 | --- | --- | --- | --- |
 | 1 | One boat is a ghost or not racing | nobody (the ghost cannot interact, rule 23.1; `race.md` §6.3) | — |
 | 2 | After the start signal, one boat is returning to start (OCS, OCS-I, or sailing towards the pre-start side to start) and the other is not | the returning boat, until she is completely on the pre-start side | 21.1 |
-| 3 | One boat is taking a penalty turn (§9.3) and the other is not | the boat taking the penalty | 21.2 |
+| 3 | One boat is taking a penalty (her penalty turn clearly under way, §9.3) and the other is not | the boat taking the penalty | 21.2 |
 | 4 | One boat is tacking (§3.4) and the other is not | the tacking boat | 13 |
 | 5 | Both are tacking | the one on the other's port side; if neither is on the other's port side, the one astern (the one whose reference point is behind along the mean heading) | 13 |
 | 6 | Opposite tacks | the port-tack boat | 10 |
@@ -645,9 +645,10 @@ Windmark turn tracker, per boat with a pending penalty:
 - **Turning**: the tracker integrates the heading change `Θ += wrap_pi(ψ − ψ_prev)` while the boat keeps turning in one
   direction: `|r| ≥ 2°/s` in that direction. A turn **starts** when that has held for 0.5 s; a pause (`|r| < 2°/s`) of
   more than 3 s, or a reversal of more than 20° from the extreme reached, **resets** the turn (Θ = 0).
-- **Pausing to keep clear** is not a reset: while the boat is the give-way boat under rule 21.2 towards a boat whose
-  pair is in `Warning` or `Breach` (§3.5) on the previous tick, the pause timer does not run (an interruption only as
-  long as needed to keep clear is still prompt). The turn goes on counting when she turns again.
+- **Pausing to keep clear** is not a reset: while the boat is a give-way boat (under rule 21.2, or under any rule
+  before her turn is clearly under way, below) towards a boat whose pair is in `Warning` or `Breach` (§3.5) on the
+  previous tick, the pause timer does not run (an interruption only as long as needed to keep clear is still
+  prompt). The turn goes on counting when she turns again.
 - It counts **tacks** (passing head to wind: `twa` changes sign with `|twa| < 90°`) and **gybes** (`twa` changes sign
   with `|twa| > 90°`) that happen during the turn in the turn's direction.
 - **Done** when `|Θ| ≥ 350°` with at least one tack and one gybe (the 10° margin absorbs wind shifts during the turn;
@@ -665,7 +666,16 @@ Windmark turn tracker, per boat with a pending penalty:
   penalty, a cancelled penalty and the 21.2 keep-clear pause are not resets.
 - **Before the start**: a penalty from a pre-start incident may be taken before the start signal.
 - **Finishing**: a boat with a pending penalty cannot finish (`race.md` §6.1).
-- While the tracker has a turn in progress the boat is **taking a penalty** for rule 21.2 (§4 row 3).
+- The boat is **taking a penalty** for rule 21.2 (§4 row 3) once her turn is clearly under way: the tracker has a
+  turn in progress and, after the turn's first tack or gybe, it has gone on `turn_clear_under_way` = 90° further in
+  the same direction (past head to wind, or past dead downwind, and on beyond where a tack, a gybe or a rounding
+  ends). A tack, a gybe, a rounding or a bear-away made while a penalty is pending is therefore an ordinary
+  manoeuvre: she keeps her rights (the owner's decision of 2026-12-07, WM-248: before it, every such turn of a boat
+  with a penalty pending made her the give-way boat at once, and 168 of 172 rule 21.2 penalties in an AI sweep came
+  from tacks, roundings and avoiding turns, not from penalty turns), though the tracker already counts the turn and
+  a rounding may still be part of a penalty turn. From a beat a penalty turn luffing first is taking the penalty
+  about 130° in; one bearing away first, about 225° in. Until then she is protected and bound by the ordinary rules
+  (while tacking, rule 13).
 - When the turn is done, the oldest pending penalty is removed (event `PenaltyServed`).
 
 ### 9.4 Deadline: 120 s from the incident
@@ -797,6 +807,7 @@ Rule codes in events are strings: `"10"`, `"11"`, `"12"`, `"13"`, `"14"`, `"15"`
 | incident close | 5 s clear | §9.1 |
 | per-boat penalty spacing | 3 s | §9.1 |
 | turn tracker | 2°/s, start 0.5 s, pause 3 s (not while keeping clear), reversal 20°, 350° | §9.3 |
+| `turn_clear_under_way` (taking a penalty, rule 21.2) | 90° past the turn's first tack or gybe | §9.3 |
 | `T_serve` | 120 s from the incident, fleet and match (match: only with two pending) | §9.4, §9.6 |
 | rule 18.2(d) tack window | 3 s | §7.3 |
 | `dsq_pending`, `dsq_total` | 3, 6 | §9.5 |
@@ -867,7 +878,8 @@ list  boats, per boat, engine state:
   int32 cc_run; int8 cc_run_dir; bool cc_active, cc_started_now; int8 cc_dir; uint32 cc_back; int32 cc_calm
   list<float> psi_hist, v_hist  (the last 42 headings and speeds, newest last)
   float above_time; bool above
-  int8 t_dir; int32 t_run, t_pause, t_tacks, t_gybes; bool t_started; float t_theta, t_extreme
+  int8 t_dir; int32 t_run, t_pause, t_tacks, t_gybes; bool t_started; float t_theta, t_extreme, t_cross
+  (t_cross: the turn's progress along its direction at its first tack or gybe, −1 before it)
   bool has_last_penalty; uint32 last_penalty_tick; bool dsq_done
 
   per course mark: list<uint8> in_zone, list<uint8> stbd_since_zone, list<uint32> zone_enter, list<float> dmin

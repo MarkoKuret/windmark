@@ -9,8 +9,6 @@ namespace wm::ai_detail {
 
 namespace {
 
-constexpr float kPenaltyHelm = 0.8f;  // §7.6
-
 // §4.3: the class's measured tack (gybe) at this wind (AiPolar, §3.1): how long it takes, and what it costs in seconds
 // of VMG.
 float t_manoeuvre(const AB& a, const Me& m, bool tack) { return a.pol->man_time(m.tws, tack); }
@@ -273,8 +271,30 @@ Vec2 finish_aim(AC& x, AB& a, const Me& m) {
   return v_add(A, v_scale(AB_, u0));
 }
 
-// §7.6 penalty turns. True while the turn owns the helm.
-float penalty_helm(const Me& m) { return m.tws < 9.0f * KNOT ? 0.6f : kPenaltyHelm; }
+// §7.6 penalty turns. True while the turn owns the helm. The helm is the class's own: the one of its measured 360
+// at this wind (AiPolar), the fastest of 0.6, 0.8 and full.
+float penalty_helm(const AB& a, const Me& m) { return a.pol->pen_turn(m.tws).helm; }
+
+// §7.6 the time to build speed on a reach (the penalty turn's entry, 90°) from her present speed to `v_to`, with the
+// class's own acceleration law (boat.md §5.8: from rest the rate blends from accel_rest to accel at half the target
+// speed), in steps of 0.5 s, at most 60 s.
+float build_time(const AB& a, const Me& m, float v_to) {
+  const float tws = max(0.5f, m.tws);
+  const float th = AiPolar::kPenTwa;
+  const std::int32_t front = a.pol->best_sail(tws, a.pol->theta_up(tws));
+  const ConfigPerf* cp = m.b.perf().config_for(front);
+  const float V = m.b.polar_at(tws, th, front) * m.scale;
+  const float acc = m.b.accel_at(tws, th, front);
+  const float acc_rest = cp != nullptr && cp->accel_rest.present ? cp->accel_rest.table.at(tws, th) : acc;
+  float v = max(0.0f, m.s.v), t = 0.0f;
+  while (v < v_to && v < V && t < 60.0f) {
+    const float vb = 0.5f * V;
+    const float aa = v < vb ? acc_rest + (acc - acc_rest) * (v / vb) : acc;
+    v = v + max(aa, 0.002f) * 0.5f;
+    t = t + 0.5f;
+  }
+  return t;
+}
 
 // The zone of mark k measured from the mark (rules.md §7.1): the race's zone length plus the mark's radius.
 float zone_radius(AC& x, const Me& m, std::int32_t k) {
@@ -350,10 +370,11 @@ bool into_rounding_mark(const AB& a, const Me& m, float psi) {
          v_len(to_m) < a.round_rho + 3.0f * m.L;
 }
 
-bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
+bool penalty_turns(AC& x, AB& a, const Me& m) {
   const BoatRules& br = m.br;
   a.dbg.pen_wait = 0;
   a.pen_prepare = false;
+  a.pen_build = false;
   const std::int32_t held_block = a.pen_block;  // the last clear-water check's (checked twice a second)
   a.pen_block = -1;
   a.pen_zone = false;
@@ -364,12 +385,14 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
   };
   if (br.pending.empty() || !x.race.rules_live()) {
     if (a.pen_on) stop();
+    a.pen_broken = false;
     return false;
   }
   // Entry penalties of a match race are taken after the gun (rules.md §9.6).
   const RuleCode r0 = br.pending.front().rule;
   if ((r0 == RuleCode::c_prep || r0 == RuleCode::c_entry) && !x.race.after_gun(x.n)) return false;
-  const float R = radius_for_helm(m.b.perf().dynamics, penalty_helm(m));
+  const float h_pen = penalty_helm(a, m);
+  const float R = radius_for_helm(m.b.perf().dynamics, h_pen);
   const std::int32_t next = m.rb.started ? m.rb.next : 0;
   // A turn counts anywhere in a fleet race; only a match race keeps it out of the zones (rules.md §9.3).
   const bool zones = x.race.race_type() == RaceType::match;
@@ -379,36 +402,48 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
     a.pen_prepare = true;
     return false;
   }
-  if (a.pen_on) {
-    if (br.served > a.pen_served0) {
-      stop();
-      return false;
-    }
-    const float t = x.now - a.pen_t0;
-    // A boat taking a penalty keeps clear of all others (rule 21.2): when the engine sees one coming into her
-    // (keep-clear warning or breach, or contact within 2 s), she breaks the turn off and the keeping clear of §7.2
-    // takes over; the turn starts again from the top once it is clear (a big boat's turn lasts 30 to 50 s, longer
-    // than any check before it can see).
+  // A boat taking a penalty keeps clear of all others (rule 21.2): the engine sees one coming into her (keep-clear
+  // warning or breach, or contact within 2 s).
+  auto kc_threat = [&]() {
     for (const PairRecord* p : x.pairs_of[static_cast<std::size_t>(a.i)]) {
       const std::int32_t j = p->i == a.i ? p->j : p->i;
       if (p->kc_giver == a.i && x.race.racing(static_cast<std::size_t>(j)) &&
           (p->kc_state != KcState::clear || p->ttc < 2.0f)) {
-        stop();
-        return false;
+        return true;
       }
+    }
+    return false;
+  };
+  auto turn_on = [&](float d) {
+    a.helm_fixed = (m.s.v < 0.0f ? -d : d) * h_pen;
+    a.forced = true;
+    a.tactic = AiTactic::PenaltyTurn;
+    a.man = Man::penalty;
+  };
+  if (a.pen_on) {
+    if (br.served > a.pen_served0) {
+      stop();
+      a.pen_broken = false;
+      return false;
+    }
+    const float t = x.now - a.pen_t0;
+    // Rule 21.2: she breaks the turn off and the keeping clear of §7.2 takes over, holding her heading rather than
+    // turning back (rules_overlay): the engine's tracker does not reset while she keeps clear (rules.md §9.3), and
+    // the turn goes on the same way once the threat has gone.
+    if (kc_threat()) {
+      stop();
+      a.pen_broken = true;
+      return false;
     }
     // In irons: stopped for 4 s. Give up this turn, build speed and start again.
     a.pen_stall_t = m.s.v < 0.3f ? a.pen_stall_t + 2.0f * DT : 0.0f;
-    if (a.pen_stall_t > 4.0f || t > 90.0f ||
+    if (a.pen_stall_t > 4.0f || t > 120.0f ||
         (zones && (near_zone(x, m, next, -0.5f * m.L) || near_zone(x, m, m.rb.last_rounded, -0.5f * m.L)))) {
       stop();
       a.low_until = x.now + 5.0f;
       return false;
     }
-    a.helm_fixed = (m.s.v < 0.0f ? -a.pen_dir : a.pen_dir) * penalty_helm(m);
-    a.forced = true;
-    a.tactic = AiTactic::PenaltyTurn;
-    a.man = Man::penalty;
+    turn_on(a.pen_dir);
     // Downwind sail down first in a breeze.
     if (m.tws > 10.0f * KNOT && m.b.sails().spinnaker_flying() && !m.b.sails().busy()) x.w.drop_front(a.i);
     return true;
@@ -419,11 +454,34 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
     return false;
   };
   if (a.man != Man::straight) return why(kPenManoeuvre);
-  // Direction: on a beat or a reach luff into a tack, on a run bear away into a gybe. In a match race the turn only
-  // counts outside the zones of the next mark and the last one rounded: stay clear of them by the turn's diameter,
-  // turning the other way if only that keeps the turn out of them. In a fleet race either way counts: the other way
-  // when only that one is clear of the boats around.
-  float dir_ = leg == Leg::run ? -m.tack : m.tack;
+  // A turn broken off to keep clear (rule 21.2) that the engine still counts: on with it the same way as soon as the
+  // threat has gone, before the tracker's 3 s pause runs out (rules.md §9.3); only a boat in the way of the next few
+  // seconds of the turn holds it back.
+  const float done = br.turn_progress;
+  if (a.pen_broken && (std::fabs(done) < 20.0f * DEG || (done > 0.0f ? 1.0f : -1.0f) != a.pen_dir)) a.pen_broken = false;
+  if (a.pen_broken && !kc_threat() && m.s.v > 0.3f) {
+    const float d = a.pen_dir;
+    if (((x.n + static_cast<std::uint32_t>(a.i)) % 2u) == 0u &&
+        penalty_turn_blocked(x, a, m, d, h_pen, 0.0f, 3.0f) == -1) {
+      a.pen_on = true;
+      a.pen_t0 = x.now;
+      a.pen_stall_t = 0.0f;
+      a.pen_served0 = br.served;
+      a.pen_dir = d;
+      a.pen_broken = false;
+      turn_on(d);
+      return true;
+    }
+    return why(kPenBoat);
+  }
+  // Direction: luff into a tack (turn towards the wind) from a beat or a reach, where the turn keeps its way through
+  // the wind; from a run, bear away into a gybe (she comes up to a reach first unless short of time, below). In a
+  // match race the turn only counts outside the zones of the next mark and the last one rounded: stay clear of them by
+  // the turn's diameter, turning the other way if only that keeps the turn out of them. In a fleet race either way
+  // counts: the other way when only that one is clear of the boats around.
+  const float twa_abs = std::fabs(m.twa);
+  const bool running = twa_abs > 110.0f * DEG;
+  float dir_ = running ? -m.tack : m.tack;
   if (zones) {
     if (!turn_clear_of_zones(x, m, next, dir_, R)) dir_ = -dir_;
     if (!turn_clear_of_zones(x, m, next, dir_, R)) {
@@ -431,22 +489,45 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
       return why(kPenZone);
     }
   }
-  // Urgent once the time left to the deadline (the turn must be completed by then, rules.md §9.4) is short against
-  // the turn's own length: a circle at the turn's helm, 2πR at the present speed, twice over for the speed it loses
-  // and the boats in the way, and never later than 45 s before it. A small keelboat's turn takes 10 to 15 s; a big
-  // one's 30 to 50 s, so she gets on with it sooner. Then only the zones, a minimum of way and an immediate collision
-  // risk hold it back.
-  const float V = polar_speed(a, m, std::fabs(m.twa));
-  const float t_turn = TWO_PI * R / max(0.7f * V, 1.0f);  // at the speed she turns with, not a slow moment's
-  const bool urgent = br.deadline_s >= 0.0f && br.deadline_s < max(45.0f, 2.0f * t_turn + 10.0f);
-  // Never from rest: a turn started without way stalls head to wind.
-  if (m.s.v < 0.4f * V || (m.s.v < 0.75f * V && x.now < a.low_until + 8.0f)) return why(kPenSlow);
+  // The class's measured 360 at this wind (AiPolar: from a beam reach, at its own helm, at full speed and from half
+  // and a fifth of it): how long the turn takes from her present speed, and how long building speed on a reach to
+  // 0.85 of the measured entry speed and then turning takes. She builds speed first when that is quicker by more
+  // than 2 s: a turn started slow takes much longer (wm21 in 6 kn: 40 s from full speed, 86 s from a fifth of it),
+  // while a heavy boat gathers way slowly (WM-247). From a run, where the turn is slow, she comes up to a reach
+  // first. Urgent once the time left to the deadline (the turn must be completed by then, rules.md §9.4) is short
+  // against the quicker of the two, with a margin for the boats in the way; then only the zones, a minimum of way and
+  // an immediate collision risk hold it back. With barely that time left she turns from whatever course.
+  const AiPolar::PenTurn& pt = a.pol->pen_turn(m.tws);
+  const float V0 = max(0.5f, pt.v0 * m.scale);
+  const float t_now = a.pol->pen_time(m.tws, m.s.v / V0);
+  const float t_built = build_time(a, m, 0.85f * V0) + a.pol->pen_time(m.tws, 0.85f);
+  const float t_best = min(t_now, t_built);
+  // With several penalties pending, each has its own deadline and they are taken one after the other: the k-th
+  // (from 0) is done k + 1 turns from now at the earliest, so the slack is the least over them of the time left less
+  // that many turns (a second penalty often comes seconds after the first, and waited for in turn it ran out).
+  float slack = 1e9f;
+  if (br.deadline_s >= 0.0f) {
+    slack = br.deadline_s - t_best;
+    const float t_serve = x.rules.params().t_serve;
+    const std::size_t base = x.race.race_type() == RaceType::match ? 1u : 0u;
+    for (std::size_t k = base + 1; k < br.pending.size(); ++k) {
+      const float left = static_cast<float>(br.pending[k].tick) * DT + t_serve - static_cast<float>(x.n) * DT;
+      slack = min(slack, left - static_cast<float>(k - base + 1) * t_best);
+    }
+  }
+  const bool urgent = slack < t_best + 10.0f;
+  const bool last_chance = slack < 5.0f;
+  if (!last_chance && (running || t_built + 2.0f < t_now)) {
+    a.pen_build = true;
+    return why(running ? kPenSlow : kPenSlow2);
+  }
   // The first boat in the way of a turn in direction d (urgent: inside its circle soon; else also within 3 L ahead).
   const Vec2 f = dir(m.s.psi);
   auto blocked_by = [&](float d) -> std::int32_t {
-    // The turn's own track against the boats around over its first 6 s, with half a length to spare unless urgent
-    // (a boat across the circle has gone by the time she gets there; the whole circle clear of a fleet of big boats
-    // rarely comes in time). Not urgent, nobody within 3 L ahead either.
+    // The turn's own track (the measured 360, slowed in proportion to her speed) against the boats around over its
+    // first seconds, with half a length to spare unless urgent (a boat across the circle has gone by the time she
+    // gets there; the whole circle clear of a fleet of big boats rarely comes in time). Not urgent, nobody within
+    // 3 L ahead either.
     if (!urgent) {
       for (std::size_t j = 0; j < x.w.boat_count(); ++j) {
         if (static_cast<std::int32_t>(j) == a.i || !x.race.racing(j)) continue;
@@ -456,11 +537,10 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
         }
       }
     }
-    return penalty_turn_blocked(x, a, m, d, penalty_helm(m), urgent ? 0.0f : 0.5f * m.L);
+    return penalty_turn_blocked(x, a, m, d, h_pen, urgent ? 0.0f : 0.5f * m.L, 0.0f);
   };
   if (!urgent) {
     if (x.now < a.low_until) return why(kPenLow);
-    if (m.s.v < 0.75f * V) return why(kPenSlow2);
     // Match race: not so close to the next zone that the turn could not be completed before it (about 20 s of
     // sailing).
     if (zones && next > 0 && next < static_cast<std::int32_t>(x.course.steps.size()) - 1 &&
@@ -482,16 +562,12 @@ bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg) {
     a.pen_block = blk >= 0 ? blk : -1;
     return why(urgent ? kPenUrgentBoat : kPenBoat);
   }
-  // Start: on a beat or a reach luff into a tack, on a run bear away into a gybe.
   a.pen_on = true;
   a.pen_t0 = x.now;
   a.pen_stall_t = 0.0f;
   a.pen_served0 = br.served;
   a.pen_dir = dir_;
-  a.helm_fixed = (m.s.v < 0.0f ? -a.pen_dir : a.pen_dir) * penalty_helm(m);
-  a.forced = true;
-  a.tactic = AiTactic::PenaltyTurn;
-  a.man = Man::penalty;
+  turn_on(dir_);
   return true;
 }
 
@@ -1015,13 +1091,15 @@ void sail_to_point(AC& x, AB& a, const Me& m, Vec2 p) {
   float psi = cog_heading_for(a, m, brg);
   const float twa = wrap_pi(m.twd - psi);
   if (std::fabs(twa) < m.theta_up) psi = heading_for(m.twd, sgn(twa) * m.theta_up);
-  // The other tack through the wind: racing with way on, a tack (§4.2: a boat past the layline on a reach tacks, it
-  // does not loop or turn through the wind on the helm alone); otherwise, before the start, slow or finished, go the
+  // The other tack through the wind: racing or before the gun, with way on, a tack (§4.2: a boat past the layline
+  // on a reach tacks, it does not loop or turn through the wind on the helm alone; §5.4: a big boat's loop through a
+  // gybe takes half a minute and carries her 100 m to leeward); otherwise (slow, returning to start, finished) go the
   // other way round (through a gybe), never through the wind.
   const float e = wrap_pi(psi - m.s.psi);
   const float twa_mid = wrap_pi(m.twd - (m.s.psi + 0.5f * e));
   if (sgn(twa) != m.tack && std::fabs(twa_mid) < HALF_PI && a.man == Man::straight) {
-    const bool racing_now = m.rb.started && !m.rb.finished && !m.rb.ocs && !m.rb.ocs_i;
+    const bool racing_now =
+        !m.rb.finished && !m.rb.ocs && !m.rb.ocs_i && (m.rb.started || !x.race.after_gun(x.n));
     if (racing_now && m.s.v >= 0.6f * polar_speed(a, m, std::fabs(m.twa)) &&
         request_tack(x, a, m, AiTactic::Layline, true)) {
       return;
@@ -1069,7 +1147,7 @@ void racing(AC& x, AB& a, const Me& m) {
   }
   a.leg = leg;
 
-  if (penalty_turns(x, a, m, leg)) return;
+  if (penalty_turns(x, a, m)) return;
   if (a.man == Man::penalty) a.man = Man::straight;
   if (penalty_room(x, a, m, next)) return;
 
@@ -1103,6 +1181,16 @@ void racing(AC& x, AB& a, const Me& m) {
       beat_run(x, a, m, R, leg == Leg::beat, a.P.m_lay, true);
     }
     sails(x, a, m, false, t, leg);
+  }
+  // A penalty waiting for speed (§7.6): a reach to build it, bearing away from a beat to 80° or coming up from a run
+  // to 100°, unless rounding a mark.
+  if (a.pen_build && a.man == Man::straight && a.tactic != AiTactic::Rounding) {
+    const float tw = std::fabs(m.twa);
+    if (tw < 75.0f * DEG || tw > 110.0f * DEG) {
+      a.psi_target = heading_for(m.twd, m.tack * (tw < 75.0f * DEG ? 80.0f : 100.0f) * DEG);
+      a.turn_dir = 0;
+    }
+    a.tactic = AiTactic::PenaltyTurn;
   }
   // A penalty waiting for clear water: up to 15° away from the boat in the way (not above close-hauled).
   if (a.pen_prepare && a.pen_block >= 0 && a.man == Man::straight && a.tactic != AiTactic::Rounding) {
@@ -1282,15 +1370,15 @@ void ai_decide(AC& x, AB& a) {
   } else if (!m.rb.started && !m.rb.ocs_scored) {
     // A pre-start penalty is taken before the start when clear (rules.md §9.3), not in the last 20 s.
     if ((x.t_race < -20.0f || x.race.after_gun(x.n) || a.pen_on)) {
-      if (penalty_turns(x, a, m, std::fabs(m.twa) > HALF_PI ? Leg::run : Leg::beat)) {
+      if (penalty_turns(x, a, m)) {
         rules_overlay(x, a, m, m.c);
         return;
       }
       if (a.pen_prepare && !x.race.after_gun(x.n)) {
-        // Speed and clear water for the turn: a broad reach on starboard away from the line, sails in.
+        // Speed and clear water for the turn: a broad reach (100°) on her present tack, away from the line, sails in
+        // (not round onto starboard: a big boat's loop through a gybe loses the way the turn needs).
         a.tactic = AiTactic::PenaltyTurn;
-        a.psi_target = heading_for(m.twd, 110.0f * DEG);
-        if (m.tack < 0.0f && std::fabs(m.twa) < HALF_PI) a.turn_dir = 1;
+        a.psi_target = heading_for(m.twd, (m.tack != 0.0f ? m.tack : 1.0f) * 100.0f * DEG);
         const bool obj_turn = avoid_objects(x, a, m, -1);
         if (!land_check(x, a, m)) rules_overlay(x, a, m, m.c, obj_turn);
         return;

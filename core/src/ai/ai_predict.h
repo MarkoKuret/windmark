@@ -24,8 +24,9 @@ struct Track {
   mutable const Vec2* body = nullptr;
 };
 
-// A boat on its current motion (rules.md §3.1).
-void predict_ctrv(const Motion& m, std::int32_t samples, Track& out);
+// A boat on its current motion (rules.md §3.1). `turn_samples` ≥ 0: her turn rate is held for that many samples,
+// then she goes straight (no boat circles for ten seconds).
+void predict_ctrv(const Motion& m, std::int32_t samples, Track& out, std::int32_t turn_samples = -1);
 
 // Own boat turning at |v| / turn_radius_full to `psi_to` (the shorter way, or in `dir` if non-zero), then straight.
 // `slow`: sails let fly, the speed decays with the deceleration law. Inside the no-go zone of `twd` (|twa| < 30°)

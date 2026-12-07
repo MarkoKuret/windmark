@@ -57,6 +57,7 @@ struct RulesParams {
   float penalty_spacing = 3.0f;  // s
   float turn_rate_min = 2.0f * DEG, turn_start = 0.5f, turn_pause = 3.0f, turn_reversal = 20.0f * DEG;
   float turn_one = 350.0f * DEG;
+  float turn_clear_under_way = 1.57079633f;  // rad past the turn's first tack or gybe: taking a penalty (§9.3)
   float t_serve = 120.0f;        // s from the incident (§9.4, §9.6)
   float r182d_tack = 3.0f;       // s, 18.2(d) overlap obtained by tacking (§7.3)
   std::int32_t dsq_pending = 3, dsq_total = 6;
@@ -237,6 +238,7 @@ class Rules {
     std::int32_t t_run = 0, t_pause = 0, t_tacks = 0, t_gybes = 0;
     bool t_started = false;
     float t_theta = 0.0f, t_extreme = 0.0f;
+    float t_cross = -1.0f;  // the turn's progress (along its direction) at its first tack or gybe; < 0: none yet
     // penalties (§9)
     bool has_last_penalty = false;
     std::uint32_t last_penalty_tick = 0;
@@ -382,7 +384,8 @@ class Rules {
   std::vector<RulesEvent> events_;
   std::vector<std::pair<std::int32_t, DsqReason>> dsq_;
   std::vector<RulesBoatInput> in_;  // this tick's inputs (for the geometry helpers)
-  std::vector<std::uint8_t> keep_clear_;  // per boat: give-way under 21.2 in Warning or Breach last tick (§9.3)
+  std::vector<std::uint8_t> keep_clear_;  // per boat: a give-way boat in Warning or Breach last tick (§9.3)
+  bool taking_penalty(std::size_t i) const;  // §9.3: her penalty turn is clearly under way (rule 21.2)
   std::uint32_t n_ = 0;
   bool match_ = false;
   float zone_lengths_ = 3.0f;

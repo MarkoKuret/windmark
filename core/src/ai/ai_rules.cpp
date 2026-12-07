@@ -587,9 +587,12 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
   const std::size_t i = static_cast<std::size_t>(a.i);
   // §7.2 the keep-clear horizon of the level, longer by the time this boat takes to turn 60° at her speed beyond
   // what a 7 m sportsboat at 3 m/s takes (2.2 s), at most 6 s more: a big or slow boat turns late and slowly (wm21 at
-  // 1.5 m/s: 9 s), so she starts keeping clear sooner and looks as far ahead when she picks her way (WM-250).
+  // 1.5 m/s: 9 s), so she starts keeping clear sooner and looks as far ahead when she picks her way (WM-250). The
+  // speed is at least 0.6 of her polar speed on her course: a nearly stopped boat that kept clear of everyone in
+  // sight would brake and stay stopped (a wm7 lay a minute and a half at the windward mark).
   const Dynamics& dyn = m.b.perf().dynamics;
-  const float t60 = reaction_time(dyn) + (PI / 3.0f) * dyn.turn_radius_full / max(0.5f, m.s.v);
+  const float v_turn = max(max(0.5f, m.s.v), 0.6f * polar_speed(a, m, max(std::fabs(m.twa), m.theta_up)));
+  const float t60 = reaction_time(dyn) + (PI / 3.0f) * dyn.turn_radius_full / v_turn;
   const float h_avoid = a.P.h_avoid + clamp(t60 - 2.2f, 0.0f, 6.0f);
   const std::int32_t K = std::max(kSamples, std::min(120, static_cast<std::int32_t>((h_avoid + 2.5f) / 0.1f)));
   std::int32_t B = -1;

@@ -543,8 +543,9 @@ right of way; it trusts the engine, which is the same verdict that will penalise
 
 Trigger: state `Warning` or `Breach`, or `ttc < H` with `H = H_avoid + clamp(t_60 − 2.2 s, 0, 6 s)`: the level's
 horizon (§13) plus the time this boat takes to turn 60° at her speed beyond what a 7 m sportsboat at 3 m/s takes,
-`t_60 = t_react + (π/3)·turn_radius_full / max(|v|, 0.5)` (`t_react` the class's reaction time, yaw lag and helm
-travel). A big or slow boat turns late and slowly (wm21 at 1.5 m/s: 9 s), so she starts keeping clear sooner
+`t_60 = t_react + (π/3)·turn_radius_full / v_t` (`t_react` the class's reaction time, yaw lag and helm travel;
+`v_t = max(|v|, 0.5 m/s, 0.6·V)`, `V` the polar speed on her course, not below close-hauled: a nearly stopped boat
+that kept clear of everyone in sight would brake and stay stopped). A big or slow boat turns late and slowly (wm21 at 1.5 m/s: 9 s), so she starts keeping clear sooner
 (WM-250). The same evaluation runs for a boat that owes B
 mark-room while the pair's room state is `Warning` or `Breach` (§6.1), and not towards a boat that owes the AI
 mark-room (§6.1).

@@ -55,13 +55,12 @@ keys become the boat's commands, and the accessibility options. The boat command
 | `drop_front` | button | `drop_front()` |
 | `hail` | button | online only: hail for room to tack, or answer "you tack" to a hail (`rules.md` §7.9, `hud.md` §11) |
 | `protest` | button | online only: protest while the protest prompt shows (`rules.md` §10) |
-| `camera_next`, `camera_chase`, `camera_onboard`, `camera_aerial`, `camera_free` | button | `cameras.md` §6 |
-| `camera_orbit` | 2 axes / 4 buttons | orbit or look (`cameras.md` §2–§5) |
+| `camera_next`, `camera_chase`, `camera_onboard`, `camera_aerial` | button | `cameras.md` §6 |
+| `camera_orbit` | 2 axes / 4 buttons | orbit or look (`cameras.md` §2–§4) |
 | `camera_zoom_in`, `camera_zoom_out` | button / wheel / trackpad | zoom; a trackpad's two-finger scroll and pinch zoom too (§3 Trackpad, §4) |
 | `camera_fov` | modifier | with zoom: changes the chase camera's `fov` instead of its distance (`cameras.md` §2) |
 | `camera_recentre` | button | recentre the current camera |
 | `camera_preset_1` … `8` | button | recall; with the store modifier: store |
-| `camera_boost` | modifier | free camera ×4 |
 | `camera_clip` | button | offline: the next clip camera (start line, mark, long lens, helicopter, `cameras.md` §9) |
 | `rankings` | hold (option: toggle) | ranking list (`hud.md` §10) |
 | `map` | toggle | full course map, an overlay over the running race; Esc also closes it (`hud.md` §8.1) |
@@ -109,13 +108,12 @@ up to two keyboard or mouse bindings and one gamepad binding; all are rebindable
 | `hail` | H | – | – |
 | `protest` | P | – | – |
 | `camera_next` | C | Y | Y |
-| `camera_chase` … `camera_free` | F5, F6, F7, F8 | – | – |
+| `camera_chase` … `camera_aerial` | F5, F6, F7 | – | – |
 | `camera_orbit` | right or left mouse drag; two-finger horizontal scroll; numpad 4/6/8/2; I/J/K/L | right stick | right stick, right trackpad, touch drag |
 | `camera_zoom_in` / `out` | wheel, two-finger vertical scroll, pinch; numpad 9 / 7; O / U | RB / RB + LB held | R1 / R1 + L1 held |
 | `camera_recentre` | numpad 5, R | R3 (click) | R3 |
 | `camera_preset_1` … `8` | F1 … F4, Shift+F1 … F4 recall; Ctrl + key stores | – | – |
 | `camera_fov` | Alt (hold) | – | – |
-| `camera_boost` | Shift (free camera) | LB (free camera) | L1 |
 | `camera_clip` | X | – | – |
 | `rankings` | Tab (hold) | View (hold) | View (hold) |
 | `hud_density` | G | View (tap) | View (tap), R4 |
@@ -159,8 +157,7 @@ input the first keyboard or mouse binding, after a gamepad button or a stick or 
 binding (`D-pad up`, `X`). An action with no binding on that device names the other device's. The default device
 is the keyboard.
 
-Notes: `helm_fine` and `camera_boost` share Shift, which is fine because the free camera takes no helm input.
-On the gamepad `View` is both `rankings` and `hud_density`: a press released within 0.3 s is a tap (density), a
+Notes: on the gamepad `View` is both `rankings` and `hud_density`: a press released within 0.3 s is a tap (density), a
 longer one shows the ranking list while held; with the rankings toggle option the density keeps only the keyboard key
 and R4. The
 gamepad has no direct sail keys: D-pad left/right step a highlighted sail on the HUD sail strip, X sets it (§5.4).
@@ -172,16 +169,13 @@ The capture keys sit together on the bottom row (`,` slow motion, `.` clean paus
 for the clip cameras; they have no gamepad binding (a capture is made at the keyboard). The two capture actions
 are live only while the capture preset is on (§7); `/` always works.
 
-**Free camera flying.** While the free camera is selected the boat's helm and sheet inputs fly it and the boat
-keeps its last `h_cmd` and `sheet_cmd` (a hold-to-steer key counts as released): `sheet_in` / `sheet_out` (W / S)
-forward and back, `helm_left` / `helm_right` (← / →, A / D) strafe, the zoom keys (O / U, numpad 9 / 7) up and
-down; gamepad: left stick forward, back and strafe, RT / LT (or RB / RB + LB) up and down, right stick look, LB
-boost. Every other action (let fly, sails, auto-trim) keeps working.
+The free camera, which took over the helm and sheet keys to fly, was removed (owner, 2026-12-07, WM-046): the
+boat keys always sail the boat, in every camera. F8 and the `camera_free` and `camera_boost` actions are gone.
 
 ## 4. Camera input rates
 
 Stick and key rates are per second, mouse rates per pixel (`cameras.md`): chase orbit 120°/s azimuth and 60°/s
-elevation at full stick or held key, 0.3°/px mouse; onboard and free look 0.15°/px, sticks 90°/s yaw and 60°/s
+elevation at full stick or held key, 0.3°/px mouse; onboard look 0.15°/px, sticks 90°/s yaw and 60°/s
 pitch (onboard stick look is absolute, `cameras.md` §3); zoom ×1.12 per wheel notch, ×2 per second held. Stick dead
 zone 0.12 radial, response `((|s| − 0.12)/(0.95 − 0.12))^1.5` along the stick direction. Invert X and Y options per
 camera kind (orbit, look).
@@ -282,7 +276,7 @@ slot after `F`: the first `sail_prev` or `sail_next` shows it there, the next on
 | helm key mode (the menus' Steering) | set and hold | set and hold, hold to steer (§5.2) |
 | weather helm | off | off: the boat holds her course with the helm centred; on: she tries to luff up as she heels, like a real boat (`boat.md` §2 `weather_helm_enabled`); one rule for the whole world, the player's setting for an offline session |
 | helm stick dead zone | 0.10 (shown as 10 %) | 0–0.30 (stick curve fixed at gamma 1.6) |
-| held keys | hold | hold or toggle, one choice for `let_fly`, `helm_fine`, `rankings`, `camera_boost` |
+| held keys | hold | hold or toggle, one choice for `let_fly`, `helm_fine`, `rankings` |
 | mouse helm | off | while the left button is held, horizontal mouse offset from the press point sets `h_cmd` (300 px = full) |
 | one-hand layout | off | left-hand keyboard set (A/D helm, W/S sheet, Q let fly, 1–5 sails, E camera) or mouse-only (mouse helm, wheel = sheet, buttons = let fly and camera) |
 | camera invert X / Y | off | each axis inverts the orbit and the look together |

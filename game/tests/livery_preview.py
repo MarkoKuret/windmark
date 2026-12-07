@@ -374,15 +374,16 @@ void main() {
     vec3 a = srgb(v_side > 0.5 ? texture(sk_albedo_stbd, vec2(1.0 - t.x, t.y)).rgb : texture(sk_albedo_port, t).rgb);
     vec3 orm = texture(sk_orm, t).rgb;
     vec3 nm = texture(sk_normal, t).rgb * 2.0 - 1.0;
-    vec3 dt = texture(sk_detail, vec2(p.x, -p.y) / sk_detail_tile).rgb;
+    vec4 dt = texture(sk_detail, vec2(p.x, -p.y) / sk_detail_tile);
     nm = normalize(vec3(nm.xy + (dt.xy * 2.0 - 1.0) * sk_detail_amount, nm.z));
-    a *= mix(1.0, dt.b * 2.0, sk_detail_amount);
+    float db = dt.b * 2.0;
+    a *= mix(1.0, db, sk_detail_amount);
     vec2 nr = wm_sn_cov(p, v_side);
     vec2 fr = wm_sn_cov(p, 1.0 - v_side);
     a = mix(a, sn_color, nr.x) * (1.0 - 0.12 * nr.y);
     a = min(a, vec3(0.8));
-    float rough = clamp(mix(orm.g, 0.4, nr.x), 0.05, 1.0);
-    float trans = orm.b * (1.0 - 0.85 * nr.x) * (1.0 - 0.85 * fr.x);
+    float rough = clamp(mix(orm.g + (dt.a - 0.5) * sk_detail_amount, 0.4, nr.x), 0.05, 1.0);
+    float trans = orm.b * mix(1.0, db * db * db, sk_detail_amount) * (1.0 - 0.85 * nr.x) * (1.0 - 0.85 * fr.x);
     vec3 V = normalize(u_cam - v_w);
     vec3 L = normalize(u_sun);
     vec3 N = wm_perturb(normalize(v_n), v_w, p, nm, 1.0);
@@ -434,12 +435,13 @@ _images = {}
 
 
 def image_texture(ctx, path, repeat=False, fallback=(255, 255, 255)):
-    """An RGB image file as a mipmapped texture (data as stored; the shaders decode sRGB), cached."""
+    """An RGB (or RGBA) image file as a mipmapped texture (data as stored; the shaders decode sRGB), cached."""
     key = (path, repeat)
     if key not in _images:
         if path and Path(path).exists():
-            img = Image.open(path).convert("RGB")
-            t = ctx.texture(img.size, 3, img.tobytes())
+            img = Image.open(path)
+            img = img.convert("RGBA" if img.mode in ("RGBA", "LA") else "RGB")
+            t = ctx.texture(img.size, len(img.mode), img.tobytes())
         else:
             t = ctx.texture((1, 1), 3, bytes(fallback))
         t.build_mipmaps()

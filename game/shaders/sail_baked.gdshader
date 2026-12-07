@@ -10,7 +10,8 @@ uniform sampler2D sk_albedo_port : source_color, hint_default_white, filter_line
 uniform sampler2D sk_albedo_stbd : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D sk_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D sk_orm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
-// tiling cloth detail: relief (red, green) and brightness / 2 (blue), sk_detail_tile metres across
+// tiling cloth detail (sail_visuals.md §11.2 "Fine structure"): relief (red, green), brightness / 2 (blue) and
+// roughness offset + 0.5 (alpha), sk_detail_tile metres across
 uniform sampler2D sk_detail : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float sk_detail_tile = 0.125;
 uniform float sk_detail_amount = 1.0;
@@ -43,18 +44,19 @@ void fragment() {
 	vec3 a = v_side > 0.5 ? texture(sk_albedo_stbd, vec2(1.0 - t.x, t.y)).rgb : texture(sk_albedo_port, t).rgb;
 	vec3 orm = texture(sk_orm, t).rgb;
 	vec3 nm = wm_normal_texel(texture(sk_normal, t).rgb);
-	vec3 dt = texture(sk_detail, vec2(v_plan.x, -v_plan.y) / sk_detail_tile).rgb;
+	vec4 dt = texture(sk_detail, vec2(v_plan.x, -v_plan.y) / sk_detail_tile);
 	nm = normalize(vec3(nm.xy + (dt.xy * 2.0 - 1.0) * sk_detail_amount, nm.z));
-	a *= mix(1.0, dt.b * 2.0, sk_detail_amount);
+	float db = dt.b * 2.0;
+	a *= mix(1.0, db, sk_detail_amount);
 	vec2 near = wm_sn_cov(v_plan, v_side);
 	vec2 far = wm_sn_cov(v_plan, 1.0 - v_side);
 	a = mix(a, sn_color, near.x) * (1.0 - 0.12 * near.y);
 	ALBEDO = min(a, vec3(albedo_max));
-	ROUGHNESS = clamp(mix(orm.g, 0.4, near.x), 0.05, 1.0);
+	ROUGHNESS = clamp(mix(orm.g + (dt.a - 0.5) * sk_detail_amount, 0.4, near.x), 0.05, 1.0);
 	SPECULAR = 0.5;
 	AO = orm.r;
 	NORMAL = wm_perturb(NORMAL, VERTEX, v_plan, nm, 1.0);
-	v_trans = orm.b * (1.0 - 0.85 * near.x) * (1.0 - 0.85 * far.x);
+	v_trans = orm.b * mix(1.0, db * db * db, sk_detail_amount) * (1.0 - 0.85 * near.x) * (1.0 - 0.85 * far.x);
 }
 
 void light() {

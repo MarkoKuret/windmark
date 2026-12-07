@@ -358,7 +358,7 @@ def stage(classes, data=DATA, dest=STAGE, log=print, hd=False):
     for name in sails.CLOTHS:
         p = cdir / f"{name}_detail.png"
         tmp = cdir / f".{name}_detail.png"
-        save_png(tmp, cloth.detail(name), srgb=False)
+        Image.fromarray((cloth.detail(name) * 255.0 + 0.5).astype(np.uint8), "RGBA").save(tmp, optimize=True)
         if not p.exists() or p.read_bytes() != tmp.read_bytes():
             tmp.replace(p)
             n += 1
@@ -382,6 +382,9 @@ def main(argv=None):
     ap.add_argument("--stage-only", action="store_true", help="only stage (no bake)")
     ap.add_argument("--normals-from-relief", action="store_true",
                     help="only make the sails' normal maps from their relief images (no bake), then stage")
+    ap.add_argument("--import-cloth", nargs=3, action="append", default=[], metavar=("DIR", "ASSET", "SIZE"),
+                    help="resample a downloaded ambientCG material folder into data/liveries/_cloth/ as ASSET "
+                         "(SIZE px), then stage")
     ap.add_argument("--data", default=str(DATA), help="livery files folder (default data/liveries)")
     ap.add_argument("--out", default=None, help="texture output folder (default: the data folder)")
     ap.add_argument("--stage-dir", default=str(STAGE))
@@ -401,7 +404,10 @@ def main(argv=None):
         if p not in PARTS and not p.replace("_", "").isalnum():
             ap.error(f"--only {p}: one of {', '.join(PARTS)} or a sail id")
     classes = a.classes or sorted(p.name.split(".")[0] for p in Path(a.data).glob("*.liveries.json"))
-    if not a.stage_only and not a.normals_from_relief:
+    for folder, asset, size in a.import_cloth:
+        for p in cloth.import_scan(folder, asset, int(size)):
+            log(f"imported {p}")
+    if not a.stage_only and not a.normals_from_relief and not a.import_cloth:
         writer = Writer(force=a.force, only=a.only)
         for c in classes:
             bake_class(c, a, writer, log)

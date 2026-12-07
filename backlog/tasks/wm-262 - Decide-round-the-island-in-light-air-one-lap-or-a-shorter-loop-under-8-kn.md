@@ -1,9 +1,10 @@
 ---
 id: WM-262
 title: 'Decide: round the island in light air, one lap or a shorter loop under 8 kn'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 21:36'
+updated_date: '2026-12-07 21:27'
 labels:
   - decide-later
   - courses

@@ -947,6 +947,7 @@ spinnaker types), each `{ "cloth", "color", "fibre", "number", "design", "colors
 | `fibre` | `#1e1f21` | the laminate's fibres or the nylon's ripstop threads |
 | `number` | `#14213d` | sail number, nation letters and insignia |
 | `design` | `plain` | panel colours, below, with `colors` |
+| `layout` | by `cloth`: `crosscut` (dacron), `triradial` (laminate), `radialhead` (nylon) | the panel layout of `sail_visuals.md` §11.2: `crosscut`, `triradial`, `membrane`, `radialhead` |
 
 | design | keys (default) | picture |
 | --- | --- | --- |

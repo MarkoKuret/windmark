@@ -24,6 +24,7 @@ CLOTHS = ["dacron", "laminate", "nylon"]
 STYLE_ROUGH = [0.82, 0.55, 0.68]
 # the relief image (data_format.md §8.5): height at white (255) over flat (128), m
 RELIEF_M = 0.004
+LAYOUTS = ["crosscut", "triradial", "radialhead"]          # the default panel layout by cloth (sail_visuals.md §11.2)
 STYLE_BACKLIGHT = [0.30, 0.20, 0.50]
 
 
@@ -266,59 +267,92 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
         stitch += 0.5 * band(dist - half, 0.0007, px)
 
     perp_dl = np.array([-dl[1], dl[0]])
-    if style == 0:
-        s = (PX - clew[0]) * dl[0] + (PY - clew[1]) * dl[1]
-        pid = np.floor(s / w)
-        seam(_period(s, w), hw)
-        gx_, gy_ = np.full_like(PX, perp_dl[0]), np.full_like(PX, perp_dl[1])
-        radial = np.zeros_like(PX)
-    else:
-        fm = 0.5 * (tack + clew)
-        foot = float(np.linalg.norm(clew - tack))
-        ca = [hd, tack, clew]
-        cr = [0.56 * float(np.linalg.norm(hd - fm)), 0.40 * foot, 0.52 * foot]
-        D = np.stack([np.ones_like(PX)] + [np.hypot(PX - a[0], PY - a[1]) / r for a, r in zip(ca, cr)])
-        ids = np.array([3, 0, 1, 2])
-        order = np.argsort(D, axis=0, kind="stable")
-        zmin = ids[order[0]]
-        zsec = ids[order[1]]
-        dmin = np.take_along_axis(D, order[:1], 0)[0]
-        dsec = np.take_along_axis(D, order[1:2], 0)[0]
+    lay_ = e.get("layout") or LAYOUTS[style]
+    ll = float(np.linalg.norm(head_aft - clew))
+    foot = float(np.linalg.norm(clew - tack))
+    if lay_ == "membrane":
+        w = 2.4
+    s = (PX - clew[0]) * dl[0] + (PY - clew[1]) * dl[1]
 
-        def gvec(z):
-            gxv = np.zeros_like(PX)
-            gyv = np.zeros_like(PX)
-            for k in range(3):
-                m = z == k
-                qx, qy = PX - ca[k][0], PY - ca[k][1]
-                r = np.maximum(np.hypot(qx, qy), 1e-4)
-                gxv = np.where(m, qx / r / cr[k], gxv)
-                gyv = np.where(m, qy / r / cr[k], gyv)
-            return gxv, gyv
+    def snap(f):
+        """The cross-cut seam nearest f of the leech (measured up from the clew)."""
+        return w * max(1.0, round(f * ll / w))
 
-        g1 = gvec(zmin)
-        g2 = gvec(zsec)
-        bd = (np.minimum(dsec, 4.0) - dmin) / np.maximum(np.hypot(g2[0] - g1[0], g2[1] - g1[1]), 1e-3)
-        seam(bd, 1.25 * hw)
-        s = (PX - clew[0]) * dl[0] + (PY - clew[1]) * dl[1]
-        pid = 200.0 + np.floor(s / w)
-        rad_seam = _period(s, w)
-        gx_, gy_ = np.full_like(PX, perp_dl[0]), np.full_like(PX, perp_dl[1])
-        radial = (PX * dl[0] + PY * dl[1]).astype(F32)
+    # zones: -1 the cross-cut body, 0 the head's gores, 1 the tack's, 2 the clew's; each fan ends on straight seams
+    ca = [hd, tack, clew]
+    zone = np.full(PX.shape, -1, np.int8)
+    bdist = np.full(PX.shape, 1e3, F32)
+    reach = [1.0, 1.0, 1.0]
+    if lay_ in ("triradial", "radialhead"):
+        hs = (0.80 if kind == 0 else 0.75) if lay_ == "triradial" else 0.58
+        cs_ = (0.30 if kind == 0 else 0.33) if lay_ == "triradial" else 0.16
+        Sh, Sc = snap(hs), snap(cs_)
+        m = s > Sh
+        zone[m] = 0
+        bdist = np.where(m, s - Sh, bdist)
+        reach[0] = max(ll - Sh, w)
+        low = s < Sc
+        if lay_ == "triradial":
+            # the tack's fan below a straight seam from the foot at 0.40 up to the luff where the clew's fan ends
+            lu = head - tack
+            t_ = (Sc - (tack - clew) @ dl) / max(float(lu @ dl), 1e-6)
+            G = tack + lu * float(np.clip(t_, 0.02, 0.9))
+            F = tack + (clew - tack) * 0.40
+        else:
+            # the clew's fan aft of the foot's middle (square to the foot); the tack stays cross-cut
+            F = 0.5 * (tack + clew)
+            G = F + perp_dl * (1.0 if perp_dl @ (head - tack) > 0 else -1.0)
+        dvec = _norm(G - F)
+        nvec = np.array([-dvec[1], dvec[0]])
+        if (tack - F) @ nvec < 0:
+            nvec = -nvec
+        side = ((PX - F[0]) * nvec[0] + (PY - F[1]) * nvec[1]).astype(F32)
+        mc = low & (side <= 0)
+        zone[mc] = 2
+        bdist = np.where(mc, np.minimum(Sc - s, -side), bdist)
+        reach[2] = Sc
+        if lay_ == "triradial":
+            mt = low & (side > 0)
+            zone[mt] = 1
+            bdist = np.where(mt, np.minimum(Sc - s, side), bdist)
+            reach[1] = max(0.40 * foot, w)
+    pid = np.floor(s / w)
+    seam_d = _period(s, w)
+    gx_, gy_ = np.full_like(PX, perp_dl[0]), np.full_like(PX, perp_dl[1])
+    radial = s.astype(F32)
+    corner_w = None
+    for k in range(3):
+        m = zone == k
+        if not m.any():
+            continue
+        a = ca[k]
+        qx, qy = PX - a[0], PY - a[1]
+        ang = _corner_angle(qx, qy, mid - a)
+        dphi = w / reach[k]
+        r = np.hypot(qx, qy)
+        pid = np.where(m, 100.0 + k * 64.0 + np.floor(ang / dphi), pid)
+        seam_d = np.where(m, np.minimum(np.abs(_period(ang, dphi) * r), bdist), seam_d)
+        rr = np.maximum(r, 1e-4)
+        gx_ = np.where(m, qx / rr, gx_)
+        gy_ = np.where(m, qy / rr, gy_)
+        radial = np.where(m, ang * reach[k], radial)
+    if lay_ == "membrane":
+        # moulded: the load yarns from every corner, each fading with 1 / r^2 against the others
+        wts = []
+        for a in ca:
+            wts.append(1.0 / np.maximum((PX - a[0]) ** 2 + (PY - a[1]) ** 2, 0.25))
+        tot = wts[0] + wts[1] + wts[2]
+        corner_w = [np.clip(1.6 * wk / tot - 0.25, 0, 1).astype(F32) for wk in wts]
+        kmax = np.argmax(np.stack(wts), 0)
         for k in range(3):
-            m = zmin == k
-            a = ca[k]
-            qx, qy = PX - a[0], PY - a[1]
-            ang = _corner_angle(qx, qy, mid - a)
-            dphi = w / cr[k]
-            r = np.hypot(qx, qy)
-            pid = np.where(m, k * 64.0 + np.floor(ang / dphi), pid)
-            rad_seam = np.where(m, _period(ang, dphi) * r, rad_seam)
-            rr = np.maximum(r, 1e-4)
+            m = kmax == k
+            qx, qy = PX - ca[k][0], PY - ca[k][1]
+            rr = np.maximum(np.hypot(qx, qy), 1e-4)
             gx_ = np.where(m, qx / rr, gx_)
             gy_ = np.where(m, qy / rr, gy_)
-            radial = np.where(m, ang * cr[k], radial)
-        seam(rad_seam, hw)
+        seam(seam_d, 0.015)
+    else:
+        seam(seam_d, hw if lay_ == "crosscut" else 1.1 * hw)
     pid = pid.astype(F32)
     seam_cov = np.clip(layers, 0, 1)
 
@@ -332,28 +366,49 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
     for dd, tw in ((d_luff, t_luff), (d_leech, t_leech), (d_foot, t_foot), (d_head, 0.03)):
         stitch += 0.7 * band(dd - tw + 0.004, 0.0006, px) + 0.5 * band(dd - 0.006, 0.0006, px)
 
-    # ---- corner patches: layered, with radial fingers of staggered length
-    rp = pl["patch"]
+    # ---- corner patches (sail_visuals.md §11.2 "Corners"): stepped plies, each corner its own reach, elongated
+    # along the load, every ply but the inner one cut in pointed radial fingers staggered from ply to ply
+    luff_len_ = pl["luff_len"]
+    if kind == 0:
+        rc = 0.16 + 0.022 * luff_len_
+        sizes = {"clew": rc, "head": 0.8 * rc, "tack": 0.65 * rc}
+    elif kind == 1:
+        rc = 0.14 + 0.02 * luff_len_
+        sizes = {"clew": rc, "tack": 0.75 * rc, "head": 0.6 * rc}
+    else:
+        rc = 0.08 + 0.012 * luff_len_
+        sizes = {"clew": rc, "tack": rc, "head": 0.8 * rc}
+    nply = [3, 4, 2][style]
+    steps = [0.42, 0.66, 0.85, 1.0][4 - nply:]
 
     def patch(a, into, r0, seed):
         nonlocal layers, stitch
         qx, qy = PX - a[0], PY - a[1]
-        r = np.hypot(qx, qy)
+        b = _norm(into)
+        along = qx * b[0] + qy * b[1]
+        across = -qx * b[1] + qy * b[0]
+        r = np.hypot(along, across / 0.7)
         ang = _corner_angle(qx, qy, into)
-        f = np.floor(ang / 0.26)
-        hh_ = np.sin((f + seed) * 12.9898) * 43758.5453
-        rf = r0 * (0.75 + 0.25 * (hh_ - np.floor(hh_)))
-        k1 = inside(r - 0.5 * r0, px)
-        k2 = inside(r - 0.72 * r0, px)
-        k3 = inside(r - rf, px)
-        layers += 0.9 * (k1 + k2) + 0.7 * k3
-        stitch += 0.7 * (band(r - 0.5 * r0, 0.0006, px) + band(r - 0.72 * r0, 0.0006, px) + band(r - rf, 0.0006, px) * 0.6)
-        side = _period(ang, 0.26) * r
-        stitch += 0.5 * band(side, 0.0006, px) * k3 * (1 - k2)
+        fw = 0.18
+        for j, st in enumerate(steps):
+            rj = st * r0
+            if j == 0:
+                edge = r - rj
+            else:
+                ph = ang / fw + 0.5 * j
+                f = np.floor(ph)
+                hh_ = np.sin((f + seed + 7 * j) * 12.9898) * 43758.5453
+                tip = rj * (0.8 + 0.2 * (hh_ - np.floor(hh_)))
+                # a pointed finger: full reach at its middle, 0.7 of it between fingers
+                tri = 1.0 - 2.0 * np.abs(ph - f - 0.5)
+                edge = r - tip * (0.7 + 0.3 * tri)
+            k_ = inside(edge, px)
+            layers += k_
+            stitch += 0.6 * band(edge, 0.0006, px)
 
-    corners = [(tack, 0.8 * rp, 11.0), (clew, rp, 23.0), (head, rp, 37.0)]
+    corners = [(tack, sizes["tack"], 11.0), (clew, sizes["clew"], 23.0), (head, sizes["head"], 37.0)]
     if pl["square_top"]:
-        corners.append((head_aft, 0.6 * rp, 41.0))
+        corners.append((head_aft, 0.5 * sizes["clew"], 41.0))
     for a, r0, sd in corners:
         patch(a, mid - a, r0, sd)
 
@@ -478,7 +533,11 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
             col = mix(col, c1, inside(stops[1] - hfrac, px / height))
     elif design == "head":
         rad = float(e.get("radius", 0.3))
-        col = mix(col, c0, inside(np.hypot(PX - head[0], PY - head[1]) - rad * luff_len, px))
+        circ = np.hypot(PX - head[0], PY - head[1]) - rad * luff_len
+        if lay_ in ("triradial", "radialhead"):
+            # along the cross-cut seam nearest the radius below the head: a straight line across the sail
+            circ = w * max(1.0, round((ll - rad * luff_len) / w)) - s
+        col = mix(col, c0, inside(circ, px))
         rc = float(e.get("corner", 0.0)) * luff_len
         if rc > 0 and len(cols) > 1:
             cor = np.maximum(inside(np.hypot(PX - tack[0], PY - tack[1]) - rc, px),
@@ -515,8 +574,12 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
     # panel to panel: each panel's cloth differs a little (weave direction, batch)
     hp = np.sin((pid + 7.0 * kind) * 12.9898 + 78.233) * 43758.5453
     pv = (hp - np.floor(hp)).astype(F32)
-    alb = col * (1.0 + 0.03 * (pv - 0.5))[..., None]
-    rough = STYLE_ROUGH[style] + 0.08 * (pv - 0.5)
+    alb = col * (1.0 + (0.04 if style == 1 else 0.05) * (pv - 0.5))[..., None]
+    rough = STYLE_ROUGH[style] + 0.12 * (pv - 0.5)
+    if style == 0:
+        # a different bolt of cloth: a slight warm or cool tint per panel
+        ht = np.sin((pid + 3.0) * 4.1414 + 12.3) * 23421.631
+        alb *= 1.0 + 0.02 * ((ht - np.floor(ht)) - 0.5)[..., None] * np.array([-0.3, 0.0, 1.0], F32)
     # a slow drift across each panel (cloth off a roll is never perfectly even)
     alb *= (1.0 + 0.012 * fbm(PX / 1.5, PY / 1.5, S + 1, 2))[..., None]
     fibre_cov = np.zeros((H, W), F32)
@@ -535,8 +598,20 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
         # yarns about 5 cm apart along the grain (a little wavy, as laid), every fourth a heavier bundle
         wav = 0.004 * perlin(radial / 0.5, (PX * gx_ + PY * gy_) / 1.2, S + 3)
         sp_ = max(0.05, 2.2 * px)
-        yarn = band(_period(radial + wav, sp_), 0.0013, px)
-        yarn = np.maximum(yarn, band(_period(radial + wav + 0.5 * sp_, 4 * sp_), 0.0035, px))
+        if corner_w is not None:
+            yarn = np.zeros_like(PX)
+            for k in range(3):
+                qx, qy = PX - ca[k][0], PY - ca[k][1]
+                rk = np.hypot(qx, qy)
+                cr_ = 0.6 * ll
+                rad_k = _corner_angle(qx, qy, mid - ca[k]) * cr_
+                yk = band(_period(rad_k + wav, sp_ * np.maximum(rk / cr_, 0.3)), 0.0013, px)
+                yk = np.maximum(yk, band(_period(rad_k + wav + 0.5 * sp_, 4 * sp_ * np.maximum(rk / cr_, 0.3)),
+                                         0.0035, px))
+                yarn = np.maximum(yarn, yk * corner_w[k])
+        else:
+            yarn = band(_period(radial + wav, sp_), 0.0013, px)
+            yarn = np.maximum(yarn, band(_period(radial + wav + 0.5 * sp_, 4 * sp_), 0.0035, px))
         xply = 0.6 * np.maximum(band(_period(s1, 0.12), 0.0008, px), band(_period(s2, 0.12), 0.0008, px))
         # where the load is highest the yarns lie densest: darker bands fanning from the corners
         dens = smoothstep(0.1, 0.8, fbm(radial / 0.35, (PX * gx_ + PY * gy_) / 3.0, S + 12, 2) + 0.3)
@@ -552,7 +627,9 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
     # seams, tapes and patches read greyer per ply; stitching as thread lines
     # (white thread on white cloth hardly shows; dark thread on a laminate does)
     thread = 0.30 if style == 1 else 0.12
-    alb *= (1.0 - 0.015 * np.minimum(layers, 4.0))[..., None] * (1.0 - thread * np.clip(stitch, 0, 1))[..., None]
+    # each seam reads as a thin line from the chase camera: the overlap's shadow and its stitching (§11.2 "Mid range")
+    alb *= (1.0 - (0.07 if style == 1 else 0.05) * seam_cov)[..., None]
+    alb *= (1.0 - 0.03 * np.minimum(layers, 3.0))[..., None] * (1.0 - thread * np.clip(stitch, 0, 1))[..., None]
     rough += 0.04 * np.minimum(layers, 3.0)
     # webbing: woven polyester tape, a little darker and matt
     web_col = alb * 0.82 if luminance(base_col) > 0.3 else np.maximum(alb * 1.15, 0.05)

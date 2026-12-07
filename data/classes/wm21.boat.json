@@ -57,7 +57,7 @@
       "stem_knuckle": {"angle": 0.23, "rake": 0.20, "radius": 0.32}},
     "keel": {"wings": {"span": 1.25, "chord_root": 2.0, "chord_tip": 0.8, "anhedral": 0.35, "sweep": 0.6, "thickness": 0.11, "x": 0.45}},
     "deck": {
-      "cockpit": {"length": 5.5, "width": 0.56, "width_aft": 0.74, "depth": 0.55, "aft_deck": 4.6, "bridges": [[2.2, 0.65]]},
+      "cockpit": {"length": 4.5, "width": 0.58, "width_aft": 0.74, "depth": 0.55, "aft_deck": 4.5, "bridges": [[2.1, 0.45]]},
       "cabin": null,
       "lifelines": false,
       "steering": "wheel",

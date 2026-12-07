@@ -154,6 +154,11 @@ def _character(deck):
         raise ClassFileError(f"{where}.toe_rail_material must be \"gelcoat\", \"alloy\" or \"wood\"")
     if deck["hardware_finish"] not in ("stainless", "bronze", "black"):
         raise ClassFileError(f"{where}.hardware_finish must be \"stainless\", \"bronze\" or \"black\"")
+    ws = deck["winch_scale"]
+    if isinstance(ws, bool) or not isinstance(ws, (int, float)) or not 0.5 <= ws <= 2.0:
+        raise ClassFileError(f"{where}.winch_scale must be a number from 0.5 to 2")
+    if deck["pedestal_finish"] not in ("carbon", "alloy"):
+        raise ClassFileError(f"{where}.pedestal_finish must be \"carbon\" or \"alloy\"")
     if deck["hatch_style"] not in ("flush", "classic"):
         raise ClassFileError(f"{where}.hatch_style must be \"flush\" or \"classic\"")
     tr = deck["toe_rail"]
@@ -175,6 +180,13 @@ def _character(deck):
         if out["material"] not in ("wood", "gelcoat", "carbon"):
             raise ClassFileError(f"{where}.coaming_board.material must be \"wood\", \"gelcoat\" or \"carbon\"")
         deck["coaming_board"] = out
+    for b in deck["cockpit"].get("bridges") or []:
+        ok = (isinstance(b, list) and len(b) == 2
+              and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b)
+              and b[0] > 0 and b[1] > 0 and b[0] + b[1] < float(deck["cockpit"]["length"]))
+        if not ok:
+            raise ClassFileError(f"{where}.cockpit.bridges must be a list of [from the cockpit's aft end, length] in "
+                                 "metres, each inside the cockpit")
     wa = deck["cockpit"].get("width_aft")
     if wa is not None and (isinstance(wa, bool) or not isinstance(wa, (int, float)) or not 0.2 <= wa <= 1.0):
         raise ClassFileError(f"{where}.cockpit.width_aft must be a number from 0.2 to 1 (of the half-beam)")
@@ -229,6 +241,38 @@ def _shape(s, st, where):
     if "luff_round" in out and "leech_round" in out and ("mid_girth" in out or "mid_girth_frac" in out):
         raise ClassFileError(f"{where}: with both luff_round and leech_round fixed the mid girth is an outcome; "
                              "drop mid_girth / mid_girth_frac or one of the two rounds")
+    return out
+
+
+# winglets on the keel fin's tip (visual.keel.wings, class character): key -> (default, low, high)
+WING_KEYS = {"span": (None, 0.2, 3.0), "chord_root": (None, 0.2, 6.0), "chord_tip": (None, 0.1, 6.0),
+             "anhedral": (0.35, 0.0, 0.8), "sweep": (0.5, 0.0, 1.2), "thickness": (0.11, 0.04, 0.25),
+             "x": (0.4, 0.0, 0.9)}
+
+
+def _wings(given, chord_tip):
+    """visual.keel.wings validated: {span (each, along the wing), chord_root, chord_tip, anhedral (rad, down),
+    sweep (rad, leading edge), thickness (of the chord), x (root's leading edge aft of the fin tip's, of the tip
+    chord)}; None when absent."""
+    if given is None:
+        return None
+    where = "$.visual.keel.wings"
+    if not isinstance(given, dict):
+        raise ClassFileError(f"{where} must be an object or null")
+    out = {}
+    for k in given:
+        if k not in WING_KEYS:
+            raise ClassFileError(f"{where}.{k} is not a wing key ({', '.join(WING_KEYS)})")
+    for k, (dflt, lo, hi) in WING_KEYS.items():
+        x = given.get(k, dflt)
+        if x is None:
+            raise ClassFileError(f"{where}.{k} is required")
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
+            raise ClassFileError(f"{where}.{k} must be a number from {lo:g} to {hi:g} (got {x})")
+        out[k] = float(x)
+    if out["x"] * chord_tip + out["chord_root"] > 1.05 * chord_tip:
+        raise ClassFileError(f"{where}: the wing's root ({out['chord_root']:g} m from {out['x']:g} of the tip chord) "
+                             "runs past the fin tip's trailing edge")
     return out
 
 
@@ -338,8 +382,28 @@ def resolve(raw, path="<class>"):
         "bilge_fillet": 0.12,          # bilge-turn fairing radius, fraction of the station depth (hull.py)
         "counter_height": None,        # counter stern: profile height at the transom above the DWL (hull.zk)
         "stem_curve": 0.0,             # spoon bow: the stem's forward bow above the DWL (m, class character)
+        "transom_rake": 0.0,           # a reverse transom: its plane's forward lean from the bottom edge (rad)
+        "keel_line_exponent_fwd": None,  # the forebody's own keel-line fullness (default keel_line_exponent)
+        "stem_knuckle": None,          # a rounded stemhead: {angle, rake, radius} (class character)
     }
     hull.update(_deep_merge(hull_vis_defaults, {k: v for k, v in vh.items() if k in hull_vis_defaults}))
+    if hull["stem_knuckle"] is not None:
+        # {angle: the shallow stem's rise above the horizontal (rad), rake: the stemhead's forward lean from the
+        # upright (rad), radius: the knuckle's blend (m)}
+        kn = hull["stem_knuckle"]
+        dflt = {"angle": (None, 0.05, 0.9), "rake": (0.17, 0.02, 0.8), "radius": (0.15, 0.01, 0.4)}
+        if not isinstance(kn, dict) or any(k not in dflt for k in kn):
+            raise ClassFileError("$.visual.hull.stem_knuckle must be an object of angle, rake, radius")
+        out = {}
+        for k, (d0, lo, hi) in dflt.items():
+            x = kn.get(k, d0)
+            if x is None or isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
+                raise ClassFileError(f"$.visual.hull.stem_knuckle.{k} must be a number from {lo:g} to {hi:g}")
+            out[k] = float(x)
+        if math.tan(out["angle"]) * hull["bow_overhang"] > 0.9 * hull["freeboard_bow"]:
+            raise ClassFileError("$.visual.hull.stem_knuckle.angle: the shallow stem reaches the sheer before the "
+                                 "stem head (lower the angle or shorten the overhang)")
+        hull["stem_knuckle"] = out
     c["hull"] = hull
     c["multihull"] = multi
     to_int = lambda xb: float(xb) - transom_x
@@ -366,6 +430,8 @@ def resolve(raw, path="<class>"):
         "coaming_board": None,              # {height, thickness, material}: low boards round the cockpit
         "hardware_finish": "stainless",     # stainless, bronze or black: winches, cleats, blocks, tracks
         "hatch_style": "flush",             # flush (alloy frame, painted) or classic (a raised wooden hatch)
+        "winch_scale": 1.0,                 # the primary and secondary winches' size over the rule's (0.5 to 2)
+        "pedestal_finish": "carbon",        # carbon, or alloy: grinder and wheel pedestals in alloy, a bare metal wheel
     }
     if multi:
         # a multihull's hull tops: no cockpit well, no coachroof, no lifelines (cat.py builds its own deck)
@@ -403,7 +469,7 @@ def resolve(raw, path="<class>"):
     c["keel"] = {"type": ktype, "depth": float(K["depth"]), "chord_root": float(K["chord_root"]),
                  "chord_tip": float(K["chord_tip"]), "thickness": float(K.get("thickness", 0.10)),
                  "sweep": float(K.get("sweep", 0.1)), "x_qc": to_int(K["x"]), "fin_mass": float(K["fin_mass"]),
-                 "bulb": bulb}
+                 "bulb": bulb, "wings": _wings(vk.get("wings"), float(K["chord_tip"]))}
 
     # ---------------------------------------------------------------- rudder
     R = _req(raw, "rudder", "$")
@@ -440,7 +506,12 @@ def resolve(raw, path="<class>"):
     rig = {"I": float(G["I"]), "J": float(G["J"]), "P": float(G["P"]), "E": float(G["E"]), "mast_height": mh,
            "mast_x": to_int(G["mast_x"]), "boom_height": G.get("boom_height"),
            "fractional": float(G.get("fractional", 0.8)), "bowsprit": float(G.get("bowsprit", 0.0)),
-           "pole": float(G.get("pole", 0.0))}
+           "pole": float(G.get("pole", 0.0)),
+           # the spinnaker halyard's height above the forestay's hounds (m); absent: at the masthead
+           "spinnaker_hoist": None if G.get("spinnaker_hoist") is None else float(G["spinnaker_hoist"])}
+    sh_ = rig["spinnaker_hoist"]
+    if sh_ is not None and not 0.0 <= sh_ <= mh:
+        raise ClassFileError("$.rig.spinnaker_hoist must be a height above the hounds in metres (>= 0)")
     rig_vis_defaults = {
         "mast_chord": 0.0105 * mh + 0.02,   # fore-aft size of the mast section
         "mast_width": 0.62,                 # section width / chord
@@ -452,12 +523,16 @@ def resolve(raw, path="<class>"):
         "boom_section": "rect",             # rect (a deep rounded rectangle) or round (a classic boom)
         "runners": False,                   # running backstays to the quarters
         "jumpers": False,                   # jumper struts and stays on the topmast (a classic masthead rig)
+        "boom_droop": 0.0,                  # the boom's fall aft from the gooseneck (rad): a deck-sweeping boom
     }
     rig.update(_deep_merge(rig_vis_defaults, {k: v for k, v in vg.items() if k in rig_vis_defaults}))
     if rig["spars"] not in ("carbon", "alloy", "white"):
         raise ClassFileError("$.visual.rig.spars must be \"carbon\", \"alloy\" or \"white\"")
     if rig["boom_section"] not in ("rect", "round"):
         raise ClassFileError("$.visual.rig.boom_section must be \"rect\" or \"round\"")
+    bd = rig["boom_droop"]
+    if isinstance(bd, bool) or not isinstance(bd, (int, float)) or not 0.0 <= bd <= 0.3:
+        raise ClassFileError("$.visual.rig.boom_droop must be an angle from 0 to 0.3 rad")
     for k in ("runners", "jumpers"):
         if not isinstance(rig[k], bool):
             raise ClassFileError(f"$.visual.rig.{k} must be true or false")

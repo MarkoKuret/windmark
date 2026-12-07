@@ -35,6 +35,12 @@ class Deck:
         self.ck_frac_aft = float(ck["width_aft"]) if ck.get("width_aft") is not None else self.ck_frac
         self.ck_depth = float(ck["depth"])
         self.open_transom = bool(ck.get("open_transom", True)) and self.xc0 <= 1e-6
+        # bridge decks (class character, `cockpit.bridges`): the deck carried across the well, so one long cockpit
+        # reads as separate crew pits; (x0, x1) from the transom
+        self.bridges = [(self.xc0 + float(a), self.xc0 + float(a) + float(ln)) for a, ln in (ck.get("bridges") or [])]
+        if hull.rake_tan > 0 and self.xc0 < 2.5 * hull.transom_run() + 0.2:
+            raise ValueError("a raked transom (visual.hull.transom_rake) needs an aft deck behind the cockpit "
+                             f"(visual.deck.cockpit.aft_deck at least {2.5 * hull.transom_run() + 0.2:.2f} m)")
         cb = d.get("cabin")
         self.has_cabin = cb is not None
         if self.has_cabin:
@@ -164,6 +170,22 @@ class Deck:
         env = np.where((x >= self.xc0) & (x <= self.xc1), env, 0.0)
         return c["h"] * env * prof
 
+    def aft_edge_x(self, y):
+        """x of the deck's aft edge at y (arrays): 0 on an upright transom; on a raked one (`visual.hull.
+        transom_rake`) where the transom's plane meets the deck."""
+        y = np.asarray(y, dtype=np.float64)
+        x = np.zeros_like(y)
+        if self.hull.rake_tan <= 0:
+            return x
+        for _ in range(8):
+            x = self.hull.transom_x(self.plain_deck_z(x, y))
+        return x
+
+    @property
+    def aft_x(self):
+        """The deck's aft end on the centreline (x from the transom's bottom edge)."""
+        return float(self.aft_edge_x(0.0))
+
     def deck_normal(self, x, y, h=1e-3):
         x, y = float(x), float(y)
         dzdx = (float(self.deck_z(x + h, y)) - float(self.deck_z(x - h, y))) / (2 * h)
@@ -291,13 +313,21 @@ class Deck:
         return (self.in_cabin(x, y) and abs(y) < float(self.yk_roof(x)) - margin
                 and float(self.cab_height(x)) > 0.02)
 
+    def on_bridge(self, x):
+        """On a bridge deck across the cockpit (arrays)."""
+        x = np.asarray(x, dtype=np.float64)
+        out = np.zeros(x.shape, dtype=bool)
+        for x0, x1 in self.bridges:
+            out |= (x >= x0) & (x <= x1)
+        return out
+
     def in_cockpit(self, x, y):
-        return self.xc0 <= x <= self.xc1 and abs(y) < float(self.yc(x))
+        return self.xc0 <= x <= self.xc1 and abs(y) < float(self.yc(x)) and not bool(self.on_bridge(x))
 
     def surface_z(self, x, y):
         """Height of the walking surface (coachroof, cockpit floor or deck) at arrays of points."""
         x, y = np.broadcast_arrays(np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64))
-        ck = (x >= self.xc0) & (x <= self.xc1) & (np.abs(y) < self.yc(x))
+        ck = (x >= self.xc0) & (x <= self.xc1) & (np.abs(y) < self.yc(x)) & ~self.on_bridge(x)
         cab = self.has_cabin & (x >= self.xk0) & (x <= self.xk1) & (np.abs(y) < self.yk(x))
         z = np.where(ck & ~cab, self.floor_z(x), self.cabin_z(x, y))
         return np.where(ck & self.in_slot(x, y), self.helm["slot"]["z"] if self.helm and self.helm["slot"] else z, z)
@@ -397,6 +427,14 @@ class Deck:
         transom from the starboard sheer down to the keel and up to the port sheer, closed along the deck edge
         (and round the cockpit opening of an open transom)."""
         hull = self.hull
+        if hull.rake_tan > 0:
+            # a raked transom: the skin's last row, which lies in the transom's plane, closed along the deck's aft edge
+            x, y, z = hull.raked_station(0.0, *(skin or getattr(self, "_skin_n", (18, 13))))
+            stbd = np.stack([x, -y, z], -1)[::-1]
+            port = np.stack([x, y, z], -1)[1:]
+            ys = np.linspace(y[-1], -y[-1], 25)[1:-1]
+            xe = self.aft_edge_x(ys)
+            return np.vstack([stbd, port, np.stack([xe, ys, self.plain_deck_z(xe, ys)], -1)])
         y, z, _ = hull.station(0.0, *(skin or getattr(self, "_skin_n", (18, 13))))
         stbd = np.stack([np.zeros_like(y), -y, z], -1)[::-1]    # sheer -> keel on starboard
         port = np.stack([np.zeros_like(y), y, z], -1)[1:]        # keel -> sheer on port
@@ -434,6 +472,8 @@ class Deck:
         the band to starboard of them."""
         hull = self.hull
         y, z, _ = hull.station(0.0, 60, 40)
+        if hull.rake_tan > 0:
+            _, y, z = hull.raked_station(0.0, 60, 40)
         bs0 = float(hull.bs(np.array([0.0]))[0])
         z_bt = float(self.cls["hull"]["boot_top"][1])
         if self.open_transom:
@@ -506,6 +546,16 @@ class Deck:
             S[:, 2:-2] = np.sort(np.concatenate([S_out, S_in[:, ::-1]], 1), 1)
         Y = bs[:, None] - S * span[:, None]
         X = np.broadcast_to(xs[:, None], Y.shape)
+        if hull.rake_tan > 0:
+            # a raked transom: the aft deck's rows lean forward with the deck's aft edge (the last one is the edge),
+            # the lean dying out before the cockpit
+            fade = min(hull.rake_fade(), 0.9 * self.xc0)
+            f = np.clip(1.0 - xs / fade, 0.0, 1.0)[:, None]
+            X = X.copy()
+            for _ in range(8):
+                X = xs[:, None] + f * self.aft_edge_x(Y)
+                bw = hull.bs(X)
+                Y = bw - S * np.maximum(bw - np.minimum(self.y_inner(X), bw * 0.98), 1e-6)
         Z = self.deck_z(X, Y)
         P = np.stack([X, Y, Z], -1)
         uv0 = np.stack([X, Y], -1)
@@ -636,6 +686,32 @@ class Deck:
             top = np.stack([np.full_like(ys, x), ys, self.deck_z(x, ys)], -1)
             bot = np.stack([np.full_like(ys, x), ys[::-1], np.full_like(ys, float(self.floor_z(x)))], -1)
             part.add("gelcoat", planar_polygon(np.vstack([top, bot]), [1, 0, 0]))
+        for x0, x1 in self.bridges:
+            # a bridge deck: the deck's surface carried across the well (non-slip inside a gelcoat border) and a
+            # bulkhead at each end down to the floor
+            xb = np.linspace(x0, x1, max(3, int(np.ceil((x1 - x0) / 0.25)) + 1))
+            m = self.margin
+            rows = []
+            for x in xb:
+                yb = float(self.yc(x))
+                ys = np.r_[-yb, np.linspace(-(yb - m), yb - m, 6), yb]
+                rows.append(np.stack([np.full_like(ys, x), ys, self.deck_z(x, ys)], -1))
+            G = np.stack(rows)
+            uv = G[..., :2]
+            k = int(np.argmin(np.abs(xb - (x0 + m)))) or 1
+            k2 = len(xb) - 1 - k
+            if k2 > k:
+                part.add("nonslip", _orient_up(grid(G[k:k2 + 1, 1:-1], uv[k:k2 + 1, 1:-1])))
+                for sl in ((slice(0, k + 1), slice(None)), (slice(k2, None), slice(None)),
+                           (slice(k, k2 + 1), slice(0, 2)), (slice(k, k2 + 1), slice(-2, None))):
+                    part.add("gelcoat", _orient_up(grid(G[sl], uv[sl])))
+            else:
+                part.add("gelcoat", _orient_up(grid(G, uv)))
+            for x, nx in ((x0, -1.0), (x1, 1.0)):
+                ys = np.linspace(-float(self.yc(x)), float(self.yc(x)), 9)
+                top = np.stack([np.full_like(ys, x), ys, self.deck_z(x, ys)], -1)
+                bot = np.stack([np.full_like(ys, x), ys[::-1], np.full_like(ys, float(self.floor_z(x)))], -1)
+                part.add("gelcoat", planar_polygon(np.vstack([top, bot]), [nx, 0, 0]))
 
     # ------------------------------------------------------------------------------------------------------
     def _cabin(self, part, xs, n_roof=7, fine=True):
@@ -760,7 +836,7 @@ class Deck:
     # ------------------------------------------------------------------------------------------------------
     def _transom(self, part):
         """The transom face: its own slot (the livery paints it in the hull's colours) and uv1."""
-        g = planar_polygon(self.transom_outline(), [-1, 0, 0])
+        g = planar_polygon(self.transom_outline(), [-1, 0, self.hull.rake_tan])
         g.uv1 = self.transom_uv1(g.P)
         part.add("transom", g)
 
@@ -792,7 +868,7 @@ class Deck:
         """Toe rail on the deck edge and a rub strake just below the sheer on the hull (`lite`: plainer sections,
         2 without the rub strake)."""
         hull = self.hull
-        xs = np.linspace(0.0, hull.L - 0.01, n)
+        xs = np.linspace(self.aft_x + 0.02 if hull.rake_tan > 0 else 0.0, hull.L - 0.01, n)
         tr = float(self.cls["deck"]["toe_rail"])
         # the rail's material (class character): moulded gelcoat, an anodised alloy rail or a varnished wood rail
         # (taller than wide, a flat top); none at all with a size of 0 (a flush grand-prix deck)

@@ -210,6 +210,8 @@ def rig_data(boat):
         "mast_chord": _r(rig.chord, 3), "mast_width": _r(rig.width, 3),
         "spreaders": [g(t) for _, t in rig.spreaders],
     }
+    if rig.droop > 0:
+        d["boom_droop"] = _r(float(np.arctan(rig.droop)), 4)      # the boom falls aft by this angle (rad)
     if boat.app.rud_count > 1:
         # twin blades, each turning about its own (canted) stock; `rudder_stock` is then the tiller's
         d["rudders"] = [{"node": n, "stock": g(pv), "axis": _r(ax, 5)} for n, (pv, ax) in boat.app.blade_pivots().items()]

@@ -738,7 +738,7 @@ def place_all(cls, hull, deck, rig, lod=0):
     # --- winches: primaries on the deck beside the cockpit (a handle in the starboard one), halyard winches on the
     # cabin top
     x_prim = deck.xc1 - 0.42 * (deck.xc1 - deck.xc0)
-    d_prim = 0.14 * s if not small else 0.10 * s
+    d_prim = (0.14 * s if not small else 0.10 * s) * float(d.get("winch_scale", 1.0))
     y_prim = float(deck.yc(x_prim)) + 0.11 * s + d_prim * 0.55
     if deck.coaming is not None:                    # on the middle of the coaming's flat top
         y_prim = float(deck.yc(x_prim)) + 0.5 * deck.coaming["w"]
@@ -894,6 +894,9 @@ def place_all(cls, hull, deck, rig, lod=0):
         y_t = 0.62 * float(hull.bs(np.array([x_t]))[0])
         if deck.has_cabin and y_t < float(deck.yk(x_t)) + 0.06 * s:      # clear of the coachroof's foot
             y_t = float(deck.yk(x_t)) + 0.08 * s
+        if deck.xc0 - 0.5 * s < x_t < deck.xc1 + 0.5 * s and y_t < float(deck.yc(x_t)) + 0.3 * s:
+            # beside the cockpit of a flush deck: out by the rail, clear of the well and the winches
+            y_t = float(hull.bs(np.array([x_t]))[0]) - 0.13 * s
         tl = 0.9 * s
         hw.extend(on_surface(deck, track(tl, 0.032 * s), x_t, side * y_t), tag=f"jib_track_{side}")
         hw.attach(f"jib_track_{side}", "deck")
@@ -905,9 +908,15 @@ def place_all(cls, hull, deck, rig, lod=0):
 
     # --- traveller across the cockpit under the boom, with the mainsheet tackle, end stops and control lines
     x_tr = rig.gooseneck[0] - 0.82 * rig.E
-    x_tr = float(np.clip(x_tr, deck.xc0 + 0.25, deck.xc1 - 0.2))
-    zf = float(deck.floor_z(x_tr))
+    on_aft_deck = x_tr < deck.xc0 - 0.35 * s      # a long boom: the traveller on the aft deck behind the cockpit
+    if on_aft_deck:
+        x_tr = max(x_tr, deck.aft_x + 0.6 * s)
+    else:
+        x_tr = float(np.clip(x_tr, deck.xc0 + 0.25, deck.xc1 - 0.2))
+    zf = float(deck.surface(x_tr, 0.0)[0])        # the cockpit floor, a bridge deck across it, or the aft deck
     w_tr = 2 * float(deck.yc(x_tr)) * 0.96
+    if on_aft_deck:
+        w_tr = min(w_tr, 2 * (float(hull.bs(np.array([x_tr]))[0]) - 0.3 * s))
     floor = lambda x, y: float(deck.surface(x, y)[0])
     trav = Part().extend(track(w_tr - 0.12 * s, 0.04 * s), rot_axis([0, 0, 1], np.pi / 2))
     hw.extend(trav, translate([x_tr, 0, zf]), tag="traveller")
@@ -970,7 +979,7 @@ def place_all(cls, hull, deck, rig, lod=0):
     # --- mooring cleats and chocks at the bow and quarters
     if mid:
         for side in (1, -1):
-            for x in (L - 0.55 * s, 0.35 * s):
+            for x in (L - 0.55 * s, 0.35 * s + deck.aft_x):
                 y = 0.62 * float(hull.bs(np.array([x]))[0])
                 if deck.in_cockpit(x, y):
                     y = float(deck.yc(x)) + 0.5 * (float(hull.bs(np.array([x]))[0]) - float(deck.yc(x)))
@@ -978,8 +987,13 @@ def place_all(cls, hull, deck, rig, lod=0):
                 hw.attach(f"horn_cleat_{side}_{x:.2f}", "deck")
 
     # --- coffee-grinder pedestals on the cockpit's centreline forward of the traveller (visual.deck.grinders)
-    for k in range(int(d.get("grinders", 0) or 0)):
+    n_gr = int(d.get("grinders", 0) or 0)
+    for k in range(n_gr):
         xg = x_tr + (0.85 + 0.9 * k) * s
+        if deck.bridges:
+            # separate crew pits: the pedestals evenly along the forward one
+            p0 = max(b[1] for b in deck.bridges)
+            xg = p0 + (k + 1) * (deck.xc1 - p0) / (n_gr + 1)
         if xg > deck.xc1 - 0.45 * s:
             raise ValueError(f"grinder {k + 1} at {xg:.2f} m does not fit the cockpit forward of the traveller "
                              "(visual.deck.grinders)")
@@ -1017,6 +1031,7 @@ def place_all(cls, hull, deck, rig, lod=0):
     if d.get("lifelines"):
         lifelines = _lifelines(hw, hull, deck, s, lod)
     apply_finish(hw, d.get("hardware_finish", "stainless"))
+    pedestal_alloy = d.get("pedestal_finish") == "alloy"
 
     # --- helm: a regatta helm (data_format.md 3.7.3), the wheel on a slim pedestal with a small head round its
     # shaft (no guard, no instrument pod), its lower part in a slot in the floor with `well`; or a tiller on the
@@ -1046,11 +1061,22 @@ def place_all(cls, hull, deck, rig, lod=0):
             hw.attach("wheel_shaft" + sfx, "binnacle" + sfx)
             h = Part()
             h.extend(wheel(dw, grip=mid, classic=d.get("hardware_finish") == "bronze"), translate(hub), tag="wheel" + sfx)
+            if d.get("pedestal_finish") == "alloy":
+                # a bare metal wheel (class character): rim, spokes and hub in stainless
+                for sl in ("carbon", "rubber"):
+                    h.slots.setdefault("metal", []).extend(h.slots.pop(sl, []))
             h.attach("wheel" + sfx, "wheel_shaft" + sfx)
             helms.append((h, hub))
         helm, helm_pivot = helms[0]
     else:
         helm_pivot = None
+    if pedestal_alloy and "carbon" in hw.slots:
+        # painted alloy pedestals (class character, `pedestal_finish`): the grinder columns and the wheel pedestals
+        keep, moved = [], []
+        for g in hw.slots["carbon"]:
+            (moved if (g.tag or "").startswith(("grinder_", "pedestal", "binnacle")) else keep).append(g)
+        hw.slots["carbon"] = keep
+        hw.slots.setdefault("alloy", []).extend(moved)
     return {"hardware": hw, "helm": helm, "helm_pivot": helm_pivot, "helms": helms, "boom_hardware": boom_hw, "mainsheet": sheet,
             "mainsheet_ends": (lower, upper, w_tr, s), "leads": leads, "rope_paths": rope_paths,
             "lifelines": lifelines}

@@ -41,7 +41,7 @@ class GameModelTest(unittest.TestCase):
                 self.assertIn("boom", names)
                 self.assertIn("mainsheet", names)
                 tris, surf, _ = b.model_counts(parts)
-                self.assertLessEqual(surf, 6)
+                self.assertLessEqual(surf, 7)       # wm21: twin wheels and a pole
                 # the hull, deck and keel keep the full model's detail
                 full = sum(b.parts[k].tri_count() for k in ("hull", "keel"))
                 kept = sum(g.tri_count for m, gs in parts["body"].slots.items() for g in gs

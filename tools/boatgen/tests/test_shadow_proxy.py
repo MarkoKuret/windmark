@@ -194,7 +194,7 @@ class ShadowProxyTest(unittest.TestCase):
                 sc = 1.0 - 0.25 * t ** 2
                 self.assertTrue(((t > 0) & (t < 1)).all())
                 self.assertTrue((np.abs(P[:, 1]) < 0.5 * 0.085 * s * sc).all()
-                                and (np.abs(P[:, 2] - r.gooseneck[2]) < 0.5 * 0.17 * s * sc).all())
+                                and (np.abs(P[:, 2] - r.boom_z(P[:, 0])) < 0.5 * 0.17 * s * sc).all())
 
     def test_rudder_inside(self):
         b = boat("wm7")

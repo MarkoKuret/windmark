@@ -65,10 +65,12 @@ def bow_setback(hull, m=INSET):
     return 0.25 * hull.L
 
 
-def _x_in(x, L, m=INSET, bow=None):
-    """A hull station's x pulled in from the transom (x = 0) by m and from the stem (x = L) by `bow` (default m)."""
+def _x_in(x, L, m=INSET, bow=None, stern=None):
+    """A hull station's x pulled in from the transom (x = 0) by `stern` (default m) and from the stem (x = L) by
+    `bow` (default m)."""
     bow = m if bow is None else bow
-    return m + np.asarray(x, dtype=np.float64) * (L - bow - m) / L
+    stern = m if stern is None else stern
+    return stern + np.asarray(x, dtype=np.float64) * (L - bow - stern) / L
 
 
 def _inset_polyline(P, m):
@@ -100,12 +102,12 @@ def _cockpit_frame(deck, m=INSET):
     return (x0, deck.xc1 + m, lambda x: float(deck.yc(x)) + m, lambda x: float(deck.floor_z(x)) - m)
 
 
-def hull_section(hull, deck, x, nb=4, nt=3, m=INSET, bow=None):
+def hull_section(hull, deck, x, nb=4, nt=3, m=INSET, bow=None, stern=None):
     """The proxy's port section at hull station x (keel to sheer, (n, 3) boat frame), placed at the pulled-in x. It
     carries a point where the cockpit's proxy wall comes down, and nothing of it rises above the deck lowered by m
     or, under the cockpit, above the proxy's cockpit floor (where the drawn floor lies close over the bottom, near
     an open transom, the bottom, which faces away from the sun, gives way to the lit floor)."""
-    xi = float(_x_in(x, hull.L, m, bow))
+    xi = float(_x_in(x, hull.L, m, bow, stern))
     y, z, _ = hull.station(float(x), nb, nt)
     P = np.stack([y, z], -1)
     if float(np.max(y)) < 1e-3:              # the stem: a line on the centreline, its ends pulled in
@@ -154,9 +156,11 @@ def _face(P, want):
 def hull_and_deck(hull, deck, m=INSET):
     """The hull, deck, cockpit, coachroof and transom of the proxy: one closed shell open over the cockpit."""
     out = []
-    xs = hull.stations_x(N_STATIONS)
+    xs = hull.stations_x(N_STATIONS, knuckle=False)      # the proxy keeps its few stations
     bow = bow_setback(hull, m)
-    secs = np.stack([hull_section(hull, deck, x, m=m, bow=bow) for x in xs])          # (stations, points, 3), port
+    # a raked transom (visual.hull.transom_rake): the proxy's upright stern stands inside the deck's aft end
+    stern = m + deck.aft_x if hull.rake_tan > 0 else m
+    secs = np.stack([hull_section(hull, deck, x, m=m, bow=bow, stern=stern) for x in xs])   # (stations, points, 3), port
     zc = 0.5 * (secs[..., 2].min() + secs[..., 2].max())
     port = _orient_away(grid(secs), lambda P: np.column_stack([P[:, 0], np.zeros(len(P)), np.full(len(P), zc)]))
     out += [port, port.mirrored_y()]
@@ -194,7 +198,7 @@ def hull_and_deck(hull, deck, m=INSET):
 
     # the deck: aft of the cockpit, beside it, forward of it
     if not open_transom and x_ck0 > m + 0.02:
-        out.append(strip(rows(m, x_ck0), lambda x: -edge(x), edge, 5))
+        out.append(strip(rows(stern, x_ck0), lambda x: -edge(x), edge, 5))
     rb = rows(x_ck0, x_ck1, ROW_COCKPIT)
     if cm is None:
         for s in (1.0, -1.0):
@@ -356,7 +360,7 @@ def boom_geom(rig, ms=INSET_SPAR):
     ln = rig.boom_len
     t = np.array([ms / ln, 0.5, 1.0 - ms / ln])
     g0 = np.asarray(rig.gooseneck, dtype=np.float64)
-    path = np.column_stack([g0[0] - t * ln, np.zeros(3), np.full(3, g0[2])])
+    path = np.column_stack([g0[0] - t * ln, np.zeros(3), rig.boom_z(g0[0] - t * ln)])
     depth, width = 0.17 * s - 2 * ms, 0.085 * s - 2 * ms
     with segment_scale(1.0):
         if getattr(rig, "boom_round", False):

@@ -1058,8 +1058,9 @@ sail as before).
 **Baked sails** (the normal case): the material is `shaders/sail_baked.gdshader`, a simple path with no procedural
 cloth or livery. Per pixel: the flat plan point from uv0 (computed per vertex, affine in uv0), one sample of the
 layer's albedo (port image, or the starboard image mirrored), one of the ORM map and one of the normal map; one
-sample of the cloth's tiling detail (weave, film or ripstop, 0.25 m tiles in the plan, albedo and relief at the
-millimetre scale the sail images cannot hold), blended with the normal map; the tangent frame from the
+sample of the cloth's tiling detail (weave, film or ripstop, 0.125 m tiles in the plan: relief, albedo, roughness
+and the light through the cloth at the millimetre scale the sail images cannot hold, see "Fine structure" below),
+blended with the normal map; the tangent frame from the
 screen-space derivatives of the plan point. The light is that of §11 (front light, the back light through the
 cloth, the sheen), with the ORM blue channel as the light through the cloth in place of `backlight · exp(−0.8 ·
 plies)`. The images hold what §11.1 lists and what a sailmaker adds: two-ply seams with two rows of stitching, edge
@@ -1096,8 +1097,36 @@ distance:
   white raised, black sunk, 128 flat, ±4 mm over the 8-bit range. The normal map is made from it (`tools/liverybake`
   `--normals-from-relief`, and on every run of the tool when the relief exists), so the owner paints creases, seams
   and wrinkles in grey instead of editing the normal map.
-- **Fine structure**: the tiling detail (weave, film with scrim, ripstop) at millimetre scale; mipmapped, so it
-  fades to its mean colour with distance and never shimmers.
+- **Fine structure** (2026-12-07, after the owner's "try once more for realistic fabrics, maybe real ones"): the
+  tiling detail at millimetre scale, made from **photo-scanned cloth** (CC0, `docs/THIRD_PARTY.md`), one tile per
+  cloth, 0.125 m across, seamless, mipmapped, so it fades to its mean with distance and never shimmers:
+
+  | cloth | scan (ambientCG) | tile | what is added on top |
+  | --- | --- | --- | --- |
+  | dacron | Fabric038, a tight plain weave (about 4 threads per mm at the tile size, as 235 g/m² sailcloth) | 1024 px | nothing |
+  | laminate | Plastic013A, a smooth polymer film (its relief only: its colour and roughness carry fingerprints that would repeat every tile); Foil001's crinkles at a quarter strength (a handled film) | 512 px | the X-ply scrim seen through the film: light threads every 8 mm square to the tile and a diagonal pair every 16 mm |
+  | nylon | Fabric081A, a fine smooth synthetic weave | 512 px | the ripstop grid: a doubled thread every 6 mm both ways |
+
+  The scans' relief (their normal maps), the brightness of their colour (luminance only: the class sail set gives
+  the colour) and their roughness are kept, rescaled to the strengths below; the scans themselves sit resampled
+  in `data/liveries/_cloth/` (`<asset>_normal.png`, `_albedo.png` grey, `_roughness.png` grey; `tools/liverybake
+  --import-cloth`) and `tools/liverybake` builds the tiles from them when it stages. The brightness is split at
+  1.5 mm: the yarns below it, the cloth's cloudy density above it (what woven polyester shows against the sun).
+  **Tile channels** (RGBA, linear, lossless): R, G the normal's x and y (0.5 flat), B the brightness / 2
+  (0.5 = ×1), A the roughness offset + 0.5. The shader (one sample, as before) multiplies the albedo by `2B`, adds
+  `A − 0.5` to the roughness and multiplies the light through the cloth by `(2B)^3`, each scaled by the cloth's
+  detail amount, so the weave, the cloudiness and the ripstop and scrim threads show against the sun.
+  Strengths (rms over the tile):
+
+  | | relief slope | yarn brightness | cloudy density | roughness | threads drawn on top |
+  | --- | --- | --- | --- | --- | --- |
+  | dacron | 0.10 | 3 % | 3.5 % | ±0.05 (the scan's) | none |
+  | laminate | 0.05 | none | none | none | scrim +4 % brightness, −0.03 roughness, 0.02 mm proud |
+  | nylon | 0.06 | 2 % | 2.5 % | ±0.05 | rip threads −7 % brightness, +0.05 roughness, 0.05 mm proud |
+
+  The mean roughness stays the sail image's. At the chase camera and farther the tile is below a pixel and only
+  its mean is seen (previews of `tests/livery_preview_dump.gd -- sails`, 2026-12-07): it changes the look up close (the main
+  from the cockpit or a close chase), not at race distance.
 
 **Numbers per boat**: the nation letters and the sail number go in the row slots of the sails' `layout.json` (the
 baker places them by the rules below, with room for the class's widest nation and number): each row of the boat's

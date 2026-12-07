@@ -59,9 +59,6 @@ class Appendages:
         # winglets on the fin's tip (class character, `visual.keel.wings`): they droop below the fin, and the draft
         # is theirs, so the fin ends that much higher
         self.wings = k.get("wings")
-        if self.wings:
-            w = self.wings
-            self.wing_droop = w["span"] * np.sin(w["anhedral"]) + 0.5 * w["thickness"] * w["chord_tip"]
         # ---- fin: root quarter chord at the class x, quarter-chord line swept by `sweep`
         x_qc = float(k["x_qc"])
         xs_root = np.linspace(x_qc - 0.75 * self.fin_cr, x_qc + 0.25 * self.fin_cr, 9)
@@ -75,11 +72,14 @@ class Appendages:
             cap = foil(_foil_stations(self.fin_le_root, self.fin_le_tip, self.fin_cr, self.fin_ct, self.fin_tc),
                        n_chord=22, tip_cap=True, root_cap=False)
             z_tip += -self.draft - float(cap.P[:, 2].min())
-            if self.wings:
-                z_tip += self.wing_droop
-                x_qc_tip = x_qc - (z_root - z_tip) * np.tan(float(k["sweep"]))
-                self.fin_le_tip[0] = x_qc_tip + 0.25 * self.fin_ct
             self.fin_le_tip[2] = z_tip
+            if self.wings:
+                # the winglets' tips are the boat's deepest point: the fin ends as much higher as they droop below it
+                for _ in range(4):
+                    dz = -self.draft - min(float(g.P[:, 2].min()) for g in self.wing_geoms_())
+                    z_tip += dz
+                    self.fin_le_tip = np.array([x_qc - (z_root - z_tip) * np.tan(float(k["sweep"])) + 0.25 * self.fin_ct,
+                                                0.0, z_tip])
         self.fin_span_wet = -z_tip
         if self.has_bulb:
             # bulb placed so its 40 % length sits under the fin tip quarter chord

@@ -1,10 +1,11 @@
 ---
 id: WM-046
 title: Remove the free camera
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@small'
 created_date: '2026-09-25 17:14'
-updated_date: '2026-12-07 21:47'
+updated_date: '2026-12-07 22:04'
 labels:
   - decide-later
   - beta
@@ -22,7 +23,7 @@ From WM-016.05: the free camera takes over the boat keys to fly (the boat keeps 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Owner decided; spec and code updated to match
+- [x] #1 Owner decided; spec and code updated to match
 <!-- AC:END -->
 
 ## Implementation Notes

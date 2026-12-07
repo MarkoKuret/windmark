@@ -222,10 +222,12 @@ Everything is seeded from the class and livery ids, so a bake is repeatable.
 - **Sails** (`liverybake/sails.py`, sail_visuals.md §11.1, §11.2 and the references of §14): light, true cloth
   colours (white dacron, a mid-grey laminate film with darker load yarns, clear dyed nylon), mostly matte
   (roughness 0.82 dacron, 0.55 laminate, 0.68 nylon), plies, seams and stitching faint in front light and clear
-  against the sun; cross-cut woven polyester, or tri-radial
-  laminate with load-path yarns (heavier bundles every fourth), an X-ply scrim and denser load bands from the corners,
-  or tri-radial nylon; two-ply seams with two rows of zigzag stitching and the overlap's edge; edge tapes; layered
-  corner patches with radial fingers, webbing straps and stainless rings; the main's headboard with rivets and
+  against the sun; the panel layout of the sail set's `layout` (sail_visuals.md §11.2 "Panels": `crosscut` woven
+  polyester, `triradial` laminate whose fans end on straight cross-cut seams, `membrane` with continuous load yarns
+  from the corners and 2.4 m joins, `radialhead` nylon with head and clew gores), laminate load-path yarns (heavier
+  bundles every fourth), an X-ply scrim and denser load bands from the corners; two-ply seams with two rows of zigzag
+  stitching and the overlap's edge; edge tapes; stepped corner patches (two to four plies, each corner its own reach,
+  elongated along the load, cut in staggered pointed fingers), webbing straps and stainless rings; the main's headboard with rivets and
   batten pockets (four with the top two full length under 10 m LOA, five with the top three from 10 m) with battens
   and end patches; draft stripes; tell-tales on headsails (red to port, green to starboard); the class insignia as
   stuck-on cloth; panel-to-panel shade and sheen; soft flaking creases (fewer, softer ones on laminates and
@@ -244,7 +246,7 @@ Everything is seeded from the class and livery ids, so a bake is repeatable.
 
 References used for proportions: racing rules of sailing Appendix G (number height by length, 0.2 h spacing,
 starboard numbers uppermost), typical sailmaker layouts (cross-cut panels about 0.9 m, tri-radial fans, 16 to 20 mm
-seams, 25 to 45 mm tapes, corner patches about 5 % of the luff, 3 % on spinnakers, batten pockets 50 to 60 mm), the
+seams, 25 to 45 mm tapes, corner patches of sail_visuals.md §11.2 "Corners", batten pockets 50 to 60 mm), the
 J/70, Melges 24 and J/80 class rules (battens, cloth weights, reinforcement sizes); the full list with numbers is in
 `docs/specs/sail_visuals.md` §14. No third-party images
 are used in the bake; the cloth detail tiles use the ambientCG scans above (CC0); the font is Barlow Semi Condensed

@@ -11,6 +11,8 @@ const MAX_CHANNEL := 231
 const GRAPHICS := ["none", "stripes", "two_tone", "swoosh", "gradient", "bow"]
 const DESIGNS := ["plain", "bands", "head", "panels", "diagonal", "gores"]
 const CLOTHS := ["dacron", "laminate", "nylon"]
+## the panel layouts of the baked sails (sail_visuals.md §11.2); "" takes the cloth's
+const LAYOUTS := ["crosscut", "triradial", "membrane", "radialhead"]
 const ROLES := ["main", "headsail", "code_zero", "spinnaker"]
 ## data_format.md §8.7: the class rope set by function, with each function's default braid and fleck colours
 const ROPES := {
@@ -251,6 +253,9 @@ static func _sail(s: Dictionary, at: String, errors: Variant) -> Dictionary:
 	o["color"] = _color(s, "color", "#e4e4de", at, errs)
 	o["fibre"] = _color(s, "fibre", "#1e1f21", at, errs)
 	o["number"] = _color(s, "number", "#14213d", at, errs)
+	o["layout"] = str(s.get("layout", ""))
+	if o["layout"] != "" and not LAYOUTS.has(o["layout"]):
+		errs.append(at + ".layout: one of " + ", ".join(LAYOUTS))
 	o["design"] = str(s.get("design", "plain"))
 	if not DESIGNS.has(o["design"]):
 		errs.append(at + ".design: one of " + ", ".join(DESIGNS))

@@ -1,10 +1,11 @@
 ---
 id: WM-238
 title: 'Boats: wm21 becomes a 1980s America''s Cup 12 Metre racer'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-06 17:37'
-updated_date: '2026-12-07 21:14'
+updated_date: '2026-12-07 22:53'
 labels:
   - beta
   - boats
@@ -28,4 +29,6 @@ Owner 2026-12-06: the 12 Metre class should be a racing America's Cup boat of th
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-07 owner: the 3D result (both the repaint and the Australia II style reshape) was 'really bad'; all of it discarded, branches deleted. wm21 stays as on main. Lessons: boatgen's hull families can't make the deep wineglass sections, reverse transom or separate crew pits; a convincing 1980s Twelve needs the real lines plan traced and those generator features, or a hand-made model (WM-066).
+
+2026-12-08: second attempt, shape approved by the owner step by step from boatgen renders (reference: the published Australia II profile drawing, photos and the owner's sail plan picture). Hull 19.35 m on the same 13.8 m LWL: bow overhang 2.25 m with a shallow stem and a rounded stemhead, straight sheer 1.27 / 0.99 / 0.74 m, stern overhang 3.3 m with a 45 deg reverse transom, BWL 3.30 m. Winged keel with an inverted taper, rudder 2.15 m. Flush deck, no toe rail, helm pit with twin wheels and crew pit with two grinders either side of a bridge deck, traveller on the aft deck. Mast 8 m aft of the stemhead, boom 8.5 m drooping 6.3 deg, main 118 m2, genoa 108 m2, kite 242.5 m2 hoisted at the hounds (owner decision, replaces the masthead hoist of 2026-11-07). Livery white with green and gold stripes, laminate sails with gold panels. New boatgen keys in tools/boatgen/README.md (transom_rake, stem_knuckle, cockpit.bridges, keel.wings, boom_droop, rig.spinnaker_hoist). Perf table regenerated: at 12 kn beat 36 deg 7.46 kn (was 7.01), run with the kite 155 deg 7.81 kn (was 7.76). Not run: core and game simulations (the owner runs them). To check in the game: drooping boom with the mainsheet and the main's foot, the kite at the hounds against the forestay rule, the stowed pole on the new deck, AI numbers measured on the old wm21 in docs/specs/ai.md and boat.md.
 <!-- SECTION:NOTES:END -->

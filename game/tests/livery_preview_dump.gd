@@ -212,6 +212,12 @@ func _main() -> void:
 		OUT = "res://generated/sail_cloth_preview"
 		SHOTS = _sail_shots(want)
 		want = []
+	elif want.has("midrange"):
+		# the sails at the chase camera's distance and at mid range (to generated/sail_mid_preview)
+		want.erase("midrange")
+		OUT = "res://generated/sail_mid_preview"
+		SHOTS = _midrange_shots(want)
+		want = []
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var names := []
 	for spec in SHOTS:
@@ -277,6 +283,42 @@ static func _sail_shots(only: Array) -> Array:
 				cam["sun"] = c["sun"]
 			var s := {"name": "cloth_%s_%s" % [cls, v], "cls": cls, "n": 1, "cam": cam}
 			if c["kite"]:
+				s.merge({"twa": 130.0, "t": 40.0, "kite": true})
+			else:
+				s.merge({"twa": 42.0, "t": 20.0})
+			out.append(s)
+	return out
+
+
+## The mid-range sail shots (`-- midrange [wm7 ...]`): per class the game's chase camera (cameras.md §2: R = LOA +
+## 16 m, fov 40) from the windward quarter, the same from leeward against the sun, the boat upwind at 45 m and under
+## the kite at 45 m (long lens fov 28). Eye in the boat frame (port, up, forward) from the azimuth off the stern
+## (positive to port), the elevation and the distance, aimed at about a third of the rig's height.
+static func _midrange_shots(only: Array) -> Array:
+	var loa := {"wm7": 7.2, "wm9": 9.2, "wm10": 10.0, "wm12": 12.0, "wm16": 15.85, "wm21": 20.8, "wmc": 6.0}
+	var out := []
+	for cls in loa:
+		if not only.is_empty() and not only.has(cls):
+			continue
+		var L: float = loa[cls]
+		var R0 := L + 16.0
+		var views := [
+			["chase", R0, -35.0, 10.0, 40.0, false, ""],
+			["chasesun", R0, 70.0, 8.0, 40.0, false, "back"],
+			["mid", 45.0, -60.0, 5.0, 28.0, false, ""],
+			["midkite", 45.0, 120.0, 5.0, 28.0, true, ""],
+		]
+		for v in views:
+			var az := deg_to_rad(float(v[2]))
+			var el := deg_to_rad(float(v[3]))
+			var r: float = v[1]
+			var at := [0.0, 0.55 * L, 0.05 * L]
+			var eye := [r * sin(az) * cos(el), at[1] + r * sin(el), -r * cos(az) * cos(el)]
+			var cam := {"mode": "boat", "eye": eye, "at": at, "fov": v[4]}
+			if v[6] != "":
+				cam["sun"] = v[6]
+			var s := {"name": "mid_%s_%s" % [cls, v[0]], "cls": cls, "n": 1, "cam": cam}
+			if v[5]:
 				s.merge({"twa": 130.0, "t": 40.0, "kite": true})
 			else:
 				s.merge({"twa": 42.0, "t": 20.0})

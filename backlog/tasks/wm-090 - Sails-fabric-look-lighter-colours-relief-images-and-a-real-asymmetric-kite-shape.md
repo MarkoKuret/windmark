@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@fabric'
 created_date: '2026-10-04 22:30'
-updated_date: '2026-12-07 21:47'
+updated_date: '2026-12-07 22:29'
 labels:
   - boats
   - visuals
@@ -49,4 +49,6 @@ Previews: game/tests/previews/sails_look_before_after.png (17 before/after pairs
 2026-12-07 owner: try once more for realistic sail fabrics, maybe real downloaded fabric textures.
 
 2026-12-07 fabric pass (@fabric): cloth detail tiles now built from CC0 photo scans (ambientCG Fabric038 dacron 1024 px, Fabric081A nylon + 6 mm ripstop grid, Plastic013A film relief + Foil001 crinkles + X-ply scrim on laminate) in data/liveries/_cloth/; tile RGBA adds a roughness offset and the shader darkens the light through the cloth by brightness^3 (same single sample). Spec sail_visuals.md 11.2 Fine structure. Visible up close (dacron reads as woven cloth, cloudy against the sun); at chase and kite range below a pixel, so no change there. GPU proxy baked/procedural main 0.24-0.29 -> 0.20, jib 0.85-1.07 -> 0.75-0.86. Previews game/tests/previews/sails_fabric_before_after.jpg and sails_fabric_closeups_before_after.jpg; dump with livery_preview_dump.gd -- sails.
+
+2026-12-07 panels and mid range (@fabric, branch sails-midrange): spec 11.2 Panels/Corners/Mid range; sail set key layout (crosscut, triradial, membrane, radialhead; wm16 membrane); tri-radial fans end on straight cross-cut seams (no arcs), kite radial head and small clew fan, head colour along a straight seam; stepped 2-4 ply corner patches sized per corner and sail with staggered pointed fingers; panel tone +-2.5 %, warm/cool tint per dacron panel, roughness +-0.06, seams ~8 % greyer, plies 3 %. All sails rebaked from the livery files: wm7 and wm9 kites now take their livery file colours (orange, oxblood bands); the committed textures were stale blue and green. No shader change. Previews game/tests/previews/sails_panels_midrange_before_after.jpg, sails_panel_layout_before_after.jpg; dump with livery_preview_dump.gd -- midrange.
 <!-- SECTION:NOTES:END -->

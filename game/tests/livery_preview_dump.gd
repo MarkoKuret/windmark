@@ -205,6 +205,13 @@ func _main() -> void:
 		OUT = "res://generated/class_preview"
 		SHOTS = _class_shots(want)
 		want = []
+	elif want.has("sails"):
+		# the sail cloth set: every class's sails from the chase camera, the main close against the sun, the kite
+		# (to generated/sail_cloth_preview)
+		want.erase("sails")
+		OUT = "res://generated/sail_cloth_preview"
+		SHOTS = _sail_shots(want)
+		want = []
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var names := []
 	for spec in SHOTS:
@@ -242,6 +249,38 @@ static func _class_shots(only: Array) -> Array:
 			out.append({"name": "cls_%s_%s" % [v, cls], "cls": cls, "n": 1, "twa": 42.0, "t": 20.0,
 				"cam": {"mode": "boat", "eye": [e[0] * L, e[1] * L, e[2] * L], "at": [a[0] * L, a[1] * L, a[2] * L],
 					"fov": cam["fov"]}})
+	return out
+
+
+## The sail cloth shots (`-- sails [wm7 ...]`, sail_visuals.md §11.2): per class the chase camera upwind, the main
+## up close from leeward with the sun behind it, and the kite from the chase boat on the leeward quarter, the
+## cameras scaled by the class LOA (boat frame: port, up, forward).
+static func _sail_shots(only: Array) -> Array:
+	var loa := {"wm7": 7.2, "wm9": 9.2, "wm10": 10.0, "wm12": 12.0, "wm16": 15.85, "wm21": 20.8, "wmc": 6.0}
+	var views := {
+		"chase": {"eye": [-0.5, 0.45, -1.15], "at": [0.0, 0.62, 0.05], "fov": 55.0, "kite": false},
+		"mainsun": {"eye": [0.95, 0.6, -0.4], "at": [0.0, 0.62, -0.1], "fov": 36.0, "kite": false, "sun": "back"},
+		"kite": {"eye": [0.95, 0.5, -1.7], "at": [0.2, 0.55, 0.3], "fov": 50.0, "kite": true},
+	}
+	var out := []
+	for cls in loa:
+		if not only.is_empty() and not only.has(cls):
+			continue
+		var L: float = loa[cls]
+		for v in views:
+			var c: Dictionary = views[v]
+			var e: Array = c["eye"]
+			var a: Array = c["at"]
+			var cam := {"mode": "boat", "eye": [e[0] * L, e[1] * L, e[2] * L], "at": [a[0] * L, a[1] * L, a[2] * L],
+				"fov": c["fov"]}
+			if c.has("sun"):
+				cam["sun"] = c["sun"]
+			var s := {"name": "cloth_%s_%s" % [cls, v], "cls": cls, "n": 1, "cam": cam}
+			if c["kite"]:
+				s.merge({"twa": 130.0, "t": 40.0, "kite": true})
+			else:
+				s.merge({"twa": 42.0, "t": 20.0})
+			out.append(s)
 	return out
 
 

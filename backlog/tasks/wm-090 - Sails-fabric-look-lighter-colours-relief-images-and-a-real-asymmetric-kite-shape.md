@@ -5,9 +5,9 @@ title: >-
   shape
 status: In Progress
 assignee:
-  - '@claude'
+  - '@fabric'
 created_date: '2026-10-04 22:30'
-updated_date: '2026-12-07 21:19'
+updated_date: '2026-12-07 21:47'
 labels:
   - boats
   - visuals
@@ -47,4 +47,6 @@ Cloth: sail textures rebaked with liverybake --only sails (git history: never ed
 Previews: game/tests/previews/sails_look_before_after.png (17 before/after pairs: the kite from the cockpit, abeam, astern and the chase quarter on both boats, backlit, close-ups, race distance), livery_*.jpg and livery_contact.png republished; boatgen downwind previews regenerated.
 
 2026-12-07 owner: try once more for realistic sail fabrics, maybe real downloaded fabric textures.
+
+2026-12-07 fabric pass (@fabric): cloth detail tiles now built from CC0 photo scans (ambientCG Fabric038 dacron 1024 px, Fabric081A nylon + 6 mm ripstop grid, Plastic013A film relief + Foil001 crinkles + X-ply scrim on laminate) in data/liveries/_cloth/; tile RGBA adds a roughness offset and the shader darkens the light through the cloth by brightness^3 (same single sample). Spec sail_visuals.md 11.2 Fine structure. Visible up close (dacron reads as woven cloth, cloudy against the sun); at chase and kite range below a pixel, so no change there. GPU proxy baked/procedural main 0.24-0.29 -> 0.20, jib 0.85-1.07 -> 0.75-0.86. Previews game/tests/previews/sails_fabric_before_after.jpg and sails_fabric_closeups_before_after.jpg; dump with livery_preview_dump.gd -- sails.
 <!-- SECTION:NOTES:END -->

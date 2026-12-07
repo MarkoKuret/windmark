@@ -1,11 +1,11 @@
 ---
 id: WM-261
 title: 'AI: penalty-turn clear-water test predicts the turn''s speed loss'
-status: To Do
+status: Done
 assignee:
   - '@ai-quality'
 created_date: '2026-12-06 21:27'
-updated_date: '2026-12-06 22:53'
+updated_date: '2026-12-07 21:57'
 labels:
   - ai
   - beta

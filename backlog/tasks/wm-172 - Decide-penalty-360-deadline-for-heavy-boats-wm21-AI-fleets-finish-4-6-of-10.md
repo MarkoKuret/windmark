@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@ai-quality'
 created_date: '2026-10-17 11:28'
-updated_date: '2026-12-07 21:47'
+updated_date: '2026-12-07 21:57'
 labels:
   - decide-later
   - ai
@@ -35,4 +35,6 @@ wm21 needs 70-120 s for a penalty 360 against the 120 s deadline, so AI boats ar
 2026-12-06 @ai-quality: option (a) in progress with WM-247 (measured turn, urgency from it and every pending deadline). Starting sooner alone did not help: forcing every turn urgent gave the same late DSQ (102 vs 101 of 512 boats at 6 kn) with more mark touches.
 
 2026-12-07 owner: settled: the AI starts its penalty turn sooner, one rule for all (being finished in the AI work).
+
+2026-12-07: option (a) merged with WM-247.
 <!-- SECTION:NOTES:END -->

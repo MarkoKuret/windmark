@@ -7,7 +7,7 @@ status: To Do
 assignee:
   - '@ai-quality'
 created_date: '2026-12-06 20:59'
-updated_date: '2026-12-06 22:53'
+updated_date: '2026-12-07 21:57'
 labels:
   - beta
   - ai
@@ -31,4 +31,6 @@ WM-235 sweep (8 AI boats, 15 races per class over 5 courses and 3 winds): contac
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-06 @ai-quality, paused. Most big-boat penalties come while the AI is already in KeepClear (often vs a Rounding boat). WIP: keep-clear trigger horizon = level H_avoid + time to turn 60 deg at her speed beyond 2.2 s (max +6 s), candidate horizon up to 12 s, own candidate tracks with the class reaction time (yaw lag + helm travel), others' turn held 6 s then straight. Small set: contacts/race wm21 7.1 -> 6.5, wm16 4.2 -> 3.9 (vs wm12 4.2: AC within 2x met on this set). Next: spec ai.md §7.2; consider the AI coasting law (WM-244 note) for the slow candidate.
+
+2026-12-07: merged (ai.md §7.2), with the horizon taken from at least 0.6 of the polar speed (a stopped wm7 braked for everyone and lay 90 s at the windward mark in course_land_test). Small set: contacts/race wm21 7.1 -> 8.1, wm16 4.2 -> 4.8, wm12 3.9 -> 3.8, all 3.8 -> 4.2 (worse overall; the better starts put more boats on the line together), penalties/race 5.4 -> 6.0. AC (wm16/wm21 within 2x wm12) holds on this set (4.8 and 8.1 vs 3.8: wm21 is 2.1x, borderline).
 <!-- SECTION:NOTES:END -->

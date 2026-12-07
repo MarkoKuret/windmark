@@ -98,6 +98,15 @@ var SHOTS := [
 		"cam": {"side": -0.55, "fwd": -0.3, "up": 0.75, "dist": 5.0, "tup": 0.8, "tside": -0.7, "rope_hi": 0.0001}},
 	{"name": "cloth_wm12_close", "cls": "wm12", "tws": 12.0, "twa": 40.0, "legs": [{"t": 20.0, "twa": 40.0}],
 		"cam": {"side": 1, "fwd": -0.7, "up": 0.1, "dist": 11.0}},
+	# the spinnaker pole stowed along the foredeck with the kite down, and swinging out as the kite is prepared
+	# (sail_visuals.md §7.3, WM-035)
+	{"name": "pole_stowed_wm9", "cls": "wm9", "tws": 12.0, "twa": 42.0, "legs": [{"t": 20.0, "twa": 42.0}],
+		"cam": {"side": -0.4, "fwd": 0.35, "up": 0.85, "dist": 7.0, "tup": 0.5, "tfwd": 1.8}},
+	{"name": "pole_stowed_wm21", "cls": "wm21", "tws": 12.0, "twa": 42.0, "legs": [{"t": 20.0, "twa": 42.0}],
+		"cam": {"side": -0.4, "fwd": 0.35, "up": 0.85, "dist": 14.0, "tup": 1.0, "tfwd": 4.5}},
+	{"name": "pole_prepare_wm9", "cls": "wm9", "tws": 12.0, "twa": 110.0,
+		"legs": [{"t": 10.0, "twa": 110.0}, {"t": 30.0, "twa": 110.0, "req": "kite", "until": "prepare:kite:0.5"}],
+		"cam": {"side": -0.4, "fwd": 0.35, "up": 0.85, "dist": 7.0, "tup": 0.5, "tfwd": 1.8}},
 ]
 
 
@@ -366,6 +375,8 @@ func _until(cond: String, cur: SimSource.SailsView, idx: Dictionary) -> bool:
 		return false
 	var s: SimSource.SailState = cur.sails[idx[p[1]]]
 	var ph := SimSource.Phase.HOISTING if p[0] == "hoist" else SimSource.Phase.DROPPING
+	if p[0] == "prepare":
+		ph = SimSource.Phase.PREPARE_HOIST
 	return s.phase == ph and s.progress >= float(p[2])
 
 

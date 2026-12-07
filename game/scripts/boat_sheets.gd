@@ -569,7 +569,9 @@ func step(aws: float, dt: float, draw: bool) -> void:
 				s[2 * i] = LAZY_SAG
 				s[2 * i + 1] = LAZY_SAG
 		else:
-			var corners: PackedVector3Array = sp.shape.mid_points(PackedInt32Array([sp.cols - 1, 0]))
+			# a pole kite not yet fully set rides with the pole (sail_visuals.md §7.3): its corners carried
+			var corners: PackedVector3Array = sp.carry * (sp.shape.mid_points(PackedInt32Array([sp.cols - 1, 0])) \
+				as PackedVector3Array)
 			var clew := corners[0]
 			var tack := corners[1]
 			var work := 0 if sp.beta > 0.0 else 1  # beta > 0: the sail to starboard, the starboard line works

@@ -240,6 +240,22 @@ void perceive(AiSkippers::Ctx& x, AiSkippers::Boat& a) {
   a.tack_prev = tk;
 }
 
+}  // namespace
+
+namespace ai_detail {
+float gentle_helm(const Dynamics& dyn, float v, bool luff) {
+  // The largest helm whose rudder drag is at most 0.1 m/s² (never below 0.25, so the boat can always turn).
+  const Table& drag = luff ? dyn.rudder_drag_luff : dyn.rudder_drag_bear;
+  for (std::int32_t k = 20; k >= 5; --k) {
+    const float hk = static_cast<float>(k) * 0.05f;
+    if (drag.at(v, hk) <= 0.1f) return hk;
+  }
+  return 0.25f;
+}
+}  // namespace ai_detail
+
+namespace {
+
 // §11 heading controller, every tick.
 void helm(AiSkippers::Ctx& x, AiSkippers::Boat& a) {
   const std::size_t i = static_cast<std::size_t>(a.i);
@@ -326,17 +342,7 @@ void helm(AiSkippers::Ctx& x, AiSkippers::Boat& a) {
     hh = hh + (s.v < 0.0f ? -bias : bias);
     h = clamp(hh, -1.0f, 1.0f);
     if (!a.forced) {
-      // The largest helm whose rudder drag is at most 0.1 m/s² (never below 0.25, so the boat can always turn).
-      const bool up = (h * sgn(twa)) > 0.0f;
-      const Table& drag = up ? dyn.rudder_drag_luff : dyn.rudder_drag_bear;
-      float lim = 0.25f;
-      for (std::int32_t k = 20; k >= 5; --k) {
-        const float hk = static_cast<float>(k) * 0.05f;
-        if (drag.at(av, hk) <= 0.1f) {
-          lim = hk;
-          break;
-        }
-      }
+      const float lim = ai_detail::gentle_helm(dyn, av, (h * sgn(twa)) > 0.0f);
       h = clamp(h, -lim, lim);
     }
   }

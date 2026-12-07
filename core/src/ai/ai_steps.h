@@ -34,6 +34,13 @@ Me me_of(AC& x, AB& a);
 // Decision entry (every 0.1 s): ai_course.cpp.
 void ai_decide(AC& x, AB& a);
 
+// §11 the largest helm the heading controller uses unless forced: its rudder drag at speed v is at most 0.1 m/s²
+// (luffing or bearing away), never below 0.25.
+float gentle_helm(const Dynamics& dyn, float v, bool luff);
+// The time to turn the heading by `angle` (rad, ≥ 0) as the heading controller steers it at speed v: the reaction
+// time, then |v| / R at the gentle helm (bearing away).
+float turn_seconds(const Me& m, float angle, float v);
+
 // Polar speed at |twa| with the boat's performance scale.
 float polar_speed(const AB& a, const Me& m, float twa_abs);
 inline float heading_for(float twd, float twa) { return wrap_2pi(twd - twa); }
@@ -75,8 +82,9 @@ void prestart(AC& x, AB& a, const Me& m);
 void after_gun(AC& x, AB& a, const Me& m);
 void hover(AC& x, AB& a, const Me& m, Vec2 S, bool may_loop);
 // Race time to reach `spot` from the present state along ψ_app (§5.5).
-float time_to_spot(const Me& m, Vec2 spot);
-float time_to_spot_go(const Me& m, Vec2 spot);
+// `beat_extra` ≥ 0: the spot is out of reach on starboard and she beats up to it, with that much time for her tacks.
+float time_to_spot(const Me& m, Vec2 spot, float beat_extra = -1.0f);
+float time_to_spot_go(const Me& m, Vec2 spot, float beat_extra = -1.0f);
 
 // Rules (§7): ai_rules.cpp.
 // §7.3: false if the manoeuvre onto `psi_new` would leave a boat within 5 L without escape or tacks into the path

@@ -1091,13 +1091,15 @@ void sail_to_point(AC& x, AB& a, const Me& m, Vec2 p) {
   float psi = cog_heading_for(a, m, brg);
   const float twa = wrap_pi(m.twd - psi);
   if (std::fabs(twa) < m.theta_up) psi = heading_for(m.twd, sgn(twa) * m.theta_up);
-  // The other tack through the wind: racing with way on, a tack (§4.2: a boat past the layline on a reach tacks, it
-  // does not loop or turn through the wind on the helm alone); otherwise, before the start, slow or finished, go the
+  // The other tack through the wind: racing or before the gun, with way on, a tack (§4.2: a boat past the layline
+  // on a reach tacks, it does not loop or turn through the wind on the helm alone; §5.4: a big boat's loop through a
+  // gybe takes half a minute and carries her 100 m to leeward); otherwise (slow, returning to start, finished) go the
   // other way round (through a gybe), never through the wind.
   const float e = wrap_pi(psi - m.s.psi);
   const float twa_mid = wrap_pi(m.twd - (m.s.psi + 0.5f * e));
   if (sgn(twa) != m.tack && std::fabs(twa_mid) < HALF_PI && a.man == Man::straight) {
-    const bool racing_now = m.rb.started && !m.rb.finished && !m.rb.ocs && !m.rb.ocs_i;
+    const bool racing_now =
+        !m.rb.finished && !m.rb.ocs && !m.rb.ocs_i && (m.rb.started || !x.race.after_gun(x.n));
     if (racing_now && m.s.v >= 0.6f * polar_speed(a, m, std::fabs(m.twa)) &&
         request_tack(x, a, m, AiTactic::Layline, true)) {
       return;

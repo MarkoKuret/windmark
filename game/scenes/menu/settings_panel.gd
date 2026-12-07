@@ -12,7 +12,7 @@ const SECTIONS := ["controls", "cameras", "hud", "graphics", "audio", "advanced"
 const HELP := {
 	"helm_mode": "Set and hold: a tap moves the helm and it stays. Hold to steer: it centres when you let go.",
 	"stick_dead_zone": "Raise it if the boat steers on its own.",
-	"keys_toggle": "Let fly, fine helm, rankings and camera boost. Toggle: press once for on, again for off.",
+	"keys_toggle": "Let fly, fine helm and rankings. Toggle: press once for on, again for off.",
 	"weather_helm": "On: the boat turns towards the wind as she heels, like a real boat.",
 	"reduced_motion": "No camera shake, a level horizon.",
 	"assist": "Laylines, rules hints and start numbers.",

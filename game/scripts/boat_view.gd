@@ -56,6 +56,9 @@ class SailPart:
 	var r_h := 1.0  # horizontal distance from the head to the rest tack
 	## the per-vertex shape (SailShape or SailShapeRef), null when the sail mesh is not a usable grid
 	var shape: Variant = null
+	## §7.3 a kite on a pole while the pole is not fully out: the pole's turn from its flying pose to the drawn one,
+	## which carries the node and the sheets' corner ends (identity otherwise)
+	var carry := Transform3D.IDENTITY
 	var mesh: ArrayMesh
 	## the mesh arrays when its vertex buffer cannot be rewritten in place (rebuilt instead, §11 fallback)
 	var arrays: Array = []
@@ -131,6 +134,16 @@ var _pole_tilt_axis := Vector3.ZERO
 var turn_rate_limit := true
 var _pole_len := 0.0
 var _pole_tilt := 0.0
+## §7.3 the pole stowed along the deck at rest (WM-035): the map from the generated rest pose to the stowed one
+## (model axes), and the deploy weight drawn last (0 stowed, 1 flying)
+var _pole_stow := Transform3D.IDENTITY
+var _pole_deploy := 0.0
+## §7.3 stow geometry in fitting scales s = (loa/12)^0.6: the heel above the deck by the mast and to port of the
+## centreline (clear of the foredeck hatch, half width 0.3 s), the end above the deck line and to port
+const POLE_STOW_HEEL := 0.06
+const POLE_STOW_HEEL_SIDE := 0.42
+const POLE_STOW_END := 0.05
+const POLE_STOW_SIDE := 0.2
 var _mast_step := Vector3.ZERO
 var _mast_head := Vector3.ZERO
 ## the forestay, tack fitting and hounds (model axes), for a flying sail on a pole (sail_visuals.md §7.4)
@@ -228,7 +241,6 @@ var sheets: BoatSheets
 ## the helm and pole drawn last (a level that comes in is set at once)
 var _helm := 0.0
 var _pole_gamma := 0.0
-var _pole_shown := false
 var _sheets_since := 0.0
 ## the boat's livery (data_format.md §8) and its text texture, set by set_livery; null: the class's plain look
 var livery: Livery
@@ -354,6 +366,10 @@ func _find_parts() -> void:
 		_pole_rest = _pole.transform
 		if rig.has("pole_axis"):
 			_pole_axis = Frames.body_to_model(_vec(rig["pole_axis"])).normalized()
+		_pole_stow = _stow_map(rig)
+		for lv in levels:
+			if lv["pole"]:
+				(lv["pole"] as Node3D).transform = _pole_stow * (lv["pole_rest"] as Transform3D)
 	_use_sheet(levels[0]["sheet"])
 	for k in range(1, levels.size()):
 		for n: Node3D in levels[k]["parts"]:
@@ -533,8 +549,7 @@ func _show_level(k: int) -> void:
 		_boom.transform = _boom_rest * Transform3D(Basis(_boom_axis, boom_angle), Vector3.ZERO)
 	_update_sheet(boom_angle)
 	if _pole:
-		_pole.visible = _pole_shown
-		_pole.transform = _pole_xf(_pole_gamma)
+		_pole.transform = _pole_drawn(_pole_gamma, _pole_deploy)
 
 
 ## Sun shadows (sail_visuals.md §11.4): the visible boat meshes cast none, each level's shadow proxy (`shadow`,
@@ -932,6 +947,61 @@ func reshape_kite(sail_id: String, look_over: Dictionary, kset: Dictionary) -> b
 	return false
 
 
+## §7.3 the map from the generated rest pose of the pole (pointing forward from its pivot on the mast, the flying
+## reference) to the stowed one, unclipped and lying on the foredeck: its pivot point by the mast, POLE_STOW_HEEL·s
+## above the deck and POLE_STOW_HEEL_SIDE·s to port, the end beside the forestay's tack fitting, POLE_STOW_SIDE·s
+## to port and POLE_STOW_END·s above the deck line from the mast step to the tack fitting. Identity without the
+## rig points it needs.
+func _stow_map(rig: Dictionary) -> Transform3D:
+	if not (rig.has("pole_pivot") and rig.has("pole_end") and rig.has("mast_step") and rig.has("forestay_tack")):
+		return Transform3D.IDENTITY
+	var s := pow(maxf(info.loa, 1.0) / 12.0, 0.6)
+	var piv := _vec(rig["pole_pivot"])
+	var end := _vec(rig["pole_end"])
+	var step := _vec(rig["mast_step"])
+	var tack := _vec(rig["forestay_tack"]) - Vector3(0, 0, 0.04)  # the deck at the tack fitting
+	var r := piv.distance_to(end)
+	var heel := Vector3(piv.x, piv.y + POLE_STOW_HEEL_SIDE * s, step.z + POLE_STOW_HEEL * s)
+	var deck := func(x: float) -> float:
+		var span := tack.x - step.x
+		return step.z + (tack.z - step.z) * ((x - step.x) / span if absf(span) > 1e-3 else 0.0)
+	var y := POLE_STOW_SIDE * s
+	var e := Vector3(heel.x + r, y, heel.z)
+	for i in 4:  # the end on the deck line at its own x, the pole's length kept
+		var z: float = deck.call(e.x) + POLE_STOW_END * s
+		var dx := sqrt(maxf(r * r - (y - heel.y) * (y - heel.y) - (z - heel.z) * (z - heel.z), 0.0))
+		e = Vector3(heel.x + dx, y, z)
+	var p0 := Frames.body_to_model(piv)
+	var f0 := (Frames.body_to_model(end) - p0).normalized()
+	var u := (Frames.body_to_model(e) - Frames.body_to_model(heel)).normalized()
+	var q := Basis(Quaternion(f0, u))
+	return Transform3D(q, Frames.body_to_model(heel) - q * p0)
+
+
+## §7.3 the drawn pole: the stowed pose blended into the flying one at angle gamma by the deploy weight d.
+func _pole_drawn(gamma: float, d: float) -> Transform3D:
+	var fly := _pole_xf(gamma)
+	if d >= 1.0:
+		return fly
+	var stowed := _pole_stow * _pole_rest
+	if d <= 0.0:
+		return stowed
+	return stowed.interpolate_with(fly, d)
+
+
+## §7.3 the deploy weight of the pole from the kite's phase and progress: out during prepare_hoist, in over the
+## second half of the drop.
+static func pole_deploy(phase: int, prog: float) -> float:
+	match phase:
+		SimSource.Phase.DOWN:
+			return 0.0
+		SimSource.Phase.PREPARE_HOIST:
+			return Frames.smoothstep01(prog)
+		SimSource.Phase.DROPPING:
+			return 1.0 - Frames.smoothstep01((prog - 0.5) / 0.5)
+	return 1.0
+
+
 ## The pole at its angle gamma, tilted about its heel by the raised tack of the kite on it (§4.1).
 func _pole_xf(gamma: float) -> Transform3D:
 	var t := _pole_rest * Transform3D(Basis(_pole_axis, gamma), Vector3.ZERO)
@@ -1035,15 +1105,18 @@ func apply_sails(prev: SimSource.SailsView, cur: SimSource.SailsView, alpha: flo
 			if placed or sp.shape == null:
 				_update_sheet(sp.beta)  # §11.3: the mainsheet tackle at the main's rate
 		elif sp.mode == Mode.POLE:
-			_pole_shown = s1.phase != SimSource.Phase.DOWN
 			_pole_gamma = sp.gamma
+			_pole_deploy = pole_deploy(s1.phase, prog)
 			_pole_tilt = 0.0
 			if sp.tack_rise_m > 0.0 and _pole_len > 1e-3 and sp.shape != null:
 				_pole_tilt = asin(clampf(sp.tack_rise_m * float(sp.shape.sheet_weight()) / _pole_len, 0.0, 1.0))
 			if _pole:
-				_pole.visible = _pole_shown
-				if _pole.visible:
-					_pole.transform = _pole_xf(sp.gamma)
+				var drawn_pole := _pole_drawn(sp.gamma, _pole_deploy)
+				_pole.transform = drawn_pole
+				# the kite rides with the pole end while the pole is not fully out (§7.3)
+				sp.carry = drawn_pole * _pole_xf(sp.gamma).affine_inverse() if _pole_deploy < 1.0 \
+					else Transform3D.IDENTITY
+				sp.node.transform = sp.carry * sp.rest
 	if sheets:
 		# §11.3: with the sails; thin (sub-pixel ropes) at most at the 15 Hz of §11
 		_sheets_since += dt

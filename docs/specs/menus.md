@@ -404,11 +404,11 @@ game has the setting and is saved when the settings screen closes, to one file p
 | section | settings |
 | --- | --- |
 | Controls | **Steering**, the helm key mode (Set and hold, Hold to steer; the name of the first-launch screen too, §1), weather helm, vibration (off, 10 % to 100 %) |
-| Cameras | camera speed (0.25 to 3), invert left and right, invert up and down (each on the orbit of the chase and aerial cameras and the look of the onboard and free cameras alike), reduced motion |
+| Cameras | camera speed (0.25 to 3), invert left and right, invert up and down (each on the orbit of the chase and aerial cameras and the look of the onboard camera alike), reduced motion |
 | HUD | assist preset (Full, Standard, Minimal; online lobbies may force a lower one), instruments (Auto, Glance, Race, Data: the density of `hud.md` §16.1; Auto picks the device default, the `hud_density` key stores its choice here) |
 | Graphics | quality (Low, Medium, High: the tiers of `water_render.md` §7, default Medium or the device default, below), display (windowed, fullscreen) |
 | Audio | master, effects, signals (the race signals; the hails too once online play has them, `controls.md` §2), ambience, interface volumes, 0 to 100 % (default 100 %, master 80 %) |
-| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm, the rankings and the camera boost together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144; default off or the device default, below), capture preset (Off, Portrait 9:16; below; the row shows only with the developer tools on, §1); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
+| Advanced | stick dead zone (0 to 30 %), held keys (Hold, Toggle: let fly, fine helm and the rankings together, below), interface scale (80 % to 130 %, `hud.md` §16.2.2), **Colour-blind mode** (Off, Deuteranopia, Protanopia, Tritanopia: the palettes of `hud.md` §16.2.1, Off the standard one), anti-aliasing (SMAA, FXAA: `water_render.md` §7; default SMAA or the device default, below), vsync, frame rate limit (off, 30, 60, 90, 120, 144; default off or the device default, below), capture preset (Off, Portrait 9:16; below; the row shows only with the developer tools on, §1); then, under the sub-heading **Key bindings**, a row per action (rebinding, below) |
 
 **No row** (owner, 2026-11-10: a player should not have to know what they are): the **render scale** stays on
 Auto (below; the device default at the first start, Reset section in Advanced puts that back) and the **onboard
@@ -475,10 +475,9 @@ sized, §4) on the right. Reset section is quiet at rest, small muted caps (18 p
 it is a red bar once it has the focus or the pointer (§4).
 
 **Where each setting goes.** Every setting is applied where the game has it: the helm key mode and the stick dead
-zone to the boat's controls (`PlayerControls`); **Held keys** to the four held actions at once: let fly and fine
+zone to the boat's controls (`PlayerControls`); **Held keys** to the three held actions at once: let fly and fine
 helm in the controls, the rankings in the HUD's ranking list (Toggle: `Tab` or a `View` press opens and closes it,
-and `View` then no longer cycles the density, `controls.md` §3) and the camera boost in the free camera (Toggle: a
-press turns the boost on and the next off); vibration to the gamepad rumble of `controls.md` §6 (scaled by the
+and `View` then no longer cycles the density, `controls.md` §3); vibration to the gamepad rumble of `controls.md` §6 (scaled by the
 setting, none at Off, only while the player sails); camera speed, the two inversions (each sets the orbit and the
 look inversion of its axis, `controls.md` §4), reduced motion and the heel follow to the camera rig; assists,
 density and the colour-blind palette to the HUD (`hud.md` §16.2.1); interface scale, display, render scale,
@@ -500,8 +499,7 @@ there; `pause_menu` keeps it), and so do 5 s without input. Delete, or the gamep
 selected slot. A keyboard or mouse input goes to the picked Key slot (Key 1 when Pad is picked) and a gamepad input
 to the Pad slot. **Conflicts**: a binding that another action also has is shown in red on both rows, with the other
 action's name in the help line, unless the defaults already give both actions that input (the context pairs of
-`controls.md` §3, such as Shift for fine helm and camera boost, or LB for fine helm, camera boost and spectate
-previous); the binding is kept, and the player resolves it by rebinding one of them. **Reset section** in the
+`controls.md` §3, such as LB for fine helm and spectate previous); the binding is kept, and the player resolves it by rebinding one of them. **Reset section** in the
 footer puts every action back to the defaults of `controls.md` §3. The bindings apply to the input
 map at once and are saved with the other settings when the screen closes, as the actions that differ from the
 defaults (section `bindings` of the settings file); at start-up the defaults are put in and the saved ones over
@@ -522,20 +520,20 @@ them.
 | `let_fly` | Let fly | `camera_recentre` | Recentre the camera |
 | `auto_trim` | Auto trim | `camera_preset_1` … `8` | Camera view 1 … 8 |
 | `sail_1` | Jib or genoa | `camera_preset_store` | Store a camera view |
-| `sail_2` | Code zero or kite | `camera_boost` | Free camera boost |
-| `sail_3` | Kite | `camera_clip` | Clip cameras |
-| `sail_4` … `sail_9` | Front sail 4 … 9 | `rankings` | Rankings |
-| `sail_prev` / `sail_next` | Previous sail / Next sail | `rankings_pad` | Rankings and instruments |
-| `sail_set` | Hoist the chosen sail | `hud_density` | Instruments |
-| `drop_front` | Drop the front sail | `map` | Course map |
-| `camera_next` | Next camera | `radar_zoom_in` / `out` | Radar zoom in / out |
-| `camera_chase` … `camera_free` | Chase, Onboard, Aerial, Free camera | `radar_orientation` | Radar orientation |
-| `boat_names` | Name tags | `wind_shadow_view` | Wind shadows |
-| `boat_select` | Select a boat | `hud_hide` | Hide the HUD |
-| `boat_pick` | Pick a boat (click) | `world_tags` | Tags and guides |
-| `spectate_next` / `prev` | Watch the next / previous boat | `chat` | Chat |
-| `spectate_leader` | Watch the leader | `pause_menu` | Pause menu |
-| `reset_boat` | Restart | `capture_pause` / `capture_slow` | Clean pause / Slow motion |
+| `sail_2` | Code zero or kite | `camera_clip` | Clip cameras |
+| `sail_3` | Kite | `rankings` | Rankings |
+| `sail_4` … `sail_9` | Front sail 4 … 9 | `rankings_pad` | Rankings and instruments |
+| `sail_prev` / `sail_next` | Previous sail / Next sail | `hud_density` | Instruments |
+| `sail_set` | Hoist the chosen sail | `map` | Course map |
+| `drop_front` | Drop the front sail | `radar_zoom_in` / `out` | Radar zoom in / out |
+| `camera_next` | Next camera | `radar_orientation` | Radar orientation |
+| `camera_chase` … `camera_aerial` | Chase, Onboard, Aerial camera | `wind_shadow_view` | Wind shadows |
+| `boat_names` | Name tags | `hud_hide` | Hide the HUD |
+| `boat_select` | Select a boat | `world_tags` | Tags and guides |
+| `boat_pick` | Pick a boat (click) | `chat` | Chat |
+| `spectate_next` / `prev` | Watch the next / previous boat | `pause_menu` | Pause menu |
+| `spectate_leader` | Watch the leader | `capture_pause` / `capture_slow` | Clean pause / Slow motion |
+| `reset_boat` | Restart | | |
 | `screenshot` | Screenshot | | |
 
 **Render scale.** The 3D view is drawn at that fraction of the window's pixels in each direction and upscaled to

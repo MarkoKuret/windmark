@@ -1,10 +1,11 @@
 ---
 id: WM-035
 title: 'Decide: spinnaker pole rest pose'
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@small'
 created_date: '2026-09-25 15:50'
-updated_date: '2026-12-07 21:47'
+updated_date: '2026-12-07 22:04'
 labels:
   - decide-later
   - beta
@@ -22,7 +23,7 @@ At rest the pole node points straight forward about 1 m above the deck and passe
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Owner decided; spec and boatgen updated to match
+- [x] #1 Owner decided; spec and boatgen updated to match
 <!-- AC:END -->
 
 ## Implementation Notes

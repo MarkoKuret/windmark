@@ -14,7 +14,7 @@ const PAN_PX := 1.0 / 0.03
 var orbit := Vector2.ZERO
 ## the orbit keys alone (onboard look rate)
 var keys := Vector2.ZERO
-## right stick as a look (onboard: absolute, free: rate): x + = right, y + = up
+## right stick as a look (onboard: absolute): x + = right, y + = up
 var look := Vector2.ZERO
 ## mouse drag this frame, pixels: x + = right, y + = down
 var mouse := Vector2.ZERO
@@ -22,11 +22,6 @@ var dragging := false
 var zoom_notches := 0.0  # + = in; fractional from a pan or a pinch
 var zoom_held := 0.0  # + = in, per second
 var fov_modifier := false
-## free camera: x strafe right, y up, z forward, -1..1
-var move := Vector3.ZERO
-var boost := false
-## camera_boost pressed this frame (the toggle option)
-var boost_pressed := false
 var recentre := false
 var next := false
 ## camera_clip: the next clip camera (cameras.md §9)
@@ -55,8 +50,8 @@ static func _axis(r: RawInput, neg: StringName, pos: StringName) -> float:
 	return (1.0 if r.is_held(pos) else 0.0) - (1.0 if r.is_held(neg) else 0.0)
 
 
-## From a RawInput. `free_camera` routes the boat keys and the left stick to the fly controls (controls.md §3).
-static func from_raw(r: RawInput, free_camera: bool) -> CameraInput:
+## From a RawInput.
+static func from_raw(r: RawInput) -> CameraInput:
 	var c := CameraInput.new()
 	var rs := stick(r.right_stick)
 	c.keys = Vector2(_axis(r, &"camera_orbit_left", &"camera_orbit_right"),
@@ -74,19 +69,11 @@ static func from_raw(r: RawInput, free_camera: bool) -> CameraInput:
 		zin = false
 		zout = true
 	c.zoom_held = (1.0 if zin else 0.0) - (1.0 if zout else 0.0)
-	c.boost = r.is_held(&"camera_boost")
-	c.boost_pressed = r.was_pressed(&"camera_boost")
-	if free_camera:
-		var ls := stick(r.left_stick)
-		c.move = Vector3(_axis(r, &"helm_left", &"helm_right") + ls.x,
-			c.zoom_held + r.trigger_in - r.trigger_out,
-			_axis(r, &"sheet_out", &"sheet_in") - ls.y).clampf(-1.0, 1.0)
-		c.zoom_held = 0.0
 	c.recentre = r.was_pressed(&"camera_recentre")
 	c.next = r.was_pressed(&"camera_next")
 	c.clip = r.was_pressed(&"camera_clip")
-	var modes := [&"camera_chase", &"camera_onboard", &"camera_aerial", &"camera_free"]
-	for i in 4:
+	var modes := [&"camera_chase", &"camera_onboard", &"camera_aerial"]
+	for i in modes.size():
 		if r.was_pressed(modes[i]):
 			c.select = i
 	var store := r.is_held(&"camera_preset_store")

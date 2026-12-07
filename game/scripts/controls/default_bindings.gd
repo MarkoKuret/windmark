@@ -9,8 +9,8 @@ extends RefCounted
 ## Actions of controls.md §2 that are an axis or a device pair get suffixes here: `helm` is
 ## helm_stick_left/right (left stick X), the sheet triggers are sheet_in_trigger/sheet_out_trigger (RT/LT),
 ## `camera_orbit` is camera_orbit_left/right/up/down (keys), camera_look_left/right/up/down (right stick) and
-## camera_orbit_drag (right mouse button). Gamepad combos and context rules (RB + LB zoom out, LB boost in the
-## free camera, RB/LB/R3 spectating when not racing) are resolved in InputReader, PlayerControls and the Hud
+## camera_orbit_drag (right mouse button). Gamepad combos and context rules (RB + LB zoom out,
+## RB/LB/R3 spectating when not racing) are resolved in InputReader, PlayerControls and the Hud
 ## (View tap or hold), not in the map. `hail` and `protest` are online only (controls.md §2): keys, no pad button,
 ## not listed in the settings until online play exists (Bindings.online_play). Steam Deck: the default Steam Input template presents the
 ## gamepad bindings below; its Deck-only items (L4 helm_fine, right trackpad orbit, Steam + R1 screenshot) are
@@ -53,7 +53,6 @@ static func table() -> Dictionary:
 	t["camera_chase"] = {"keys": [_k(KEY_F5)]}
 	t["camera_onboard"] = {"keys": [_k(KEY_F6)]}
 	t["camera_aerial"] = {"keys": [_k(KEY_F7)]}
-	t["camera_free"] = {"keys": [_k(KEY_F8)]}
 	t["camera_orbit_left"] = {"keys": [_k(KEY_KP_4), _k(KEY_J)]}
 	t["camera_orbit_right"] = {"keys": [_k(KEY_KP_6), _k(KEY_L)]}
 	t["camera_orbit_up"] = {"keys": [_k(KEY_KP_8), _k(KEY_I)]}
@@ -73,7 +72,6 @@ static func table() -> Dictionary:
 		t["camera_preset_%d" % (i + 1)] = {"keys": [_k(fkeys[i])]}
 		t["camera_preset_%d" % (i + 5)] = {"keys": [_k(fkeys[i], "shift")]}
 	t["camera_preset_store"] = {"keys": [_k(KEY_CTRL)]}
-	t["camera_boost"] = {"keys": [_k(KEY_SHIFT)], "joy": JOY_BUTTON_LEFT_SHOULDER}
 	t["camera_clip"] = {"keys": [_k(KEY_X)]}
 	# HUD and race
 	t["rankings"] = {"keys": [_k(KEY_TAB)]}

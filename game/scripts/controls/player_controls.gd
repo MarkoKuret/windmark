@@ -56,8 +56,6 @@ var text_focus := false
 var window_focused := true
 ## pause menu open: the boat keeps its last helm, sheet and let-fly
 var menu_open := false
-## the free camera takes the boat's helm and sheet keys and the left stick (controls.md §3 note)
-var free_camera := false
 ## HUD feedback since the last read: messages, and a sail press that matched no row (flash the change)
 var messages: Array[String] = []
 var busy_flash := false
@@ -145,12 +143,8 @@ func update(raw: RawInput, dt: float) -> void:
 			auto_trim = true
 		else:
 			messages.append(MSG_AUTO_TRIM_REFUSED)
-	if not free_camera:
-		_helm(r, dt)
-		_sheet(r, dt)
-	elif helm_mode == HelmMode.HOLD_TO_STEER and helm_source == Source.KEYS:
-		h_cmd = 0.0  # a hold-to-steer key counts as released while it flies the camera
-		_hold_dir = 0
+	_helm(r, dt)
+	_sheet(r, dt)
 	# sails
 	var n_presses := _sail_presses.size()
 	for i in 9:

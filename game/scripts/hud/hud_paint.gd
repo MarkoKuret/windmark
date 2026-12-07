@@ -774,7 +774,7 @@ static func table_size(widths: Array, rows: int) -> Vector2:
 	return Vector2(w, 96.0 + 38.0 * rows + 16.0)
 
 
-# ---- next-mark arrow (hud.md §7.1: onboard, aerial and free cameras) ----
+# ---- next-mark arrow (hud.md §7.1: onboard and aerial cameras) ----
 
 const MARK_ARROW := Vector2(360, 64)
 

@@ -369,7 +369,7 @@ func test_apply() -> void:
 	t.near(o.speed, 1.75, 1e-9, "cameras: speed")
 	t.ok(o.invert_orbit_x and o.invert_orbit_y and o.invert_look_x and o.invert_look_y,
 		"cameras: one inversion per axis on the orbit and the look")
-	t.ok(o.reduced_motion and o.boost_toggle, "cameras: reduced motion, the boost as a toggle")
+	t.ok(o.reduced_motion, "cameras: reduced motion")
 	t.near(rig.onboard.heel_follow, 0.4, 1e-9, "cameras: onboard heel follow")
 	rig.call("free")
 	var hud := Hud.new()
@@ -520,8 +520,7 @@ func test_every_key_applied() -> void:
 	var got := {
 		"controls.helm_mode": pc.helm_mode == s.helm_mode,
 		"controls.stick_dead_zone": is_equal_approx(pc.stick_dead_zone, s.stick_dead_zone),
-		"controls.keys_toggle": pc.let_fly_toggle and pc.helm_fine_toggle and hud.rankings_toggle
-			and rig.options.boost_toggle,
+		"controls.keys_toggle": pc.let_fly_toggle and pc.helm_fine_toggle and hud.rankings_toggle,
 		"controls.vibration": is_equal_approx(pc.rumble.strength, s.vibration),
 		# applied at world creation (core_sim_source.gd create), not by apply_controls
 		"controls.weather_helm": s.weather_helm == true,
@@ -606,19 +605,6 @@ func test_every_key_applied() -> void:
 	h.ui_input(RawInput.new(), 0.05)
 	t.ok(not h.show_ranking and h.density == dens, "rankings toggle: a View press closes it and leaves the density")
 	h.free()
-	var fc := FreeCamera.new()
-	var o := CamTypes.Options.new()
-	var ci := CameraInput.new()
-	ci.boost = true
-	fc.handle_input(ci, o, 0.016)
-	t.ok(fc._boost, "boost hold: on while held")
-	o.boost_toggle = true
-	ci = CameraInput.new()
-	fc.handle_input(ci, o, 0.016)
-	t.ok(fc._boost, "boost toggle: stays on when released")
-	ci.boost_pressed = true
-	fc.handle_input(ci, o, 0.016)
-	t.ok(not fc._boost, "boost toggle: the next press turns it off")
 	var rb := Rumble.new()
 	rb.devices = [99]  # no such pad: nothing is driven in the test
 	rb.strength = 0.5
@@ -648,7 +634,7 @@ func test_rebinding() -> void:
 	var st := Settings.current()
 	st.apply_bindings()
 	t.ok(Bindings.all_conflicts().is_empty(), "the defaults have no conflicts (context pairs: %s)" %
-		["Shift for fine helm and camera boost" if Bindings.default_pair("helm_fine", "camera_boost") else "none"])
+		["LB for fine helm and spectate previous" if Bindings.default_pair("helm_fine", "spectate_prev") else "none"])
 	var p := SettingsPanel.new()
 	p.build(st)
 	root.add_child(p)

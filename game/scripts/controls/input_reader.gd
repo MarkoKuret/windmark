@@ -142,9 +142,6 @@ func read() -> RawInput:
 	r.trigger_out = _raw(&"sheet_out_trigger")
 	r.right_stick = Vector2(_raw(&"camera_look_right") - _raw(&"camera_look_left"),
 		_raw(&"camera_look_down") - _raw(&"camera_look_up"))
-	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		r.left_stick = Vector2(Input.get_joy_axis(pads[0], JOY_AXIS_LEFT_X), Input.get_joy_axis(pads[0], JOY_AXIS_LEFT_Y))
 	r.mouse_drag = _drag
 	r.wheel = _wheel
 	r.pan = _pan

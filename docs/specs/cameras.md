@@ -1,6 +1,6 @@
 # Cameras
 
-The in-race cameras: chase (the default), onboard, aerial and free, the clip cameras of offline sessions (start
+The in-race cameras: chase (the default), onboard and aerial, the clip cameras of offline sessions (start
 line, mark, long lens, helicopter), with the TV director and the replay cameras to come later. How each is computed from the boat's render pose, how it is smoothed, how it stays above the water, how
 players move, zoom, recentre, store presets and switch. Keys and sticks are in `controls.md`; what the cameras look
 at is drawn per `water_render.md` and `sail_visuals.md`. Presentation only: nothing here feeds the simulation.
@@ -54,7 +54,7 @@ view    = look along (target - eye + (0, lift, 0)), up = +Y   // the lift moves 
   triggers); `fov` with the `camera_fov` modifier (Alt, `controls.md` §3) + zoom, by the same factors. A trackpad's
   two-finger vertical scroll and pinch zoom continuously (fractional notches, `controls.md` §4) and its horizontal
   scroll orbits as a mouse drag; the same gestures zoom and turn every camera that takes the wheel and the drag
-  (onboard and free `fov`, aerial `H`, the clip cameras of §9).
+  (onboard `fov`, aerial `H`, the clip cameras of §9).
 - **Recentre** (`controls.md`): `R = R0`, `el = 13.5°`, `az = 0`, `fov = 40°`. Optional auto-recentre of `az` after
   5 s without camera input (off by default), with `τ = 1 s`.
 
@@ -150,37 +150,31 @@ view   = look at target; screen up = the horizontal direction upd (for tilt = 90
 Zoom changes `H` (×1.12 per notch, ×2 per second held); the orbit keys turn `up` by hand at 120°/s (which sets `up`
 to a fixed compass angle until recentred) and change `tilt` at 60°/s within its range. Recentre: `H = 250 m`, `tilt = 90°`, `up` = the player's chosen default.
 
-## 5. Free camera
+## 5. Free camera (removed)
 
-A fly camera for looking around the course, spectating and replays.
-- Translation along the view (forward/back, strafe, up/down; keys in `controls.md` §3 "Free camera flying") at `v = 10·(1 + h/20)` m/s at full input, `h` = height
-  above the sea; ×4 with the boost modifier. No inertia beyond a 0.15 s smoothing of the velocity.
-- Mouse look (0.15° per pixel) or right stick (90°/s yaw, 60°/s pitch); pitch limited to ±89°; roll 0.
-- Kept at least 1 m above the sea (§7) and within 10 km of the venue origin.
-- First selection in a race: 60 m behind and 40 m above the viewed boat, looking at it. Recentre: back to that pose.
-- The free and aerial cameras are available in every mode, ranked play included (`networking.md` §12).
+Removed by the owner on 2026-12-07 (WM-046): the fly camera took over the boat's helm and sheet keys, so the boat
+stopped answering while it was up. The section number is kept so references to §6 and later stay valid. The aerial
+camera (§4) is the look-around view; the replay's scripted camera paths (§11) cover clips.
 
 ## 6. Switching and presets
 
-- **Cycle**: chase → onboard → aerial → free → chase. Direct keys select a mode (`controls.md` §3). The clip
+- **Cycle**: chase → onboard → aerial → chase. Direct keys select a mode (`controls.md` §3). The clip
   cameras (§9) have their own key and are outside this cycle: `camera_next` from a clip camera selects chase.
 - **Named**: a switch to another regular camera is named in the HUD's helm notes for 3 s (`Camera: chase`,
-  `Camera: onboard`, `Camera: aerial`, `Camera: free. The boat keys fly it, R puts it back`, the key the `camera_recentre` binding names now, as the
-  prompts of `controls.md` §3 name keys), so a player who
-  cycles into the free camera knows why the boat stopped answering. The camera the session starts in, the clip
+  `Camera: onboard`, `Camera: aerial`). The camera the session starts in, the clip
   cameras and the finish view are not named.
 - **Cuts** by default. The code's `smooth_switch` option (not offered in the settings, `menus.md` §3): chase ↔
   aerial blend over 0.4 s (position `lerp`, orientation `slerp`, `fov` `lerp`, smoothstep weight); other pairs
   always cut.
 - Each mode keeps its parameters across switches and across races (saved in the player profile); **recentre** resets
   only the current mode. A session always starts in a regular camera: a clip camera is never saved as the mode.
-- **Presets**: 8 slots, for the four regular cameras (store does nothing while a clip camera is shown). Recall = select the stored mode with its stored parameters; store = the current mode and
+- **Presets**: 8 slots, for the three regular cameras (store does nothing while a clip camera is shown). Recall = select the stored mode with its stored parameters; store = the current mode and
   parameters (`controls.md`). Factory presets, all chase at `R = 1.6·R0`, `el = 13.5°`: `az` = 0° (astern), 45°, 90°
   (abeam to port), 135°, 180° (ahead, looking back), 225°, 270° (abeam to starboard), 315°.
 
 ## 7. Staying out of the water and the land
 
-- **Water clearance** (chase, aerial with low tilt, free): after the eye is computed,
+- **Water clearance** (chase, aerial with low tilt): after the eye is computed,
   ```
   floor = sea_height(eye) + c_w          // c_w = 1.0 m; sea_height evaluated as in sea.md §7.2
   if eye.y < floor: eye.y raised to floor at once
@@ -193,7 +187,7 @@ A fly camera for looking around the course, spectating and replays.
   of `data_format.md` §6.5 with the height the front end draws them at: terrain, quays, rocks), the eye is pulled
   toward the target to 2 m short of the crossing at once (further, in 2 m steps, while that point is still below
   the ground, as on a segment that grazes a slope), and eased back out with `τ = 0.5 s` (chase and aerial).
-  The free camera keeps 1 m above the drawn ground as it does above the water. A high camera above land is not
+  A high camera above land is not
   pulled in: only a segment that passes below the ground is. Other boats are not avoided.
 - **Near and far planes**: near = 0.1 m onboard; otherwise `0.5 + 119.5·clamp((eye.y − 80)/2000, 0, 1)` m (sharper
   depth at height). Far = 30 km (the horizon, `water_render.md` §5).
@@ -261,7 +255,7 @@ defaults.
   | mark | `d − z` | `0.3·d` | `d + z` | `0.6·d` | 0.06 |
 
   Bokeh circle, quality low on tier M and medium on H, off on tier L (`LookFx.dof_allowed`). The start line and
-  helicopter shots and the regular cameras (chase, onboard, aerial, free) never have depth of field: the camera's
+  helicopter shots and the regular cameras (chase, onboard, aerial) never have depth of field: the camera's
   attributes are cleared. No camera has a vignette, clip cameras included (owner decision 2026-10-11,
   `water_render.md` §4.5).
 
@@ -311,7 +305,7 @@ scenario does not pause at its clip's end: the shot ends the run.
 
 | action | effect |
 | --- | --- |
-| `"camera": "<mode>"` | selects `chase`, `onboard`, `aerial`, `free`, `start_line`, `mark`, `long_lens` or `helicopter` (a cut, as the keys do); optional `"preset": 1..8` recalls that slot instead (its mode and parameters), optional `"params": {...}` sets the mode's own parameters over it (chase and long lens `R`, `el`, `az`, `fov`, `tau_yaw`, `tau_heave`, `lift`; aerial `H`, `tilt`, `fov`; onboard `fov`; free `yaw`, `pitch`, `fov`; helicopter `scale`); angle keys may be written in degrees with `_deg` (`el_deg`, `az_deg`, `tilt_deg`, `yaw_deg`, `pitch_deg`). A clip camera that cannot be placed now (§9 Choosing) leaves the camera as it was, with a warning |
+| `"camera": "<mode>"` | selects `chase`, `onboard`, `aerial`, `start_line`, `mark`, `long_lens` or `helicopter` (a cut, as the keys do); optional `"preset": 1..8` recalls that slot instead (its mode and parameters), optional `"params": {...}` sets the mode's own parameters over it (chase and long lens `R`, `el`, `az`, `fov`, `tau_yaw`, `tau_heave`, `lift`; aerial `H`, `tilt`, `fov`; onboard `fov`; helicopter `scale`); angle keys may be written in degrees with `_deg` (`el_deg`, `az_deg`, `tilt_deg`). A clip camera that cannot be placed now (§9 Choosing) leaves the camera as it was, with a warning |
 | `"slow": 1 \| 0.5 \| 0.25` | the simulation rate (`capture_slow`) |
 | `"pause": true`, `"resume": true` | the clean pause on and off (`capture_pause`; the cameras keep moving) |
 | `"hud": true \| false` | the HUD panels shown or hidden |
@@ -359,7 +353,7 @@ files are tuned by eye: their times are the best guesses of the clip, not rules.
    every frame and never past the new heading; in a steady turn at 25°/s the camera lags by at most 0.35 s and banks
    right, never past 1.5°; speeding up at 1 m/s² for 2 s leaves the eye where it was behind the boat (within 1 mm);
    at 25° heel the eye and the aim are those of the upright boat; with the bank off or reduced motion no bank.
-14. Lens: chase, onboard, aerial, free, start line and helicopter have no depth of field; the long lens focuses
+14. Lens: chase, onboard, aerial, start line and helicopter have no depth of field; the long lens focuses
    at about 150 m with the whole boat inside the sharp zone and follows the boat as she moves away; the mark shot
    has depth of field; none on tier L. No camera has a vignette: the rig adds no 2-D layer over the 3-D image.
 
@@ -377,7 +371,7 @@ files are tuned by eye: their times are the best guesses of the clip, not rules.
 
 ## 11. Later: TV director and replay
 
-- **Replay** (`networking.md` §14): the four regular cameras and the clip cameras on the re-simulated race, plus a timeline (pause, ×0.25 to
+- **Replay** (`networking.md` §14): the three regular cameras and the clip cameras on the re-simulated race, plus a timeline (pause, ×0.25 to
   ×8, scrub, jump to events), the viewed boat free to choose, and scripted camera paths for clips (keyframes of eye,
   aim and `fov`, Catmull-Rom through them, constant speed along the path).
 - **TV director** for spectators and replays. Shots: the four clip cameras of §9 (start line, mark,

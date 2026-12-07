@@ -83,7 +83,7 @@ Runs alongside phases 3 and 4; plan in `marketing/social_plan.md`, strategy in `
 - Godot front end on a thin layer over the core: water, sky and sail shaders; generated boats with liveries.
 - HUD: speed, wind, laylines, rules hints, penalty display with the reason.
 - Controls for keyboard, gamepad and Steam Deck; camera modes.
-- Replay viewer with free camera and **clip export** (offline races record seed and inputs locally); scripted camera
+- Replay viewer with the race cameras and **clip export** (offline races record seed and inputs locally); scripted camera
   paths for the trailer.
 - Minimal menus: quick race vs AI, settings (server browser and join come with phase 4).
 

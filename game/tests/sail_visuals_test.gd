@@ -44,6 +44,7 @@ func _main() -> void:
 	_loft_sections()
 	_forestay()
 	_gybes()
+	_pole_stowed()
 	_parity()
 	await _rate_by_distance()
 	_perf()
@@ -1877,6 +1878,84 @@ static func gybe_run(id: String, kn: float, dirn: float, hold: bool) -> Dictiona
 	var lim := GYBE_SPEED * sqrt(9.81 * info.loa) * SimSource.DT
 	bv.free()
 	return {"d": d, "lim": lim}
+
+
+## §12 test 31 (sail_visuals.md §7.3, WM-035): the spinnaker pole stowed along the deck with the kite down, swinging
+## out through prepare_hoist (the kite's bag carried at its end), and the flying pole once the kite is up.
+func _pole_stowed() -> void:
+	for id in ["wm9", "wm21"]:
+		if not FileAccess.file_exists("res://generated/boats/%s.glb" % id):
+			continue
+		t.begin("31 pole stowed: %s" % id)
+		var info := _parity_info(id)
+		var bv := BoatView.create(info, 0.5)
+		bv.turn_rate_limit = false
+		var rig: Dictionary = info.physics.get("rig", {})
+		var sp: BoatView.SailPart = null
+		for q in bv.sail_parts:
+			if q.mode == BoatView.Mode.POLE:
+				sp = q
+		if not t.ok(bv._pole != null and sp != null, "%s: a pole and a kite on it" % id):
+			bv.free()
+			continue
+		var s := pow(info.loa / 12.0, 0.6)
+		var b2m := func(a: Array) -> Vector3: return Frames.body_to_model(Vector3(a[0], a[1], a[2]))
+		var piv: Vector3 = b2m.call(rig["pole_pivot"])
+		var end_local: Vector3 = bv._pole_rest.affine_inverse() * (b2m.call(rig["pole_end"]) as Vector3)
+		var heel_local: Vector3 = bv._pole_rest.affine_inverse() * piv
+		var step := _m2b(b2m.call(rig["mast_step"]))
+		var tack := _m2b(b2m.call(rig["forestay_tack"])) - Vector3(0, 0, 0.04)
+		var deck := func(x: float) -> float: return step.z + (tack.z - step.z) * (x - step.x) / (tack.x - step.x)
+		var sv := SimSource.SailsView.new()
+		sv.awa = deg_to_rad(110.0)
+		sv.aws = 5.0
+		for i in info.sails.size():
+			var ss := SimSource.SailState.new()
+			ss.phase = UP if i == 0 or i == 1 else 0
+			ss.beta = -0.6
+			ss.pole = -0.8 if i == sp.index else ss.beta
+			sv.sails.append(ss)
+			sv.out.append(SimSource.SailOutput.new())
+		bv.apply_sails(sv, sv, 1.0, 0.1)
+		var heel := _m2b(bv._pole.transform * heel_local)
+		var pe := _m2b(bv._pole.transform * end_local)
+		t.ok(bv._pole.visible, "%s: the pole is shown with the kite down" % id)
+		t.near(heel.z - step.z, BoatView.POLE_STOW_HEEL * s, 0.01, "%s: heel on the deck by the mast" % id)
+		t.near(heel.y, BoatView.POLE_STOW_HEEL_SIDE * s, 0.01, "%s: heel to port, clear of the hatch" % id)
+		t.near(pe.z - float(deck.call(pe.x)), BoatView.POLE_STOW_END * s, 0.01, "%s: end on the deck line" % id)
+		t.near(pe.y, BoatView.POLE_STOW_SIDE * s, 0.01, "%s: end to port of the centreline" % id)
+		t.near(pe.distance_to(heel), end_local.distance_to(heel_local), 1e-3, "%s: its length kept" % id)
+		t.ok(absf(pe.x - tack.x) < 0.1 * info.loa, "%s: end beside the tack fitting (%.2f m off)" % [id, pe.x - tack.x])
+		print("  %s stowed: heel %.3f m above the deck at the mast, %.2f m to port, end %.3f m above the deck line, %.2f m to port, %.2f m from the tack fitting" % [
+			id, heel.z - step.z, heel.y, pe.z - float(deck.call(pe.x)), pe.y, pe.x - tack.x])
+		# halfway through the preparation: between the two poses, the bag carried at the pole end
+		var ks: SimSource.SailState = sv.sails[sp.index]
+		ks.phase = PREPARE_HOIST
+		ks.progress = 0.5
+		bv.apply_sails(sv, sv, 1.0, 0.1)
+		var fly := bv._pole_xf(ks.pole)
+		var pe_half := bv._pole.transform * end_local
+		var pe_fly := fly * end_local
+		var pe_stow := Frames.body_to_model(pe)
+		t.ok(pe_half.distance_to(pe_fly) > 0.05 and pe_half.distance_to(pe_stow) > 0.05,
+			"%s: halfway between stowed and flying" % id)
+		var bag_tack: Vector3 = sp.carry * (sp.shape.mid()[0] as Vector3)
+		var fly_tack: Vector3 = sp.shape.mid()[0]
+		t.near((bag_tack - pe_half).length(), (fly_tack - pe_fly).length(), 0.01,
+			"%s: the bag rides with the pole end" % id)
+		t.ok(sp.node.transform.is_equal_approx(sp.carry), "%s: the kite node carries the pole's turn" % id)
+		# up: the flying pole, the kite not carried
+		ks.phase = UP
+		ks.progress = 0.0
+		bv.apply_sails(sv, sv, 1.0, 0.1)
+		t.ok(bv._pole.transform.is_equal_approx(bv._pole_xf(ks.pole)), "%s: kite up, the flying pole" % id)
+		t.ok(sp.carry == Transform3D.IDENTITY and sp.node.transform == sp.rest, "%s: kite up, not carried" % id)
+		bv.free()
+
+
+## model axes to the body frame (x fwd, y port, z up)
+static func _m2b(p: Vector3) -> Vector3:
+	return Vector3(p.z, p.x, p.y)
 
 
 ## §12 test 28: [the smallest forward distance from the stay of any kite vertex within STAY_BAND of it athwartships

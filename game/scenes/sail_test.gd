@@ -216,7 +216,6 @@ const CAMERA_NOTES := {
 	CameraRig.Mode.CHASE: "Camera: chase",
 	CameraRig.Mode.ONBOARD: "Camera: onboard",
 	CameraRig.Mode.AERIAL: "Camera: aerial",
-	CameraRig.Mode.FREE: "Camera: free. The boat keys fly it, {key} puts it back",
 }
 ## the capture rate note (hud.md §16.6): on the overlay layer, so it shows with the HUD hidden too
 var _rate_note: Label
@@ -1142,7 +1141,6 @@ func step_frame(dt: float) -> void:
 	hud.pick_enabled = not runner.paused and not controls.text_focus  # not through the menu or chat (hud.md §16.4.1)
 	hud.map_enabled = hud.pick_enabled  # nor the map key (hud.md §8.1)
 	hud.ui_input(raw, dt)
-	controls.free_camera = rig.mode == CameraRig.Mode.FREE
 	controls.update(raw, dt)
 	controls.rumble.frame(dt, controls.let_fly, racing and not runner.paused and viewed == runner.boat)
 	var t1 := Time.get_ticks_usec()
@@ -1169,7 +1167,7 @@ func step_frame(dt: float) -> void:
 	PerfStats.add(&"course", t4 - t3)
 	if not _shot_camera.is_empty():
 		_shot_apply_camera()
-	var cin := CameraInput.from_raw(raw if not controls.text_focus else raw.without_buttons(), controls.free_camera)
+	var cin := CameraInput.from_raw(raw if not controls.text_focus else raw.without_buttons())
 	if course_view == null:
 		rig.course = null
 	elif CameraRig.is_clip(rig.mode) or cin.clip:
@@ -1291,27 +1289,15 @@ func _wake_state(b: int, p: SimSource.RenderPose) -> Dictionary:
 	return st
 
 
-## cameras.md §6: a switch to another regular camera is named in the helm notes for 3 s (the free camera says what
-## its keys do); the first camera, the clip cameras and the finish view are not.
+## cameras.md §6: a switch to another regular camera is named in the helm notes for 3 s; the first camera, the clip
+## cameras and the finish view are not.
 func _note_camera() -> void:
 	var m := rig.mode
 	if m == _cam_noted or CameraRig.is_clip(m) or m == CameraRig.Mode.FINISH:
 		return
 	if _cam_noted >= 0 and CAMERA_NOTES.has(m):
-		# the recentre key as the player's bindings name it now (cameras.md §6)
-		hud.note(String(CAMERA_NOTES[m]).replace("{key}", recentre_keys()))
+		hud.note(String(CAMERA_NOTES[m]))
 	_cam_noted = m
-
-
-## The recentre key as the player's bindings name it (cameras.md §6): the pad's button after a pad input, else the
-## keyboard keys, two at most ("Numpad 5 or R").
-static func recentre_keys() -> String:
-	if Bindings.pad_last:
-		return Bindings.prompt(&"camera_recentre", "R")
-	var s := Bindings.slots("camera_recentre")
-	var keys: Array = s.slice(0, maxi(s.size() - 1, 0)).filter(func(b: Array) -> bool: return not b.is_empty()) \
-		.map(func(b: Array) -> String: return Bindings.text(b))
-	return " or ".join(PackedStringArray(keys.slice(0, 2))) if not keys.is_empty() else Bindings.prompt(&"camera_recentre", "R")
 
 
 func _ui_actions(r: RawInput) -> void:

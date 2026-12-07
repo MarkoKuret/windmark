@@ -229,7 +229,7 @@ she meets the other tack's layline).
 ### 7.1 Next-mark arrow
 
 Outside the chase camera the view no longer follows the bow, so the player loses where the mark is. In the
-**onboard, aerial and free cameras** (`cameras.md` §3 to §5) one arrow shows the way to the next mark; in the chase
+**onboard and aerial cameras** (`cameras.md` §3 and §4) one arrow shows the way to the next mark; in the chase
 camera it is not drawn (the mark tag and its edge pointer do that job there).
 
 - **When**: while the mark tag would show (racing, a next step after the start, not finished, `world_tags` on, a
@@ -653,7 +653,7 @@ density of §16.1: an item shows only when both allow it.
 - Name tags (§16.4): a boat at 45 m has a tag, one at 55 m has none until it is selected; with a penalty pending
   and a turn running nothing is drawn round the boat in any camera, and the panel shows the turn as a number in a
   small ring whose arc spans the turn; the deadline bar's length is the time left over 120 s.
-- Next-mark arrow (§7.1): drawn in the onboard, aerial and free cameras and not in the chase camera, and only with
+- Next-mark arrow (§7.1): drawn in the onboard and aerial cameras and not in the chase camera, and only with
   the mark off screen (hidden with it ahead and on screen); to the camera's right it points right, behind it points
   down; outside the chase camera the mark's off-screen edge pointer is not drawn; it hides with `world_tags` and
   with the course map.

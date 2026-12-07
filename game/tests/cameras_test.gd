@@ -1,5 +1,5 @@
 extends SceneTree
-## cameras.md §10 tests (headless), plus the free camera, near planes and the smooth switch.
+## cameras.md §10 tests (headless), plus the near planes, the removed free camera and the smooth switch.
 ##   godot --headless --path game -s res://tests/cameras_test.gd
 
 var t := TestLog.new()
@@ -19,7 +19,7 @@ func _init() -> void:
 	test_aerial_up()
 	test_presets()
 	test_shake()
-	test_free()
+	test_planes()
 	test_switching()
 	test_clip_start_line()
 	test_clip_mark()
@@ -555,39 +555,28 @@ func test_shake() -> void:
 	rig.queue_free()
 
 
-func test_free() -> void:
-	t.begin("free camera")
+func test_planes() -> void:
+	t.begin("near and far planes; no free camera")
 	var rig := _rig()
-	var tg := _target(deg_to_rad(90))
-	tg.pose.pos_x = 100.0
-	rig.frame(tg, CameraInput.new(), 0.016)
-	rig.select_mode(CameraRig.Mode.FREE, tg)
+	var tg := _target()
 	var v := rig.frame(tg, CameraInput.new(), 0.016)
-	t.near_v(v.xform.origin, Vector3(40, 40, 0), 1e-3, "first selection: 60 m astern, 40 m up")
-	t.near_v(-v.xform.basis.z, (Vector3(100, 0, 0) - Vector3(40, 40, 0)).normalized(), 1e-4, "looking at the boat")
-	var c := CameraInput.new()
-	c.move = Vector3(0, -1, 0)
-	for i in 600:
-		v = rig.frame(tg, c, 0.016)
-	t.ok(v.xform.origin.y >= 1.0 - 1e-6, "kept 1 m above the sea (y %.3f)" % v.xform.origin.y)
-	c = CameraInput.new()
-	c.move = Vector3(0, 0, 1)
-	var p0 := rig.free.pos
-	for i in 60:
-		rig.frame(tg, c, 1.0 / 60.0)
-	var sp := (rig.free.pos - p0).length()
-	t.ok(sp > 7.0 and sp < 11.0, "about 10 m/s near the water (%.2f m in 1 s with 0.15 s smoothing)" % sp)
-	var kept := rig.free.pos
-	rig.select_mode(CameraRig.Mode.CHASE, tg)
-	rig.select_mode(CameraRig.Mode.FREE, tg)
-	t.near_v(rig.free.pos, kept, 1e-6, "the free camera keeps its pose across switches")
-	c = CameraInput.new()
-	c.recentre = true
-	v = rig.frame(tg, c, 0.016)
-	t.near_v(rig.free.pos, Vector3(40, 40, 0), 0.5, "recentre goes back to the start pose")
 	t.near(CamTypes.near_for(50.0), 0.5, 1e-9, "near plane low")
 	t.near(CamTypes.near_for(2080.0), 120.0, 1e-9, "near plane high")
 	t.near(v.far, 30000.0, 1e-9, "far plane 30 km")
+	t.ok(not CameraRig.Mode.has("FREE"), "the free camera is gone (cameras.md §5, WM-046)")
+	# a profile saved with the free camera (old mode 3) starts in chase, and a preset slot that held it goes back
+	# to its factory chase preset
+	var factory: Dictionary = rig.presets[2].duplicate(true)
+	var d := rig.to_dict()
+	d["mode"] = 3
+	d["free"] = {"yaw": 1.0}
+	var ps: Array = d["presets"]
+	ps[2] = {"mode": 3, "params": {"yaw": 1.0}}
+	ps[5] = {"mode": CameraRig.Mode.AERIAL, "params": rig.aerial.params().duplicate(true)}
+	rig.from_dict(d)
+	t.ok(rig.mode == CameraRig.Mode.CHASE, "a saved free camera starts in chase")
+	t.ok(rig.presets[2] == factory, "a preset of the free camera goes back to its factory chase")
+	t.ok(int(rig.presets[5]["mode"]) == CameraRig.Mode.AERIAL, "the other presets are kept")
 	rig.queue_free()
 
 
@@ -597,13 +586,13 @@ func test_switching() -> void:
 	var tg := _target()
 	rig.frame(tg, CameraInput.new(), 0.016)
 	var order := []
-	for i in 4:
+	for i in 3:
 		var c := CameraInput.new()
 		c.next = true
 		rig.frame(tg, c, 0.016)
 		order.append(rig.mode)
-	t.ok(order == [CameraRig.Mode.ONBOARD, CameraRig.Mode.AERIAL, CameraRig.Mode.FREE, CameraRig.Mode.CHASE],
-		"cycle chase, onboard, aerial, free, chase: %s" % [order])
+	t.ok(order == [CameraRig.Mode.ONBOARD, CameraRig.Mode.AERIAL, CameraRig.Mode.CHASE],
+		"cycle chase, onboard, aerial, chase: %s" % [order])
 	var c := CameraInput.new()
 	c.select = CameraRig.Mode.AERIAL
 	var v := rig.frame(tg, c, 0.016)
@@ -880,7 +869,7 @@ func test_lens() -> void:
 	t.ok(rig.find_children("*", "CanvasLayer", true, false).is_empty() and rig.find_children("*", "CanvasItem", true,
 		false).is_empty(), "no vignette: the rig has no 2-D layer over the 3-D image")
 	rig.frame(tg, CameraInput.new(), 0.016)
-	for m in [CameraRig.Mode.CHASE, CameraRig.Mode.ONBOARD, CameraRig.Mode.AERIAL, CameraRig.Mode.FREE]:
+	for m in [CameraRig.Mode.CHASE, CameraRig.Mode.ONBOARD, CameraRig.Mode.AERIAL]:
 		var c := CameraInput.new()
 		c.select = m
 		rig.frame(tg, c, 0.016)

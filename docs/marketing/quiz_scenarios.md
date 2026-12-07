@@ -125,9 +125,10 @@ The HUD texts: for the viewed boat a 4 s banner `PENALTY: <rule text> (<other bo
   avoid contact (and shall give her mark-room if she becomes overlapped inside).
 - **Trap.** "Bora completed her tack, she's clear ahead, rule 12 says Mistral keeps clear": rule 12 does give Bora
   right of way, but 18.3 limits it; and rule 15 also asks a boat that gains right of way by tacking to give the
-  other room to keep clear. "Rule 13, she was still tacking": no, the tack was complete (close-hauled) before
-  Mistral had to luff; this is not a rule 13 foul. (Since WM-244 the call comes as Bora settles on close-hauled,
-  so the cleaner answer is that rule 18.3 binds from the moment she passed head to wind in the zone, whether or not
-  she has finished turning.) "Mistral could have borne away": not without hitting Bora or
+  other room to keep clear. "Rule 13, she was still tacking": half right. While Bora is still turning onto
+  close-hauled the engine does see her breaking rule 13 for a moment (from 16.75 s), and as she settles, Mistral
+  briefly shows as the boat clear astern under rule 12 (17.10 s); but in the zone rule 18.3 binds Bora from the moment
+  she passed head to wind, whether or not she has finished turning, and it is the rule she is penalised under at
+  17.2 s (one incident, one penalty). "Mistral could have borne away": not without hitting Bora or
   going inside the mark; luffing was her only way out. "18.3 is gone in the new rules": it was rewritten for
   2025-2028, not removed.

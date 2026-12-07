@@ -3,9 +3,9 @@
   "class": "wm16",
   "insignia": {"text": "W16"},
   "sails": {
-    "main": {"cloth": "laminate", "color": "#2b2d31", "fibre": "#5c5f66", "number": "#e2e2dc"},
-    "headsail": {"cloth": "laminate", "color": "#2b2d31", "fibre": "#5c5f66", "number": "#e2e2dc"},
-    "code_zero": {"cloth": "laminate", "color": "#2b2d31", "fibre": "#5c5f66", "number": "#e2e2dc"},
+    "main": {"cloth": "laminate", "layout": "membrane", "color": "#2b2d31", "fibre": "#5c5f66", "number": "#e2e2dc"},
+    "headsail": {"cloth": "laminate", "layout": "membrane", "color": "#2b2d31", "fibre": "#5c5f66", "number": "#e2e2dc"},
+    "code_zero": {"cloth": "laminate", "layout": "membrane", "color": "#2b2d31", "fibre": "#5c5f66", "number": "#e2e2dc"},
     "spinnaker": {"cloth": "nylon", "color": "#d8d9d6", "design": "head", "radius": 0.26, "number": "#1b1d21",
       "colors": ["#b3161d"]}
   },

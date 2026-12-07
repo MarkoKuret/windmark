@@ -82,6 +82,13 @@ fouling another: 95 to 134): a 360 now loses more speed and takes longer, while 
 predicts the turn at constant speed. The turn times are close to the old constants (wm7 5.2 s tack, 4.3 s gybe; wm21 9.2 s,
 7.7 s), so the layline timing barely moves; the losses are much smaller than the old constants, which priced a tack
 at its whole duration.
+**What a penalty 360 costs** (2026-12-07, WM-247): on the same wind grid, from 20 s settled on a beam reach on
+starboard under the upwind front sail, the AI sails a 360 luffing first at a fixed helm of 0.6, 0.8 and full and
+keeps the fastest (its helm, time and entry speed, and its track every 0.5 s in the frame of the start); the same
+helm is sailed again from half and from a fifth of the entry speed. A turn that slows below 2°/s for 3 s does not
+get round (the engine's tracker resets it, `rules.md` §9.3) and counts as 120 s. At 6 / 12 kn: wm7 19 / 13 s, wm12
+27 / 19 s, wm16 29 / 20 s, wm21 40 / 30 s (full helm), wmc 13 / 7 s; from a fifth of the speed wm21 takes 86 s in
+6 kn. It is used by §7.6 and printed by `MANOEUVRE_PROBE=1`.
 `θ_CH` (close-hauled, as used by the rules) is `θ_up` of the best upwind config. The polar already includes the
 boat's optimal leeway (`boat.md` §6.4); the tables are multiplied by the boat's `performance_scale` only where the
 AI predicts its own speed.
@@ -264,8 +271,11 @@ spots (odd places in the fleet assignment) lie `1.5·L` farther back, so a boat 
 parked ones instead of sailing into them. Before the warning signal the AI waits `1.2·d_back` back along the same
 bearing (§5.1). While hovering the AI **parks** near S: starboard, `twa ≈ 50°`, the sails in until the boat has
 turned onto that heading (a stopped boat does not steer) and let fly after that. More than `3·L` from S it sails
-back to S (turning through a gybe, never a tack, so it never stalls head to wind), easing the sheets within `5·L`
-so it arrives slowly, and parks again within `1·L`. It respects the rules against boats around it (§7).
+back to S, easing the sheets within `5·L` so it arrives slowly, and parks again within `1·L`; when S lies through
+the wind it tacks if it has way on (at least 0.6 of the polar speed on its course), else it turns through a gybe
+(a slow boat tacking stalls head to wind; WM-259: a big boat's loop through a gybe at the gentle helm of §11 took
+half a minute and carried her 100 m to leeward, twice when the spot moved at −75 s, and she started a minute late).
+It respects the rules against boats around it (§7).
 
 ### 5.5 Go decision (time to the line)
 
@@ -274,7 +284,11 @@ of the current config at `TWS_f` and the approach angle `θ_a = θ_CH + 8°`), f
 
 ```
 v = v0 ; x = 0 ; t = turn_time (+ 2 s if the sails are let fly: they take that long to come in)
-                                                  turn_time = |wrap_pi(ψ_a − ψ)| / (max(v0, 0.5) / turn_radius_full), max 8 s
+                                                  turn_time = t_react + Δψ / (max(v0, 0.5) / R(h_gentle)), at most
+                                                  60 s; Δψ the turn onto ψ_a the way the helm makes it (on port
+                                                  the long way round, bearing away through a gybe), h_gentle the
+                                                  heading controller's helm limit at that speed (§11), t_react the
+                                                  class's reaction time (yaw lag and helm travel); 0 below 5°
 while x < d_path:                                 steps of 0.1 s, at most 120 s
     V = polar(TWS_f, θ_a)·scale
     a = v < V ? (v < V/2 ? accel_rest + (accel − accel_rest)·v/(V/2) : accel) : 0     boat.md §5.8, at θ_a
@@ -283,7 +297,9 @@ while x < d_path:                                 steps of 0.1 s, at most 120 s
                                                   current along (c_a) and across (c_x) the path to the spot
 t_run = t
 θ_a, ψ_a = the approach TWA and heading of §5.3 from the present position
-d_path = distance from the bow to the spot (straight line)
+d_path = distance from the bow to the spot (straight line); out of reach on starboard (below), the beat to it:
+         d_path·cos φ / cos θ_CH (φ the spot's angle off the wind), and t starts with two of the class's measured
+         tacks (§3.1)
 go when  (−t_race) ≤ 1.1·t_run + 2 s + 1.0 s + e_start      t_race = race time (negative), e_start = the level's start error
 ```
 
@@ -291,7 +307,10 @@ The go decision uses `1.1·t_run + 2 s`: a boat reaches her table speed later th
 settles, the heading wanders), and an early boat can take the time off by letting fly while a late one cannot make
 it up. The final approach (§5.6) uses `t_run` itself. If at the go the spot is above close-hauled from where the
 boat is, she takes the spot where her close-hauled course (`θ_CH + 2°`) meets the line, when that is inside
-`[0.08, 0.92]`.
+`[0.08, 0.92]`. When it meets the line outside that band (or not at all) the spot is **out of reach on starboard**:
+she cannot lay any start on starboard from there and beats up to the spot instead (§5.6). With the old 8 s turn at
+full helm a wm21 or wm16 decided to go half a minute late, and on a line biased to the pin (a 250 m line is 12 L of
+a wm21) a boat that had drifted below the starboard layline sailed past the pin end and came round again (WM-259).
 
 `e_start` is drawn once per start from the level distribution (§13): positive = late. Hard starts are within half a
 second of the gun; Easy boats start seconds late.
@@ -312,6 +331,9 @@ class's own deceleration and let-fly drive, so a class that coasts far starts br
 towards the line adds its drift until the gun (`max(0, current·n̂)·min(−t_race, 30 s)`) to both the distance within
 which she brakes and the coast. Never cross early on purpose.
 
+**Out of reach on starboard** (§5.5): she beats up to the spot (port, then starboard on its layline, §4.3), at full
+speed, with her tacks as §10 sails them.
+
 ### 5.7 Launch and OCS
 
 - At the gun: trim on, sail the first-leg heading (beat: close-hauled on starboard, then the strategy of §4).
@@ -324,6 +346,10 @@ which she brakes and the coast. Never cross early on purpose.
   starts over.
 - **Outside the band** after the gun (not OCS): sail to a point `1.5·L` behind the line inside it (`u` clamped to
   `[0.12, 0.88]`), then up through it.
+- **Inside the band** after the gun, behind the line: when her close-hauled course on this tack heads away from the
+  line, the other tack; when it meets the line beyond an end (outside `[0.02, 0.98]`, she would sail out of the band
+  and have to come round again) while the other tack's meets it inside, she tacks (with way on, at least 0.6 of the
+  close-hauled polar speed, and the checks of §7.3).
 
 ### 5.8 Match race pre-start (v1, simple)
 
@@ -515,7 +541,11 @@ right of way; it trusts the engine, which is the same verdict that will penalise
 
 ### 7.2 Keeping clear (the AI must keep clear of B)
 
-Trigger: state `Warning` or `Breach`, or `ttc < H_avoid` (§13). The same evaluation runs for a boat that owes B
+Trigger: state `Warning` or `Breach`, or `ttc < H` with `H = H_avoid + clamp(t_60 − 2.2 s, 0, 6 s)`: the level's
+horizon (§13) plus the time this boat takes to turn 60° at her speed beyond what a 7 m sportsboat at 3 m/s takes,
+`t_60 = t_react + (π/3)·turn_radius_full / max(|v|, 0.5)` (`t_react` the class's reaction time, yaw lag and helm
+travel). A big or slow boat turns late and slowly (wm21 at 1.5 m/s: 9 s), so she starts keeping clear sooner
+(WM-250). The same evaluation runs for a boat that owes B
 mark-room while the pair's room state is `Warning` or `Breach` (§6.1), and not towards a boat that owes the AI
 mark-room (§6.1).
 
@@ -526,10 +556,11 @@ candidates: headings ψ + k·5°, k = −8 … +8 (hold, bear away, luff),
             tack or gybe (if §4.4 manoeuvre checks allow),
             slow: hold heading, let fly (brake; the speed decays towards let_fly_drive · v, boat.md §9, as in
                   the rules' escape test, rules.md §3.6: running, letting fly hardly slows the boat)
-for each: move own hull with CTRV at the candidate heading (turn at `|v| / turn_radius_full` to the candidate heading,
-          then straight; with the sails drawing the speed grows towards the polar speed at half the table
-          acceleration, so a stopped boat sees a way out) for 6 s; move B and every other boat within 5 L on their
-          current motion; a candidate whose hull touches a course object (§6.4) is dropped
+for each: move own hull with CTRV at the candidate heading (after the class's reaction time t_react, turn at
+          `|v| / turn_radius_full` to the candidate heading, then straight; with the sails drawing the speed grows
+          towards the polar speed at half the table acceleration, so a stopped boat sees a way out) for
+          max(6 s, min(12 s, H + 2.5 s)); move B and every other boat within 5 L on their current motion (a turn
+          held for 6 s, then straight); a candidate whose hull touches a course object (§6.4) is dropped
 cost = ∞                                    if PredGap to B < m (rules.md §3.1) or to any other boat < 0
      + 20 / max(gap_min_m, 0.5)             proximity to B
      + 4 · (VMC_ref − VMC_candidate)/V_ref   loss of progress to the mark
@@ -591,46 +622,69 @@ A manoeuvre started by the avoidance layer is not cancelled by strategy for 1.5 
 ### 7.6 Penalty turns
 
 A penalty is one 360° turn that must be completed within 120 s of the incident, and in a fleet race it counts
-anywhere (`rules.md` §9.3, §9.4). With a pending penalty the AI starts a turn when all of:
+anywhere (`rules.md` §9.3, §9.4). The AI turns with the class's **measured 360** (§3.1, WM-247): its helm (the
+fastest of 0.6, 0.8 and full at that wind; the big boats turn at full helm) and its time `t360(v)` from her present
+speed `v` (linear in the entry speed between full, half and a fifth of the measured entry speed, towards a stall,
+120 s, at a tenth: wm21 in 6 kn 40 s from full speed, 62 s from half, 86 s from a fifth; wm7 19, 29, 37 s). With a
+pending penalty the AI starts a turn when all of:
 
 - **match races only**: the turn's circle keeps the hull out of the zones of the next mark and the last one rounded
   (a turn only counts there, Appendix C): the circle's centre, `1.3·R` to the side of the turn (`R` the radius at
   the turn's helm, a margin for the speed the turn loses), is at least `Z + r_mark + 1.3·R + 0.6·L` from those
   marks, and the next zone is more than 20 s of sailing (plus the circle) away. A fleet race has no zone condition;
-- boat speed ≥ 0.75 × target, and not within 5 s after a failed turn;
+- **speed**: not on a run (`|twa| > 110°`, from where the turn is slow), and building speed first would not be
+  quicker: she turns now unless sailing a reach (90°) up to 0.85 of the measured entry speed, the time the class's
+  `accel_rest` / `accel` tables give for it (`boat.md` §5.8), plus `t360` from there, beats `t360(v)` by more than
+  2 s. While it pays (or on a run) she sails a reach to build speed: from a beat she bears away to `twa 80°`, from a
+  run she comes up to `100°`, unless rounding a mark. A heavy boat gathers way slowly (wm21 in 6 kn: about 26 s to
+  gain 0.6 m/s), so in light air she mostly turns from the speed she has; not within 5 s after a failed turn;
 - clear water (checked twice a second, on the decision ticks with `(n + i) mod 10 = 0`: it predicts every boat
-  around): the turn itself, the hull turning at the turn's helm from here over the next 6 s, keeps the rules'
-  margin (`rules.md` §3.1) plus `0.5·L` from every boat moved on her present motion with her drift (a boat coming up
-  fast is in the way, one sailing away is not, and one across the circle has gone by the time she gets there; a boat
-  taking a penalty must keep clear of all others, rule 21.2), none is within `3·L` ahead, and the turning hull clears
-  every course object by 0.5 m (a turn started beside a mark wedges her on it). In a fleet race she
-  turns either way: the other way when only that one is clear.
+  around): the turn itself, the hull on the class's measured track (placed at her pose, mirrored for a turn to port,
+  stretched in time by `t360(v) / t360(full)`: the radius law does not depend on the speed, so a slower boat sails
+  about the same circle more slowly; WM-261: a turn predicted at constant speed saw a boat coming up from astern go
+  by, where the slowing boat was still in her way), over the whole turn up to 15 s, keeps the rules' margin
+  (`rules.md` §3.1) plus `0.5·L` from every boat moved on her present motion with her drift (a turn she is making
+  held for 3 s, then straight), none is within `3·L` ahead, and the turning hull clears every course object by
+  0.5 m (a turn started beside a mark wedges her on it). In a fleet race she turns either way: the other way when
+  only that one is clear.
 
-It is **urgent** once the time left to the deadline (`rules.md` §9.4: the turn must be **completed** by then) is
-below `max(45 s, 2·T_360 + 10 s)`, `T_360 = 2π·R / max(0.7·V, 1 m/s)` the turn's own length at the speed she turns with (`V` the polar target; not
-the present speed, which would make a slow moment urgent): a
-small keelboat's turn takes 10 to 15 s, a big boat's 30 to 50 s (wm21: 24 to 50 s measured, `ai dev: fixed helm
-360s`), and a big boat that waited for the whole circle to come clear in a crowd ran out of time. Urgent, the clear
-water test keeps only the rules' margin, without the half length and the boats ahead. Then only the zones (match),
-0.4 × target speed (never a turn from rest, urgent or not: it stalls head to wind) and that test hold it back. Direction: on a beat start by luffing into a tack (turn towards the wind), on a run start by bearing away
-into a gybe, on a reach turn towards the wind; in a match race the other way when only that keeps the circle out of
-the zones. Helm 0.8 of full (0.6 below 9 kn true wind, where a slammed turn stalls), sheets on auto-trim through the
-turn, downwind sail dropped first in more than 10 kn. The turn is kept up until the engine reports it served, through
-the tracker's resets; stopped for 4 s (in irons) it is given up and started again after 5 s of speed building, and
-so is a turn that enters a zone in a match race. A boat taking a penalty keeps clear of all others (rule 21.2): when
-the engine reports a boat she must keep clear of in `Warning` or `Breach`, or a contact within 2 s, she breaks the
-turn off, the keeping clear of §7.2 takes over, and the turn starts again from the top once the checks above pass.
+It is **urgent** once the **slack** is below `t_best + 10 s`, `t_best` the quicker of turning now and building speed
+first: the slack is the least, over her pending penalties in order (from 0), of the time left to that penalty's
+deadline (`rules.md` §9.4: completed by then) less `k + 1` turns (a second penalty often comes seconds after the
+first, and they are taken one after the other). Urgent, the clear-water test keeps only the rules' margin, without
+the half length and the boats ahead; then only the zones (match) and that test hold it back. With a slack under 5 s
+she turns at once from whatever course she is on. Direction: from a beat or a reach start by luffing into a tack
+(turn towards the wind; the turn keeps its way through the wind), from a run by bearing away into a gybe; in a match
+race the other way when only that keeps the circle out of the zones. Sheets on auto-trim through the turn, downwind
+sail dropped first in more than 10 kn. The turn is kept up until the engine reports it served, through the tracker's
+resets; stopped for 4 s (in irons) it is given up and started again after 5 s of speed building, and so is a turn
+that enters a zone in a match race.
+
+A boat taking a penalty keeps clear of all others (rule 21.2, which the engine applies once her turn is clearly under
+way, `rules.md` §9.3): when the engine reports a boat she must keep clear of in `Warning` or `Breach`, or a contact
+within 2 s, she breaks the turn off and the keeping clear of §7.2 takes over. The engine's tracker does not reset
+while she keeps clear, so she goes on with the same turn as soon as the threat has gone and the next 3 s of the turn
+are clear (before the tracker's 3 s pause runs out), and while broken off a keep-clear candidate that turns back
+more than 15° against the turn (or tacks or gybes against it) costs 15 (§7.2: a reversal of more than 20° resets the
+tracker). Once the tracker has reset, the turn starts again from the top once the checks above pass.
 
 A pinned boat (§6.5) does not start a turn, and one in progress is given up: she gets off the object first.
 
 While a penalty waits, the AI makes the conditions: before the start it leaves the parking and sails a broad reach
-on starboard (`twa 110°`) away from the line with the sails in until it can turn; racing, it steers up to 15° away
-from the boat in the way (not above close-hauled). In a match race, when only the zones hold the turn back and the
-boat is outside the zone of the mark she is heading for, she sails away from the marks whose zones are in the way
-(the next and the last rounded, those within `3·Z`), on her present tack and not above close-hauled, until the
-turn's circle is clear of them. A pre-start penalty is taken before the start (`rules.md` §9.3), except in the last
-20 s.
+(`twa 100°`) on her present tack away from the line with the sails in until it can turn (not round onto starboard:
+a big boat's loop through a gybe loses the way the turn needs); racing, it sails the reach above while speed pays,
+and steers up to 15° away from the boat in the way (not above close-hauled). In a match race, when only the zones
+hold the turn back and the boat is outside the zone of the mark she is heading for, she sails away from the marks
+whose zones are in the way (the next and the last rounded, those within `3·Z`), on her present tack and not above
+close-hauled, until the turn's circle is clear of them. A pre-start penalty is taken before the start
+(`rules.md` §9.3), except in the last 20 s.
 
+**Measured (WM-247, WM-248, WM-261, 2026-12-07).** In a sweep of 168 races the boats' time with a penalty pending
+at 6 kn was 53 % turning, 13 % rounding and 11 % keeping clear; serving took 50 to 90 s from the incident (median).
+Before the rule 21.2 change of `rules.md` §9.3, 168 of 172 rule 21.2 penalties came from tacks, roundings and
+avoiding turns of boats with a penalty pending, not from their penalty turns. **Open**: light-air disqualifications
+for late penalties stay far above 5 % in the bigger classes (penalties come when the boats are slow and in a crowd,
+and a turn at 1 m/s takes a minute or more); see WM-247.
 ## 8. Bad air
 
 The AI must escape bad air it actually gets, and the thresholds are set relative to the wind shadow model, so that the

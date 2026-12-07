@@ -17,11 +17,12 @@ python3 -m liverybake wm7 --force          # rebake everything of wm7 (overwrite
 python3 -m liverybake --stage-only         # only copy the current files to the game (after a hand edit)
 python3 -m liverybake --normals-from-relief   # only make the sails' normal maps from their relief images
 python3 -m liverybake --stage-only --hd    # stage the 4096 boat atlas and full-size sails
+python3 -m liverybake --import-cloth ~/Downloads/Fabric038 fabric038 1024   # resample a cloth scan, then stage
 ```
 
 Options: `--livery ID` (one livery of the file), `--only PART` (repeatable: `hull`, `keel`, `transom`, `deck`,
 `sails`, `ropes` or a sail id such as `main`, `jib`, `kite`, `code0`, `a2`), `--force`, `--no-stage`, `--stage-only`,
-`--normals-from-relief`, `--hd`,
+`--normals-from-relief`, `--hd`, `--import-cloth DIR ASSET SIZE` (repeatable),
 `--out DIR` (bake somewhere else, for trying things), `--hull-size` (4096), `--transom-size` (2048), `--deck-size`
 (4096), `--sail-size` (2048), `--keel-size` (1024), `--rope-size` (512), `--quiet`. A full bake takes about 4 minutes per class on an
 M-series Mac (the deck about 30 s, the transom 4 s); the first run per class also builds
@@ -172,7 +173,8 @@ Godot import settings. The game draws every opaque surface of a boat with one ma
   colour, the low parts of a fitting darker and its upper edges lighter). It is generated: repaint the deck image
   and the fittings stay on top.
 - **Sails** at half the master size (1024 on the longer side), normal maps renormalised; the rope set and the
-  layouts as they are; the shared tiling cloth detail (`_cloth/<cloth>_detail.png`, procedural, not hand-owned).
+  layouts as they are; the shared tiling cloth detail (`_cloth/<cloth>_detail.png`, RGBA: relief, brightness,
+  roughness offset; built from the cloth scans below, not hand-owned).
 - `--hd` stages the atlas at 4096 x 4096 and the sails at full size (for a high tier or an HD set; the game does
   not pick it on its own).
 
@@ -230,11 +232,20 @@ Everything is seeded from the class and livery ids, so a bake is repeatable.
   spinnakers), stress wrinkles at the clew, head and tack; grime along the foot. The relief goes into
   `<sail>_relief.png` and the normal map is made from it. The light through the cloth (ORM
   blue) falls with every ply, yarn, ring, webbing and the insignia. The fine weave, film and ripstop are the
-  game's tiling detail (`liverybake/cloth.py`).
+  game's tiling detail (`liverybake/cloth.py`, below).
+- **Cloth detail tiles** (`liverybake/cloth.py`, sail_visuals.md §11.2 "Fine structure"), made at every stage from
+  photo-scanned cloth in `data/liveries/_cloth/` (ambientCG, CC0, `docs/THIRD_PARTY.md`): dacron from Fabric038
+  (a tight plain weave, 1024 px), laminate from Plastic013A's film relief with Foil001's crinkles and the X-ply scrim
+  drawn on top, nylon from Fabric081A (a fine synthetic weave) with the 6 mm ripstop grid drawn on top. The scans
+  are kept resampled (`<asset>_normal.png` RGB OpenGL, `<asset>_albedo.png` and `<asset>_roughness.png` grey, at the
+  tile size, seamless); `--import-cloth DIR ASSET SIZE` makes them from an ambientCG download folder (its
+  `*_NormalGL.png`, `*_Color.png`, `*_Roughness.png`). Delete a map you do not want used (the laminate's colour and
+  roughness carried fingerprints). The strengths are in `cloth.CLOTH`.
 
 References used for proportions: racing rules of sailing Appendix G (number height by length, 0.2 h spacing,
 starboard numbers uppermost), typical sailmaker layouts (cross-cut panels about 0.9 m, tri-radial fans, 16 to 20 mm
 seams, 25 to 45 mm tapes, corner patches about 5 % of the luff, 3 % on spinnakers, batten pockets 50 to 60 mm), the
 J/70, Melges 24 and J/80 class rules (battens, cloth weights, reinforcement sizes); the full list with numbers is in
 `docs/specs/sail_visuals.md` §14. No third-party images
-are used; the font is Barlow Semi Condensed Bold (OFL, `docs/THIRD_PARTY.md`).
+are used in the bake; the cloth detail tiles use the ambientCG scans above (CC0); the font is Barlow Semi Condensed
+Bold (OFL, `docs/THIRD_PARTY.md`).

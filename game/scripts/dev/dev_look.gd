@@ -248,7 +248,7 @@ static func quality(scene: Node) -> int:
 
 # ---- the sea ----------------------------------------------------------------------------------------------------
 
-## `--caps=on` / `--caps=off`: the whitecaps (water_render.md §4.4; off by default).
+## `--caps=on` / `--caps=off`: the whitecaps (water_render.md §4.4; on by default).
 static func set_whitecaps(scene: Node, on: bool) -> void:
 	var sea: Variant = _member(scene, "sea")
 	if sea is Sea:

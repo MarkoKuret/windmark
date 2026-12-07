@@ -267,8 +267,8 @@ func test_rows() -> void:
 	sc.sky.conditions = c0
 	panel.activate("haze_reset")
 	t.near(env.fog_density, hm, 1e-6, "reset: the light's haze")
-	# whitecaps: the sea's foam uniforms (off by default, water_render.md §4.4: start the round trip from on)
-	t.ok(not sea.whitecaps, "whitecaps off by default")
+	# whitecaps: the sea's foam uniforms (on by default, water_render.md §4.4: start the round trip from on)
+	t.ok(sea.whitecaps, "whitecaps on by default")
 	sea.whitecaps = true
 	_frames(1)
 	var cam: Vector3 = rig.camera.global_position

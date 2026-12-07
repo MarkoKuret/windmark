@@ -171,7 +171,7 @@ func _next() -> void:
 	_scene.circle_radius = _opt("radius", _scene.circle_radius)
 	var sea: Sea = _scene.get_node("Sea")
 	sea.quality = s[4]
-	# the whitecaps are off by default (water_render.md §4.4): on for the whitecap shots and with --caps=on
+	# the whitecaps are on by default (water_render.md §4.4); this dump keeps them off except for the whitecap shots and with --caps=on
 	sea.whitecaps = _caps or String(s[0]).begins_with("whitecaps")
 	sea.use_internal_clock = false
 	# headless meshes do not keep the native wakes' in-place updates: dump the references' meshes (the same

@@ -1631,8 +1631,8 @@ func _process(_delta: float) -> bool:
 	check((wb != null) == bool(t["wake_buffer"]), "scene tier %s: wake buffer %s" % [t["name"],
 			"made for the drawn wakes" if t["wake_buffer"] else "not made"])
 	check_shadows(sea, t)
-	# §4.4: off by default (owner, 2026-10-05); the look panel / --caps=on turn the mechanism on
-	check(not sea.whitecaps, "scene tier %s: whitecaps off by default" % t["name"])
+	# §4.4: on by default (owner, 2026-12-07); the look panel / --caps=off turn them off
+	check(sea.whitecaps, "scene tier %s: whitecaps on by default" % t["name"])
 	sea.whitecaps = true
 	sea.update_frame(Vector3(sea.origin.x, 5.0, -sea.origin.y))  # caps_k is uploaded per frame
 	var cw: PackedVector4Array = sea.material.get_shader_parameter("caps_w")

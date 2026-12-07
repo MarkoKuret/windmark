@@ -46,9 +46,9 @@ var caps_cal := {}
 ## §4.4 the components as the whitecaps see them (the swell at amplitude 0) and the base wind they were chosen at
 var caps_comps: Array = []
 var _caps_u := 7.2
-## Whitecaps (water_render.md §4.4): off by default (owner, 2026-10-05); the look panel and `--caps=on` turn them on.
+## Whitecaps (water_render.md §4.4): on by default (owner, 2026-12-07); the look panel and `--caps=off` turn them off.
 ## false draws no whitecaps (no foam weights uploaded).
-var whitecaps := false:
+var whitecaps := true:
 	set = set_whitecaps
 ## Development (`--drawn-wind=<kn>`, the look panel): the wind speed the water draws (whitecaps, puff texture) in
 ## place of the source's base speed, to judge the caps at another wind; 0 draws the source's. The waves stay.

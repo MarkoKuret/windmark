@@ -251,10 +251,7 @@ steep components meet (a wave group), so they come and go as the components run 
 number follows the local wind. (A first version thresholded a scrolling noise texture on crest height: hard white
 blotches that popped on and off and slid over the waves; it was removed on 2026-10-03.)
 
-**Off by default** (owner, 2026-10-05): in play the caps read as too many and as a uniform, repeating pattern,
-worst from the helicopter camera, so the game draws none until a version that is sparse and non-repeating at every
-camera height is approved. The look panel and `--caps=on` still turn the mechanism below on for judging it. Off costs
-nothing: the sea shader leaves the whitecap step at once when the thresholds are the off value (1e3); before WM-240 it still
+**On by default** (owner approved the sparse, non-repeating version on 2026-12-07, WM-098; they were off from 2026-10-05 while the first version read as too many and as a uniform pattern). The look panel and `--caps=off` turn them off for judging. Off costs nothing: the sea shader leaves the whitecap step at once when the thresholds are the off value (1e3); before WM-240 it still
 ran the three crest sums per pixel above 10 kn and drew nothing, about as much again as the rest of the sea's own
 shading (offline proxy, `tests/water_cost.py`).
 

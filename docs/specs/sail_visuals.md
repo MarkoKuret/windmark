@@ -622,7 +622,26 @@ at `β`:
   about the mast axis (sidecar `mast_step` → `masthead`) by `γ_e = γ`. The tack, which the generator placed one pole
   length ahead of the mast, lands at the pole end to windward (the core writes `γ = −sgn(awa)·pole_angle`, which in
   this rotation sense puts a forward-pointing pole to windward). The **pole** node turns about its heel on the mast
-  by the same `γ` and is shown while the sail is not `down`.
+  by the same `γ` while the kite is flown; at rest it is stowed along the deck (below).
+- **Pole stowed at rest** (owner decision 2026-12-07, WM-035; until then the pole was hidden while the kite was
+  down, and the generated model's rest pose points it forward about 1 m above the deck through the forestay). As
+  on a real boat the pole lies on the foredeck while no kite is flown: its heel slid down the mast to `0.06·s`
+  above the deck at the mast step, its end beside the forestay's tack fitting, `0.2·s` to port of the centreline
+  and `0.05·s` above the deck line from the mast step to the tack fitting (sidecar `mast_step`, `forestay_tack`
+  less its 4 cm), `s = (loa/12)^0.6` the generator's fitting scale. The generated model is unchanged (its rest
+  pose stays the flying reference the kite's tack is placed from); the front end turns the pole node into the
+  stowed pose. The pole swings out with the kite's set by a deploy weight `d`:
+  ```
+  prepare_hoist            d = smoothstep(0, 1, progress)       // the crew sets the pole (2 s on a spinnaker)
+  hoisting, up, prepare_drop d = 1
+  dropping                 d = 1 − smoothstep(0, 1, (progress − 0.5) / 0.5)  // stowed as the cloth comes down
+  down                     d = 0
+  pole = stowed.interpolate_with(flying, d)  // heel position lerped up the mast, orientation slerped
+  ```
+  `flying` is the pole at `γ` with its tilt (§4.1). While `d < 1` the kite (its bag on the way up, the gathered
+  cloth on the way down) and its sheet and guy ends ride with the pole end: the kite node carries the pole's turn
+  from its flying pose to the drawn one (`pole · flying⁻¹`), so the cloth never floats off the pole end. A
+  cancelled hoist or drop runs `progress` backwards (§8.1) and the pole goes back the same way.
 - **On a fixed sprit** (asymmetric spinnaker of a class with `rig.bowsprit > 0`): `S` rotates about the vertical
   through the head by
   ```
@@ -1607,6 +1626,13 @@ Flutter phase `φ = 0` unless stated.
     the kite up gybes to the other broad reach in 8 and 20 kn, both ways, with the auto helm and with the helm set
     and held until the new course is near: every tick no kite vertex, the clew or the pole end moves more than
     `2 sqrt(g LOA) dt` (native, the turn's rate on, as in the game).
+
+31. **Pole stowed at rest** (§7.3). On the generated pole classes (wm9, wm21) through BoatView: with the kite down
+    the pole is shown, its heel within 1 cm of `0.06·s` above the mast step and its end within 1 cm of the stowed
+    end (beside the tack fitting, on the deck line), no point of it more than `0.25·s` above the deck line; halfway
+    through `prepare_hoist` it is between the two poses; with the kite `up` it is the flying pole at `γ` (within
+    1 mm, as before WM-035); halfway through the hoist's preparation the kite's bag is carried by the pole (its
+    tack within 1 cm of the drawn pole end).
 
 30. **Ropes through the edge cases.** On every class (wm7, wm9, wm10, wm12, wm16, wm21), native, sailed on the core
     at 12 kn and drawn through BoatView at 60 frames a second as the scene does: a kite hoist and the old headsail's

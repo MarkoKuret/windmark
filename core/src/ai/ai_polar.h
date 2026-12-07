@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "data/perf.h"
+#include "math/wm_math.h"
 
 namespace wm {
 
@@ -41,16 +42,45 @@ class AiPolar {
   float man_loss(float tws, bool tack) const { return man_lookup(tws, tack, false); }
   float man_time(float tws, bool tack) const { return man_lookup(tws, tack, true); }
 
+  // ai.md §7.6: the class's penalty 360, measured at load on the same wind grid: from 20 s settled on a beam reach
+  // (starboard, kPenTwa) under the upwind front sail, luffing into the tack with a fixed helm and on round through the
+  // gybe until the heading has turned 360°, at each of the helms kPenHelms; the fastest is the class's turn at that
+  // wind. Its time, helm and entry speed, and its track every kPenDt seconds in the frame of the start (the boat at
+  // the origin heading +y, turning clockwise; a turn from port is its mirror image); and the same turn started at
+  // kPenSlow of the entry speed (a boat that has lost her way: a heavy boat's turn barely depends on it, a light
+  // boat's does).
+  static constexpr float kPenTwa = 1.57079633f;  // 90°
+  static constexpr std::int32_t kPenHelmN = 3;
+  static constexpr float kPenHelms[kPenHelmN] = {0.6f, 0.8f, 1.0f};
+  static constexpr float kPenDt = 0.5f;
+  static constexpr std::int32_t kPenSlowN = 2;
+  static constexpr float kPenSlow[kPenSlowN] = {0.5f, 0.2f};
+  struct PenTurn {
+    float time = 0.0f;   // s to turn 360° (120 s when it did not get round)
+    float helm = 0.6f;
+    float v0 = 0.0f;     // the entry speed, m/s
+    float t_slow[kPenSlowN] = {};  // s to turn 360° from kPenSlow of the entry speed
+    std::vector<Vec2> p; // the track: position every kPenDt from the start, start frame
+    std::vector<float> psi;  // heading turned by then (rad, clockwise)
+  };
+  // The nearest grid point (the turn's helm and track), and the time interpolated in tws for an entry at `v_frac` of
+  // the measured entry speed (linear between 0.2, 0.5 and 1, and from 0.2 down to a stall, 120 s, at 0.1).
+  const PenTurn& pen_turn(float tws) const;
+  float pen_time(float tws, float v_frac = 1.0f) const;
+
  private:
   float lookup(const std::vector<float>& t, float tws) const;
   float man_lookup(float tws, bool tack, bool time) const;
   float man_at(std::int32_t k, bool tack, bool time) const;
+  const PenTurn& pen_at(std::int32_t k) const;
 
   const PerfData* perf_;
   std::vector<float> theta_up_, v_up_, theta_dn_, v_dn_, vmg_up_, vmg_dn_;
   // [tack 0 / gybe 1][grid point]: loss and time, and whether that point has been sailed
   mutable float man_loss_[2][kManN] = {}, man_time_[2][kManN] = {};
   mutable bool man_done_[2][kManN] = {};
+  mutable PenTurn pen_[kManN];
+  mutable bool pen_done_[kManN] = {};
 };
 
 }  // namespace wm

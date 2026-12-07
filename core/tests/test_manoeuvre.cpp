@@ -180,6 +180,15 @@ TEST_CASE("probe: the AI's measured manoeuvre cost" * doctest::skip(std::getenv(
                   static_cast<double>(pol.man_loss(w, false)), static_cast<double>(pol.man_time(w, false)));
     }
     std::printf("\n");
+    std::printf("      penalty 360 from a beam reach:");
+    for (std::int32_t k = 0; k < wm::AiPolar::kManN; ++k) {
+      const float w = wm::AiPolar::kManTws[k];
+      const wm::AiPolar::PenTurn& t = pol.pen_turn(w);
+      std::printf(" | %2.0f kn %5.1f s at helm %.1f from %.2f m/s (half %5.1f, a fifth %5.1f)",
+                  static_cast<double>(to_kn(w)), static_cast<double>(t.time), static_cast<double>(t.helm),
+                  static_cast<double>(t.v0), static_cast<double>(t.t_slow[0]), static_cast<double>(t.t_slow[1]));
+    }
+    std::printf("\n");
   }
 }
 

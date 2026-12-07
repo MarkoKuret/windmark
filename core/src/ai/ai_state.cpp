@@ -93,7 +93,7 @@ void visit_boat(V& v, AiSkippers::Boat& a) {
   v(a.pin_t); v(a.pin_until); v(a.pin_seen); v(a.pin_n); v(a.pin_p); v(a.pin_mode); v(a.pin_turn); v(a.pin_try); v(a.pin_check_t); v(a.pin_c); v(a.pin_psi);
   v(a.bad_t); v(a.foot_until); v(a.foot_delta); v(a.bad_src); v(a.bad_last);
   v(a.opp_other_t); v(a.cover_opp); v(a.opp_tack_prev); v(a.opp_tacked_at);
-  v(a.pen_on); v(a.pen_t0); v(a.pen_dir); v(a.pen_seen_turning); v(a.pen_stall_t); v(a.pen_prepare); v(a.pen_block); v(a.pen_served0);
+  v(a.pen_on); v(a.pen_t0); v(a.pen_dir); v(a.pen_broken); v(a.pen_stall_t); v(a.pen_prepare); v(a.pen_block); v(a.pen_served0);
   v(a.change_t); v(a.change_want);
   v(a.psi_target); v(a.let_fly); v(a.helm_fixed); v(a.forced); v(a.r_limit); v(a.h_int); v(a.tactic);
   v(a.prev_tactic); v(a.decided);

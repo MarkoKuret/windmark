@@ -150,11 +150,12 @@ struct AiSkippers::Boat {
   // Penalty turns (§7.6)
   bool pen_on = false;
   float pen_t0 = 0.0f, pen_dir = 1.0f;
-  bool pen_seen_turning = false;
+  bool pen_broken = false;         // the turn was broken off to keep clear (rule 21.2): on with it the same way
   float pen_stall_t = 0.0f;
   bool pen_prepare = false;        // a penalty waits for speed or clear water
   std::int32_t pen_block = -1;     // the boat in the way of the turn
   bool pen_zone = false;           // only the zones hold the turn back (this decision's, not in the memory block)
+  bool pen_build = false;          // the turn waits for speed: sail a reach (this decision's, not in the memory block)
   std::int32_t pen_served0 = 0;
   // Sails (§6.2)
   float change_t = 0.0f;

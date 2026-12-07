@@ -63,8 +63,9 @@ void beat_run(AC& x, AB& a, const Me& m, Vec2 R, bool beat, float mlay, bool tri
 // Sail to a point: beat on laylines when it is upwind, else straight (current corrected).
 void sail_to_point(AC& x, AB& a, const Me& m, Vec2 p);
 
-// §7.6 penalty turns: true while a turn owns the helm (ai_course.cpp).
-bool penalty_turns(AC& x, AB& a, const Me& m, Leg leg);
+// §7.6 penalty turns: true while a turn owns the helm (ai_course.cpp). When it waits for speed, `pen_build` is set
+// and the caller sails a reach.
+bool penalty_turns(AC& x, AB& a, const Me& m);
 
 // Start (§5): ai_start.cpp.
 void free_sailing(AC& x, AB& a, const Me& m);
@@ -91,10 +92,11 @@ bool holding_course(AC& x, AB& a, const Me& m);
 // the heading for one.
 bool avoid_objects(AC& x, AB& a, const Me& m, std::int32_t skip_mark);
 // §7.6 a penalty turn in direction `dir` (+1 clockwise) at helm `h`: the first boat whose hull comes within the rules'
-// margin plus `extra` of the turning hull over the next 6 s (each boat on her present motion), -1 when none does.
-// kTurnHitsObject when the turning hull would come within 0.5 m of a course object.
+// margin plus `extra` of the turning hull over the turn's first `t_max` seconds (0: the whole turn, at most 15 s; the
+// own hull on the class's measured 360 slowed to her speed, each other boat on her present motion), -1 when none
+// does. kTurnHitsObject when the turning hull would come within 0.5 m of a course object.
 inline constexpr std::int32_t kTurnHitsObject = -2;
-std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir, float h, float extra);
+std::int32_t penalty_turn_blocked(AC& x, AB& a, const Me& m, float dir, float h, float extra, float t_max);
 // §6.5 pinned on an object: the escape, when it runs (ai_course.cpp).
 void pinned_escape(AC& x, AB& a, const Me& m);
 // §4.6 land, obstacles and the race area: true (and the escape set) when the boat must turn away.

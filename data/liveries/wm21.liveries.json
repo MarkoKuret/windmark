@@ -3,11 +3,11 @@
   "class": "wm21",
   "insignia": {"text": "W21"},
   "sails": {
-    "main": {"cloth": "laminate", "color": "#ebe7da", "fibre": "#a98a4a", "number": "#17543a", "design": "panels",
+    "main": {"cloth": "laminate", "color": "#e6e2d5", "fibre": "#a98a4a", "number": "#17543a", "design": "panels",
       "colors": ["#cfa95a"]},
-    "headsail": {"cloth": "laminate", "color": "#ebe7da", "fibre": "#a98a4a", "number": "#17543a", "design": "panels",
+    "headsail": {"cloth": "laminate", "color": "#e6e2d5", "fibre": "#a98a4a", "number": "#17543a", "design": "panels",
       "colors": ["#cfa95a"]},
-    "spinnaker": {"cloth": "nylon", "color": "#f0efe8", "design": "head", "radius": 0.3, "corner": 0.12,
+    "spinnaker": {"cloth": "nylon", "color": "#e6e5de", "design": "head", "radius": 0.3, "corner": 0.12,
       "number": "#17543a", "colors": ["#1f7a4c", "#e0b63c"]}
   },
   "ropes": {
@@ -25,7 +25,7 @@
       "id": "white",
       "name": "White, green and gold",
       "hull": {
-        "topsides": "#f1f0ea",
+        "topsides": "#e6e5df",
         "text": "#17543a",
         "boot_stripe": "#1f7a4c",
         "antifouling": "#e3e5e2",

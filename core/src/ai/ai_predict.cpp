@@ -22,7 +22,7 @@ const Hull& Track::hull(std::span<const Vec2> outline, std::size_t k) const {
   return hulls[k];
 }
 
-void predict_ctrv(const Motion& m, std::int32_t samples, Track& out) {
+void predict_ctrv(const Motion& m, std::int32_t samples, Track& out, std::int32_t turn_samples) {
   const std::size_t n = static_cast<std::size_t>(samples) + 1;
   out.forget_hulls();
   out.c.resize(n);
@@ -32,7 +32,7 @@ void predict_ctrv(const Motion& m, std::int32_t samples, Track& out) {
   out.c[0] = c;
   out.psi[0] = psi;
   for (std::size_t k = 1; k < n; ++k) {
-    psi = wrap_2pi(psi + m.r * kStep);
+    if (turn_samples < 0 || static_cast<std::int32_t>(k) <= turn_samples) psi = wrap_2pi(psi + m.r * kStep);
     const Vec2 d = dir(psi);
     c = v_add(c, v_scale(v_add(v_scale(d, m.v), m.cur), kStep));
     out.c[k] = c;

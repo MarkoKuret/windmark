@@ -101,7 +101,8 @@ bool escape(AC& x, std::size_t j, const Track& tj, std::int32_t k0, const Track&
 // The own track of a candidate: a heading (turning at |v|/R_full), a tack (helm 0.6) or a gybe (as the helm sails it,
 // §10: |v|/R_full, at most kGybeRate; a fast boat gybes on a wide arc), or braking.
 enum class Turn : std::uint8_t { heading, tack, gybe };
-void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind, Track& out, float delay = 0.0f) {
+void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind, Track& out, float delay = 0.0f,
+               std::int32_t samples = kSamples) {
   Motion mo;
   mo.c = m.c;
   mo.psi = m.s.psi;
@@ -119,7 +120,7 @@ void own_track(const Me& m, float psi_to, std::int8_t turn, bool slow, Turn kind
   const std::int32_t front = m.b.sails().front();
   p.v_target = m.b.polar_at(max(0.5f, m.tws), twa, front) * m.scale;
   p.accel = 0.5f * m.b.accel_at(max(0.5f, m.tws), twa, front);
-  predict_plan(mo, p, kSamples, out);
+  predict_plan(mo, p, samples, out);
 }
 
 struct Candidate {
@@ -584,6 +585,13 @@ bool avoid_objects_plan(AC& x, AB& a, const Me& m, std::int32_t skip_mark) {
 void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
   if (!x.race.rules_live() || m.rb.ghost) return;
   const std::size_t i = static_cast<std::size_t>(a.i);
+  // §7.2 the keep-clear horizon of the level, longer by the time this boat takes to turn 60° at her speed beyond
+  // what a 7 m sportsboat at 3 m/s takes (2.2 s), at most 6 s more: a big or slow boat turns late and slowly (wm21 at
+  // 1.5 m/s: 9 s), so she starts keeping clear sooner and looks as far ahead when she picks her way (WM-250).
+  const Dynamics& dyn = m.b.perf().dynamics;
+  const float t60 = reaction_time(dyn) + (PI / 3.0f) * dyn.turn_radius_full / max(0.5f, m.s.v);
+  const float h_avoid = a.P.h_avoid + clamp(t60 - 2.2f, 0.0f, 6.0f);
+  const std::int32_t K = std::max(kSamples, std::min(120, static_cast<std::int32_t>((h_avoid + 2.5f) / 0.1f)));
   std::int32_t B = -1;
   float best_ttc = 1e30f;
   bool emergency = false;
@@ -611,7 +619,7 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
     // Keeping clear (§7.2), or giving mark-room the engine says is not being given (§6.1): the same evaluation.
     const bool room_owed = p->room_giver == a.i && p->room_entitled == j && p->room_state != KcState::clear;
     if (p->kc_giver == a.i || room_owed) {
-      const bool trig = room_owed || p->kc_state != KcState::clear || p->ttc < a.P.h_avoid;
+      const bool trig = room_owed || p->kc_state != KcState::clear || p->ttc < h_avoid;
       if (trig && p->ttc < best_ttc) {
         best_ttc = p->ttc;
         B = j;
@@ -664,11 +672,11 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
       if (tr.size() < nb.size()) tr.resize(nb.size());
       std::size_t kB = nb.size();
       for (std::size_t q = 0; q < nb.size(); ++q) {
-        predict_ctrv(motion_of(x, nb[q]), kSamples, tr[q]);
+        predict_ctrv(motion_of(x, nb[q]), K, tr[q], kSamples);
         if (static_cast<std::int32_t>(nb[q]) == B) kB = q;
       }
       static thread_local Track trB;
-      if (kB == nb.size()) predict_ctrv(motion_of(x, static_cast<std::size_t>(B)), kSamples, trB);
+      if (kB == nb.size()) predict_ctrv(motion_of(x, static_cast<std::size_t>(B)), K, trB, kSamples);
       const Track& tB = kB < nb.size() ? tr[kB] : trB;
       const std::size_t jB = static_cast<std::size_t>(B);
       const float mg = margin(x);
@@ -677,6 +685,9 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
       const float vmc_ref = V_ref * wm_cos(wrap_pi(a.psi_target - brg_aim));
       const float brg_B = bearing(m.c, x.race.boat(jB).c);
       const std::vector<Vec2>& oh = hull(x, i);
+      // The helm takes the class's reaction time to turn her (boat.md §5.9: the rudder's travel and the hull's yaw
+      // lag): a big boat runs on almost a second before a turn takes hold (WM-250).
+      const float t_react = reaction_time(m.b.perf().dynamics);
       // §7.6: a penalty turn broken off to keep clear goes on once clear, and the engine's tracker resets when she
       // turns back more than 20° (rules.md §9.3): turning back costs.
       auto turn_back_cost = [&](const Candidate& c) {
@@ -692,13 +703,14 @@ void rules_overlay(AC& x, AB& a, const Me& m, Vec2 aim, bool obj_turn) {
           if (std::fabs(e) > 1.0f * DEG && sgn(e) == sgn(eb)) return false;
         }
         static thread_local Track own;
-        own_track(m, c.psi, c.turn, c.slow, !c.manoeuvre ? Turn::heading : (upwind ? Turn::tack : Turn::gybe), own);
+        own_track(m, c.psi, c.turn, c.slow, !c.manoeuvre ? Turn::heading : (upwind ? Turn::tack : Turn::gybe), own,
+                  t_react, K);
         if (!track_clear_of_objects(x, a, own)) return false;  // never into a mark or a committee boat
-        const float gB = tracks_gap(hull(x, jB), x.r_hull[jB], tB, oh, x.r_hull[i], own, 0, kSamples, 4.0f * m.L);
+        const float gB = tracks_gap(hull(x, jB), x.r_hull[jB], tB, oh, x.r_hull[i], own, 0, K, 4.0f * m.L);
         if (gB < mg) return false;
         for (std::size_t q = 0; q < nb.size(); ++q) {
           if (q == kB) continue;
-          if (tracks_gap(hull(x, nb[q]), x.r_hull[nb[q]], tr[q], oh, x.r_hull[i], own, 0, kSamples, 0.5f) <= 0.0f) {
+          if (tracks_gap(hull(x, nb[q]), x.r_hull[nb[q]], tr[q], oh, x.r_hull[i], own, 0, K, 0.5f) <= 0.0f) {
             return false;
           }
         }

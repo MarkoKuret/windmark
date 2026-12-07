@@ -18,7 +18,7 @@ func _init() -> void:
 	test_last_moved()
 	test_set_and_hold()
 	test_auto_trim_off()
-	test_free_camera_keys()
+	test_camera_keys()
 	test_input_map()
 	test_input_frame()
 	test_capture_state()
@@ -399,35 +399,29 @@ func test_auto_trim_off() -> void:
 	t.ok(pe.auto_trim and pe.messages.is_empty(), "option off: the key is ignored, AUTO stays")
 
 
-func test_free_camera_keys() -> void:
-	t.begin("free camera takes the boat keys")
+func test_camera_keys() -> void:
+	t.begin("camera keys (no free camera: the boat keys always sail the boat)")
 	var dt := 1.0 / 60.0
 	var pc := PlayerControls.new()
-	run(pc, RawInput.new().press(&"helm_right"), 30, dt)
-	var h := pc.h_cmd
-	pc.free_camera = true
-	var r := RawInput.new().hold(&"helm_right").hold(&"sheet_in")
-	run(pc, r, 30, dt)
-	t.near(pc.h_cmd, h, 1e-9, "the boat keeps its last helm")
-	var c := CameraInput.from_raw(r, true)
-	t.ok(c.move.x == 1.0 and c.move.z == 1.0, "helm keys strafe, sheet_in flies forward")
-	pc = PlayerControls.new()
-	pc.helm_mode = PlayerControls.HelmMode.HOLD_TO_STEER
-	run(pc, RawInput.new().press(&"helm_right"), 10, dt)
-	pc.free_camera = true
-	pc.update(RawInput.new().hold(&"helm_right"), dt)
-	t.near(pc.h_cmd, 0.0, 1e-9, "a hold-to-steer key counts as released")
+	var h0 := pc.h_cmd
+	run(pc, RawInput.new().hold(&"helm_right").hold(&"sheet_in"), 30, dt)
+	t.ok(pc.h_cmd > h0, "the helm keys steer the boat")
+	t.ok(not DefaultBindings.table().has("camera_free") and not DefaultBindings.table().has("camera_boost")
+		and not InputMap.has_action(&"camera_free") and not InputMap.has_action(&"camera_boost"),
+		"no free camera or camera boost action (WM-046)")
+	var sel := CameraInput.from_raw(RawInput.new().press(&"camera_aerial"))
+	t.ok(sel.select == CameraRig.Mode.AERIAL, "F7 selects the aerial camera")
 	# presets: F1 recalls 1, Shift+F1 recalls 5, Ctrl+F1 stores 1
 	var k := RawInput.new().press(&"camera_preset_1")
-	t.ok(CameraInput.from_raw(k, false).preset_recall == 0, "F1 recalls slot 1")
+	t.ok(CameraInput.from_raw(k).preset_recall == 0, "F1 recalls slot 1")
 	k = RawInput.new().press(&"camera_preset_1").press(&"camera_preset_5").hold(&"helm_fine")
-	t.ok(CameraInput.from_raw(k, false).preset_recall == 4, "Shift+F1 recalls slot 5")
+	t.ok(CameraInput.from_raw(k).preset_recall == 4, "Shift+F1 recalls slot 5")
 	k = RawInput.new().press(&"camera_preset_1").hold(&"camera_preset_store")
-	var ck := CameraInput.from_raw(k, false)
+	var ck := CameraInput.from_raw(k)
 	t.ok(ck.preset_store == 0 and ck.preset_recall == -1, "Ctrl+F1 stores slot 1")
 	k = RawInput.new().hold(&"camera_zoom_in").hold(&"helm_fine")
 	k.gamepad = true
-	t.ok(CameraInput.from_raw(k, false).zoom_held == -1.0, "gamepad RB + LB zooms out")
+	t.ok(CameraInput.from_raw(k).zoom_held == -1.0, "gamepad RB + LB zooms out")
 
 
 func test_input_map() -> void:
@@ -446,8 +440,8 @@ func test_input_map() -> void:
 		t.ok(same, "%s matches the defaults (run scripts/controls/write_input_map.gd)" % action)
 	var spec := ["helm_left", "helm_right", "helm_centre", "helm_fine", "sheet_in", "sheet_out", "let_fly",
 		"auto_trim", "sail_1", "sail_9", "sail_prev", "sail_next", "sail_set", "drop_front", "hail", "protest",
-		"camera_next", "camera_chase", "camera_onboard", "camera_aerial", "camera_free", "camera_zoom_in",
-		"camera_zoom_out", "camera_recentre", "camera_preset_1", "camera_preset_8", "camera_boost", "rankings",
+		"camera_next", "camera_chase", "camera_onboard", "camera_aerial", "camera_zoom_in",
+		"camera_zoom_out", "camera_recentre", "camera_preset_1", "camera_preset_8", "rankings",
 		"map", "radar_zoom_in", "radar_zoom_out", "radar_orientation", "hud_hide",
 		"boat_names", "world_tags", "capture_pause", "capture_slow", "camera_clip", "hud_density", "boat_select", "boat_pick", "rankings_pad", "spectate_next", "spectate_prev", "spectate_leader", "chat", "pause_menu", "screenshot",
 		"helm_stick_left", "helm_stick_right", "sheet_in_trigger", "sheet_out_trigger", "camera_orbit_left",
@@ -591,14 +585,14 @@ func test_click_or_drag() -> void:
 	rd.pointer_release(Vector2(103, 100))
 	var r := rd.read()
 	t.ok(r.was_pressed(&"boat_pick") and r.pointer == Vector2(103, 100), "3 px of motion: a click at its point")
-	t.ok(r.mouse_drag == Vector2.ZERO and not r.pointer_drag and not CameraInput.from_raw(r, false).dragging,
+	t.ok(r.mouse_drag == Vector2.ZERO and not r.pointer_drag and not CameraInput.from_raw(r).dragging,
 		"the click orbits nothing")
 	t.ok(not rd.read().was_pressed(&"boat_pick"), "one pick per click")
 	rd.pointer_press(Vector2(200, 200))
 	for i in 4:
 		rd.pointer_move(Vector2(200 + 5 * (i + 1), 200), Vector2(5, 0))
 	r = rd.read()
-	var cin := CameraInput.from_raw(r, false)
+	var cin := CameraInput.from_raw(r)
 	t.ok(r.pointer_drag and cin.dragging, "dragged 20 px: a camera drag")
 	t.near(r.mouse_drag.x, 12.0, 1e-4, "the camera gets the motion past the 8 px")
 	rd.pointer_move(Vector2(230, 200), Vector2(10, 0))
@@ -621,7 +615,7 @@ func test_trackpad() -> void:
 	rd._input(pan)
 	var r := rd.read()
 	t.near(r.pan.y, 1.2, 1e-6, "the pan gesture reaches the frame")
-	var cin := CameraInput.from_raw(r, false)
+	var cin := CameraInput.from_raw(r)
 	t.near(cin.zoom_notches, -2.0, 1e-6, "a pan of 1.2 down is -2 notches (zoom out)")
 	t.ok(not cin.dragging and cin.mouse == Vector2.ZERO, "and no drag")
 	var chase := ChaseCamera.new()
@@ -631,7 +625,7 @@ func test_trackpad() -> void:
 	t.near(chase.R, r0 * ChaseCamera.NOTCH * ChaseCamera.NOTCH, 1e-6, "the chase camera zooms out by x1.12^2")
 	pan.delta = Vector2(0, -1.2)
 	rd._input(pan)
-	chase.handle_input(CameraInput.from_raw(rd.read(), false), o, 1.0 / 60.0)
+	chase.handle_input(CameraInput.from_raw(rd.read()), o, 1.0 / 60.0)
 	t.near(chase.R, r0, 1e-6, "a pan up zooms in by the same")
 	t.ok(rd.read().pan == Vector2.ZERO, "read drains the pan")
 	# pinch
@@ -640,16 +634,16 @@ func test_trackpad() -> void:
 	rd._input(mag)
 	r = rd.read()
 	t.near(r.magnify, 1.25, 1e-9, "the magnify gesture reaches the frame")
-	chase.handle_input(CameraInput.from_raw(r, false), o, 1.0 / 60.0)
+	chase.handle_input(CameraInput.from_raw(r), o, 1.0 / 60.0)
 	t.near(chase.R, r0 / 1.25, 1e-6, "fingers apart: zoom in by the factor")
 	mag.factor = 0.8
 	rd._input(mag)
-	chase.handle_input(CameraInput.from_raw(rd.read(), false), o, 1.0 / 60.0)
+	chase.handle_input(CameraInput.from_raw(rd.read()), o, 1.0 / 60.0)
 	t.near(chase.R, r0, 1e-6, "fingers together: zoom out by the factor")
 	t.near(rd.read().magnify, 1.0, 1e-9, "read drains the pinch")
 	# a horizontal pan is a drag
 	rd.pan_gesture(Vector2(3, 0), 10.0)
-	cin = CameraInput.from_raw(rd.read(), false)
+	cin = CameraInput.from_raw(rd.read())
 	t.ok(cin.dragging, "a horizontal pan drags")
 	t.near(cin.mouse.x, 100.0, 1e-6, "3 of delta is 100 px of drag")
 	t.near(cin.zoom_notches, 0.0, 1e-9, "and zooms nothing")

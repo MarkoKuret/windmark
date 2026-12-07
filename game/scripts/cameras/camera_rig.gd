@@ -1,15 +1,17 @@
 class_name CameraRig
 extends Node3D
-## The in-race cameras (cameras.md): chase, onboard, aerial and free, switching, presets, shake, and the water
-## clearance through the sea height hook of the target. Free and aerial are available in every mode, ranked
-## included (cameras.md §5, networking.md §12). The clip cameras (cameras.md §9: start line, mark, long lens,
+## The in-race cameras (cameras.md): chase, onboard and aerial, switching, presets, shake, and the water
+## clearance through the sea height hook of the target. The free camera was removed (cameras.md §5). The clip cameras (cameras.md §9: start line, mark, long lens,
 ## helicopter) are offline only (`clip_allowed`), chosen with camera_clip, outside the camera_next cycle; the
 ## start line and mark shots need `course` (ClipCourse, set by the scene). The lens finish of the camera: the
 ## depth of field of the long lens and the mark shot (cameras.md §9); no vignette on any camera. The finish view
 ## (cameras.md §9.1, FINISH) is entered with ease_to when the player's race is over; it is neither a regular nor a
 ## clip camera. Presentation only.
 
-enum Mode { CHASE, ONBOARD, AERIAL, FREE, START_LINE, MARK, LONG_LENS, HELICOPTER, FINISH }
+enum Mode { CHASE, ONBOARD, AERIAL, START_LINE, MARK, LONG_LENS, HELICOPTER, FINISH }
+
+## the regular cameras, the camera_next cycle (cameras.md §6)
+const REGULAR_COUNT := 3
 
 const CLIP_MODES: Array[int] = [Mode.START_LINE, Mode.MARK, Mode.LONG_LENS, Mode.HELICOPTER]
 
@@ -34,7 +36,6 @@ var options := CamTypes.Options.new()
 var chase := ChaseCamera.new()
 var onboard := OnboardCamera.new()
 var aerial := AerialCamera.new()
-var free := FreeCamera.new()
 var start_line := StartLineCamera.new()
 var mark := MarkCamera.new()
 var long_lens := LongLensCamera.new()
@@ -55,7 +56,6 @@ var dof := CameraAttributesPractical.new()
 ## the focus distance followed by the depth of field (m), 0 before the first clip frame
 var focus := 0.0
 
-var _free_used := false
 var _blend_from := -1
 var _blend_t := 0.0
 var _blend_len := BLEND_TIME
@@ -82,8 +82,6 @@ func cam(m: int) -> RefCounted:
 			return onboard
 		Mode.AERIAL:
 			return aerial
-		Mode.FREE:
-			return free
 		Mode.START_LINE:
 			return start_line
 		Mode.MARK:
@@ -159,14 +157,8 @@ func select_mode(m: int, t: CamTypes.Target) -> void:
 	mode = m
 	if not is_clip(m) and m != Mode.FINISH:
 		_regular = m
-	match m:
-		Mode.FREE:
-			if not _free_used:
-				free.recentre(t)
-				_free_used = true
-		_:
-			if _blend_from < 0:
-				cam(m).snap(t)
+	if _blend_from < 0:
+		cam(m).snap(t)
 
 
 ## A shot script's camera cue (cameras.md §9.2): mode `m`, or preset slot `preset` (0..7) when given, then `params`
@@ -193,7 +185,7 @@ func cue(m: int, t: CamTypes.Target, params := {}, preset := -1) -> bool:
 
 
 func next_mode(t: CamTypes.Target) -> void:
-	select_mode(Mode.CHASE if is_clip(mode) or mode == Mode.FINISH else (mode + 1) % 4, t)
+	select_mode(Mode.CHASE if is_clip(mode) or mode == Mode.FINISH else (mode + 1) % REGULAR_COUNT, t)
 
 
 ## cameras.md §9.1: eases from the camera in use into `m` over `seconds` (the finish view starts on the side the
@@ -303,7 +295,7 @@ func _lens(v: CamTypes.View, t: CamTypes.Target, dt: float) -> void:
 ## Every mode's parameters and the presets (saved in the player profile).
 func to_dict() -> Dictionary:
 	return {"mode": _regular, "chase": chase.params(), "onboard": onboard.params(), "aerial": aerial.params(),
-		"free": free.params(), "presets": presets.duplicate(true), "up_default": aerial.up_default}
+		"presets": presets.duplicate(true), "up_default": aerial.up_default}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -311,16 +303,19 @@ func from_dict(d: Dictionary) -> void:
 	onboard.set_params(d.get("onboard", {}))
 	aerial.set_params(d.get("aerial", {}))
 	aerial.up_default = d.get("up_default", aerial.up_default)
-	if d.has("free"):
-		free.set_params(d["free"])
-		_free_used = true
 	if d.has("presets"):
+		var factory := presets.duplicate(true)
 		presets.clear()
 		for p in d["presets"]:
 			presets.append(p)
+		# a slot saved with the removed free camera (old mode 3) goes back to its factory chase preset
+		for i in mini(presets.size(), factory.size()):
+			var pm := int((presets[i] as Dictionary).get("mode", -1)) if presets[i] is Dictionary else -1
+			if pm < 0 or pm >= REGULAR_COUNT:
+				presets[i] = factory[i]
 	mode = d.get("mode", mode)
-	if is_clip(mode) or mode < 0:
-		mode = Mode.CHASE  # a session starts in a regular camera (cameras.md §6)
+	if mode < 0 or mode >= REGULAR_COUNT:
+		mode = Mode.CHASE  # a session starts in a regular camera (cameras.md §6); a saved free camera too
 	_regular = mode
 
 

@@ -19,8 +19,6 @@ var trigger_out := 0.0
 var sheet_axis := NAN
 ## right stick, raw [-1, 1] each (x right, y down as Godot reports it)
 var right_stick := Vector2.ZERO
-## left stick, raw (the free camera flies with it)
-var left_stick := Vector2.ZERO
 ## mouse motion this frame while the orbit drag button is held, pixels
 var mouse_drag := Vector2.ZERO
 ## zoom notches this frame: + zoom in, - zoom out; one per mouse wheel click (controls.md §4)
@@ -74,7 +72,6 @@ func copy() -> RawInput:
 	r.trigger_out = trigger_out
 	r.sheet_axis = sheet_axis
 	r.right_stick = right_stick
-	r.left_stick = left_stick
 	r.mouse_drag = mouse_drag
 	r.wheel = wheel
 	r.pan = pan

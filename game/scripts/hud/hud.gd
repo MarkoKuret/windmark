@@ -1337,7 +1337,7 @@ func label_clear(r: Rect2, rects: Array[Rect2] = []) -> bool:
 
 # ---- next-mark arrow (hud.md §7.1) ----
 
-## hud.md §7.1: the next-mark arrow, in the onboard, aerial and free cameras while the mark tag would show and the
+## hud.md §7.1: the next-mark arrow, in the onboard and aerial cameras while the mark tag would show and the
 ## mark is off screen
 func mark_arrow_shown() -> bool:
 	var r := race

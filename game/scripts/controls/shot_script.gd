@@ -14,7 +14,7 @@ const DIR := "res://data/shots/"
 ## the camera names of a `camera` cue
 const CAMERAS := {
 	"chase": CameraRig.Mode.CHASE, "onboard": CameraRig.Mode.ONBOARD, "aerial": CameraRig.Mode.AERIAL,
-	"free": CameraRig.Mode.FREE, "start_line": CameraRig.Mode.START_LINE, "mark": CameraRig.Mode.MARK,
+	"start_line": CameraRig.Mode.START_LINE, "mark": CameraRig.Mode.MARK,
 	"long_lens": CameraRig.Mode.LONG_LENS, "helicopter": CameraRig.Mode.HELICOPTER,
 }
 ## the cue actions; one per cue

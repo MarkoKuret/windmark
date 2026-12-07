@@ -18,7 +18,7 @@ controls, the cameras, the minimal HUD, the audio and a sail test scene that put
 | `scripts/perf/` | `PerfMonitor` (the frame-time overlay and its CSV log, `docs/specs/hud.md` §17) and `PerfStats` (the per-frame section timings) |
 | `scripts/dev/` | Developer tools: `DevLook` (one function per look setting, for the flags and the panel) and `LookPanel` (the F9 look panel, `docs/specs/hud.md` §18) |
 | `scripts/controls/` | Input map defaults, device reader, `PlayerControls` (boat commands), sail key mapping, the input frame |
-| `scripts/cameras/` | `CameraRig` and the chase, onboard, aerial and free cameras, shake, onboard eye point |
+| `scripts/cameras/` | `CameraRig` and the chase, onboard and aerial cameras, shake, onboard eye point |
 | `scripts/hud/` | `Hud` (its layout, race texts and density table in `HudLayout`, `HudText`, `HudItems`), `HudValues`, formats, bars and trim gauges; the race HUD: `RaceHudValues` (the next mark and the events parts in `RaceHudMarks`, `RaceHudEvents`), `RaceText` (rule texts, flags, signals), `RadarView`, `FlagsView`, `RoundingArrowView`, `PenaltyRingView` |
 | `scripts/livery/` | The liveries (`docs/specs/data_format.md` §8): `Livery` (the class livery files and the fleet rule), `LiveryText` (the per-boat text texture), `BakedLivery` (the staged livery textures of a class), `BoatLivery` (paints a `BoatView`) |
 | `scripts/audio/` | The audio (`docs/specs/audio.md`): `GameAudio` (the node that plays the race), `SoundMap` (the sound map and its files), `SoundFormula` (terms, gates, triggers), `BoatSoundInputs` (the formula inputs of a boat), `AudioBuses` (the buses, ducking and wind pan), `SoundSynth` (the synthesised fallback) |
@@ -559,8 +559,8 @@ Runs headless, with scripted input at fixed frame rates:
   pause, slow-motion rates and the rate note, world tags, online) on its own and in the sail scene on FakeSim and in a race on the
   core.
 - `tests/cameras_test.gd`: `cameras.md` §10 (chase geometry, heading follow, frame-rate independence, 10 minutes of
-  water clearance in a 1.5 m sea, onboard side change, aerial up modes, presets, shake), the free camera, near
-  and far planes, cycling and the smooth switch, and the clip cameras (tests 9 to 12: start line, mark, long lens,
+  water clearance in a 1.5 m sea, onboard side change, aerial up modes, presets, shake), near and far
+  planes, a profile saved with the removed free camera, cycling and the smooth switch, and the clip cameras (tests 9 to 12: start line, mark, long lens,
   helicopter, choosing them).
 - `tests/race_hud_test.gd`: the race HUD on scripted race states (`tests/race_stub_sim.gd`): countdown, flags,
   banners, the time to burn test of `hud.md` §15, bias, OVER and OCS, next mark, VMG on a run and VMC away from
@@ -738,7 +738,7 @@ sound on FakeSim and in a race on the core (the warning signal's horns, the flee
   concrete quays (walls into the water, deck at 1.3 m, bollards, a harbour light at the seaward end), circle
   obstacles limestone rocks whose waterline is the circle. The land shader's grain (`land_common.gdshaderinc`) is
   shared with the offline preview. `VenueView.ground_height` is the drawn ground for the cameras (`cameras.md`
-  §7: chase and aerial pulled in 2 m short of land, eased out over 0.5 s; the free camera stays above it).
+  §7: chase and aerial pulled in 2 m short of land, eased out over 0.5 s).
 - **Course** (`scenes/course/course_view.gd`, race mode): marks at the core's resolved positions (styles and
   labels from the course file): inflatable and large cylinders and the tetra pin riding the drawn sea, the
   committee and mark boats on the 17-point outline at their resolved heading, the committee boat's flags hoisted

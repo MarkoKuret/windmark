@@ -3,7 +3,7 @@ extends SceneTree
 ##   - the core's land and obstacles equal the venue file; the drawn land is where the polygons are (ground
 ##     above the water inside the polygon away from its edge, never above the water outside it; quay and rock
 ##     on their obstacles)
-##   - the camera never inside land: the chase camera orbiting a boat by the island, and the free camera
+##   - the camera never inside land: the chase camera orbiting a boat by the island
 ##   - reset_boat re-places the boat at its start point (free sailing on empty water), at her spawn on free sail's
 ##     laid course (courses.md §6.4) and restarts the race (race mode)
 ##   - race mode: marks at the core's course positions riding the sea, committee boat heading, the start line white
@@ -161,12 +161,6 @@ func test_land_scene() -> void:
 	for i in 120:
 		la.apply(Frames.enu_to_scene(0.0, 1800.0, 10.0), from, tg, dt)
 	t.ok(la.pull < 0.05, "eased back out when clear (pull %.3f m)" % la.pull)
-	# free camera: flown down into the hill it stays above ground
-	rig.select_mode(CameraRig.Mode.FREE, sc.target)
-	rig.free.pos = Frames.enu_to_scene(30.0, 2400.0, 5.0)
-	sc.step_frame(dt)
-	var fe := rig.camera.global_position
-	t.ok(fe.y >= v.ground_height(fe.x, -fe.z) + 0.99, "free camera above the ground")
 	sc.queue_free()
 	await process_frame
 

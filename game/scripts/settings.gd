@@ -18,7 +18,7 @@ static var _current: Settings = null
 # ---- controls (controls.md §6) ----
 var helm_mode := PlayerControls.HelmMode.SET_AND_HOLD
 var stick_dead_zone := 0.10
-## the held keys (let fly, fine helm, the rankings, the camera boost) as toggles: one press on, the next off
+## the held keys (let fly, fine helm, the rankings) as toggles: one press on, the next off
 var keys_toggle := false
 ## the sail plan's helm balance turns the boat with the helm centred (boat.md §2 `weather_helm_enabled`); off: she
 ## holds her course with the helm centred
@@ -28,7 +28,7 @@ var vibration := 1.0
 
 # ---- cameras (cameras.md §3, §6; controls.md §4, §6) ----
 var camera_speed := 1.0
-## the orbit of the chase and aerial cameras and the look of the onboard and free cameras, together
+## the orbit of the chase and aerial cameras and the look of the onboard camera, together
 var invert_x := false
 var invert_y := false
 var heel_follow := 0.0
@@ -354,7 +354,7 @@ func reset(section := "") -> void:
 # ---- apply ----
 
 ## The helm key mode, the stick dead zone, the held keys as toggles (let fly and fine helm here; the rankings in
-## the HUD, the camera boost in the camera rig) and the vibration.
+## the HUD) and the vibration.
 func apply_controls(pc: PlayerControls) -> void:
 	pc.helm_mode = helm_mode
 	pc.stick_dead_zone = stick_dead_zone
@@ -363,8 +363,8 @@ func apply_controls(pc: PlayerControls) -> void:
 	pc.rumble.strength = vibration
 
 
-## The camera speed, the one inversion per axis on the orbit and the look alike, reduced motion, the camera boost
-## as a toggle (keys_toggle) and the onboard heel follow.
+## The camera speed, the one inversion per axis on the orbit and the look alike, reduced motion and the onboard
+## heel follow.
 func apply_cameras(rig: CameraRig) -> void:
 	var o := rig.options
 	o.speed = camera_speed
@@ -373,7 +373,6 @@ func apply_cameras(rig: CameraRig) -> void:
 	o.invert_look_x = invert_x
 	o.invert_look_y = invert_y
 	o.reduced_motion = reduced_motion
-	o.boost_toggle = keys_toggle
 	rig.onboard.heel_follow = heel_follow
 
 

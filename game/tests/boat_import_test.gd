@@ -24,7 +24,7 @@ const KNOWN_MATERIALS := ["boat", "sailcloth", "shadow"]
 const REQUIRED_SLOTS := ["hull_gelcoat", "hull_boottop", "hull_antifouling", "deck_gelcoat", "deck_nonslip", "transom",
 	"keel", "carbon", "metal", "rope_mainsheet", "deck_face"]
 ## sail_visuals.md §11.4: surfaces drawn without the sails (body and the moving parts)
-const MAX_SURFACES := 6
+const MAX_SURFACES := 7
 ## the camera the automatic levels are read for: 1920 pixels wide, 60 deg vertical field of view at 16:9, the
 ## default mesh LOD threshold of 1 pixel (Godot picks the coarsest level whose error is under it)
 const SCREEN_W := 1920.0

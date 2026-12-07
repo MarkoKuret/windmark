@@ -121,7 +121,7 @@ const EN := {
 	"class.character.wm10": "Shorthanded offshore racer: wide and powerful in a breeze",
 	"class.character.wm12": "Crewed one-design: close racing, a code zero for reaching",
 	"class.character.wm16": "Grand prix racer: fast and powerful, slow to turn",
-	"class.character.wm21": "Big classic yacht: heavy, slow to tack, grand downwind",
+	"class.character.wm21": "Cup racer of the 1980s: heavy, slow to tack, strong upwind",
 }
 
 ## the language in use ("" or "en": English); a later language table goes in TABLES

@@ -1075,17 +1075,43 @@ What the images hold and how strongly, so the cloth reads as fabric from the cha
 distance:
 - **Colour**: the class sail set's colours as given (white dacron `#e4e4de`, a linear albedo of 0.77; a laminate's
   film mid grey with its load yarns darker; spinnakers in clear dyed nylon colours): nothing near black unless it is
-  bare carbon. Plies show only faintly in front light (1.5 % greyer per ply, up to four; white thread on white
-  cloth 12 % at most, dark thread on a laminate 30 %), panels differ by ±1.5 % in albedo, and the warm cast of
+  bare carbon. Plies show faintly in front light (3 % greyer per ply, up to three, "Mid range" below; white thread on white
+  cloth 12 % at most, dark thread on a laminate 30 %), panels differ as "Mid range" below, and the warm cast of
   woven polyester is 2.5 % in blue. The laminate's yarns cover at most 45 % of a texel's colour and its load bands
   darken it by 6 %. Against the sun every ply still cuts the light through the cloth by `exp(−0.8·plies)`: seams,
   patches and battens show as darker shapes in backlight, as on a real sail.
-- **Roughness** (ORM green): dacron 0.82, laminate film 0.55 (a slight sheen), nylon 0.68, ±0.04 from panel to
+- **Roughness** (ORM green): dacron 0.82, laminate film 0.55 (a slight sheen), nylon 0.68, ±0.06 from panel to
   panel; plies a little rougher, the insignia's stuck-on cloth 0.6.
-- **Panels** as §11.1 at real scale: 0.9 m cross-cut dacron panels square to the leech, 1.1 m laminate gores,
-  spinnakers with radial head, tack and clew gores and horizontal panels between; 16, 18 and 10 mm seams.
-- **Corners**: primary patch 0.025 luff (two plies), outer layer with fingers 0.05 luff (0.03 on spinnakers, primary
-  0.015), the tack at 0.8 of that; webbing and rings as before.
+- **Panels** (2026-12-07, after the owner's "the rounded parts in the corners are too pronounced and similar; just
+  look at real ones"; references §14.4): the layout of real sails of the type, at real scale, with straight seams
+  only. The class sail set's `layout` key (data_format.md §8.3) picks it; the default follows the cloth:
+
+  | layout | default for | panels |
+  | --- | --- | --- |
+  | `crosscut` | dacron | panels square to the leech, 0.9 m (36" cloth), from the foot to the head |
+  | `triradial` | laminate | the body cross-cut (1.1 m panels square to the leech); below the seam nearest 0.30 of the leech (0.33 on headsails) radial gores fan from the clew, and from the tack below a straight seam from the foot at 0.40 of its length up to that seam's end at the luff; above the seam nearest 0.80 of the leech (0.75 on headsails) gores fan from the head. Each fan ends on its straight cross-cut seam, never on an arc, and its gores are about one panel wide where they end |
+  | `membrane` | (wm16) | moulded sections: joins square to the leech every 2.4 m and no gores; the load yarns run continuously along the load paths, curving from each corner into the body (their direction the corners' radial directions weighted by `1 / r²`) |
+  | `radialhead` | nylon | horizontal panels square to the leech (0.9 m plus 0.03 m per metre of LOA over 7), above the seam nearest 0.58 of the leech (measured up from the clew, as all of these) gores fanning from the head; below the seam nearest 0.16 and aft of the foot's middle gores from the clew; the tack cross-cut |
+
+  On a `triradial` or `radialhead` sail the `head` design colours the cloth above the cross-cut seam nearest
+  `radius`·luff below the head (a straight line across the sail, as a sailmaker joins coloured cloth) instead of a
+  circle round the head; on `crosscut` and `membrane` sails the circle stays. Seams 16, 18
+  and 10 mm; membrane joins 30 mm.
+- **Corners** (2026-12-07): layered, stepped patches like a sailmaker's, each corner its own size and shape. A patch
+  is two to four plies (dacron 3, laminate 4, nylon 2), each smaller than the one below it (0.42, 0.66, 0.85 and
+  1.0 of the patch's reach), elongated along the load (the reach along the corner's bisector, 0.7 of it across), and
+  cut with radial fingers: the edge of every ply but the inner one is a run of pointed fingers 0.18 rad wide whose
+  tips reach 0.8 to 1.0 of the ply's reach, staggered from ply to ply, not a circular arc. Reach of the outer ply:
+  main clew `0.16 + 0.022·luff` m, head 0.8 and tack 0.65 of that; headsail clew `0.14 + 0.02·luff`, tack 0.75,
+  head 0.6; code zero as headsails; spinnaker clew and tack `0.08 + 0.012·luff`, head 0.8 (wm7 main about 0.36 m at
+  the clew, 0.23 m at the tack; wm21 main about 0.78 m at the clew). The square-top main's top-of-leech patch 0.5 of
+  the clew's. Webbing straps 0.5 to 0.62 of the outer reach as before.
+- **Mid range** (2026-12-07, the chase camera at 20 to 60 m): what a real sail shows there, in the images only (no
+  shader change, no cost): panels differ by ±2.5 % in albedo (dacron, nylon) and ±2 % on laminates, with a slight
+  warm or cool tint per panel on woven polyester (±1 % in blue, a different bolt of cloth), and by ±0.06 in roughness;
+  each seam is a thin line about 8 % greyer than the cloth in front light (its two plies, the overlap's shadow and
+  its stitching; about 10 % on laminates with their dark thread) and patches 3 % greyer per ply up to three; against the sun the plies cut the
+  light as before (`exp(−0.8·plies)`), so seams, patches and pockets show dark.
 - **Battens** on the main: four pockets under 10 m LOA with the top two full length, five from 10 m with the top
   three full length (J/70: five, top three; Melges 24: four, top two), evenly spaced up the leech; the short ones
   run 0.45 of the foot in from the leech; pockets 56 mm wide.

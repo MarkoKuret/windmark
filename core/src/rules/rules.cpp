@@ -280,7 +280,7 @@ void Rules::boat_step(std::uint32_t n, std::size_t i, const Race& race, const Ru
 
   // Rule 15 causes: the end of a return to start or of a penalty turn.
   const bool ret = race.returning(i);
-  const bool pen = rec_[i].turning_for_penalty;
+  const bool pen = taking_penalty(i);
   if ((s.returning_prev && !ret) || (s.pen_turn_prev && !pen)) {
     s.has_status_end = true;
     s.status_end_tick = n;
@@ -365,6 +365,7 @@ void Rules::turn_tracker(std::uint32_t n, std::size_t i, const Race& race, const
     s.t_started = false;
     s.t_theta = 0.0f;
     s.t_extreme = 0.0f;
+    s.t_cross = -1.0f;
     s.t_pause = 0;
     s.t_tacks = 0;
     s.t_gybes = 0;
@@ -415,6 +416,7 @@ void Rules::turn_tracker(std::uint32_t n, std::size_t i, const Race& race, const
         if (flipped && dpsi * static_cast<float>(d) > 0.0f) {
           if (std::fabs(s.twa) < HALF_PI) ++s.t_tacks;
           else ++s.t_gybes;
+          s.t_cross = std::fabs(dpsi);
         }
       }
     } else {
@@ -432,6 +434,7 @@ void Rules::turn_tracker(std::uint32_t n, std::size_t i, const Race& race, const
       if (flipped && dpsi * static_cast<float>(s.t_dir) > 0.0f) {
         if (std::fabs(s.twa) < HALF_PI) ++s.t_tacks;
         else ++s.t_gybes;
+        if (s.t_cross < 0.0f) s.t_cross = along;
       }
       const bool paused = s.t_pause > static_cast<std::int32_t>(ticks(p_.turn_pause));
       if (paused || along < s.t_extreme - p_.turn_reversal) {
@@ -463,6 +466,15 @@ void Rules::turn_tracker(std::uint32_t n, std::size_t i, const Race& race, const
   br.turn_progress = s.t_theta;
   br.turn_tacks = s.t_tacks;
   br.turn_gybes = s.t_gybes;
+}
+
+// §9.3, §4 row 3: a boat is taking a penalty (rule 21.2) once her turn is clearly a penalty turn: after its first
+// tack or gybe it has gone on 90° further in the same direction, past head to wind or dead downwind and on beyond
+// where a tack, a gybe or a rounding ends. Before that she keeps her rights, though the tracker already counts it.
+bool Rules::taking_penalty(std::size_t i) const {
+  const BoatState& s = st_[i];
+  if (!rec_[i].turning_for_penalty || s.t_cross < 0.0f) return false;
+  return static_cast<float>(s.t_dir) * s.t_theta - s.t_cross > p_.turn_clear_under_way;
 }
 
 // courses.md §5.1 boundaries and exclusion zones.
@@ -1047,7 +1059,7 @@ void Rules::judge_pair(std::uint32_t n, PairState& ps, const Race& race, std::sp
   std::int32_t giver = -1;
   RuleCode rule = RuleCode::none;
   const bool ret_a = race.returning(A), ret_b = race.returning(B);
-  const bool pen_a = rec_[A].turning_for_penalty, pen_b = rec_[B].turning_for_penalty;
+  const bool pen_a = taking_penalty(A), pen_b = taking_penalty(B);
   if (ret_a != ret_b) {
     giver = ret_a ? ps.i : ps.j;
     rule = RuleCode::r21_1;
@@ -1647,11 +1659,12 @@ void Rules::update(std::uint32_t n, const Race& race, std::span<const RulesBoatI
   const std::size_t nb = std::min(st_.size(), in_.size());
   const bool live = race.settings().rules_level != RulesLevel::none;
 
-  // §9.3 boats keeping clear under 21.2 while taking a penalty, from the pair states of the last tick.
+  // §9.3 boats keeping clear (under any rule: before her penalty turn is clearly under way it is not yet rule 21.2)
+  // in a turn, from the pair states of the last tick.
   keep_clear_.assign(nb, 0);
   for (const auto& [key, ps] : pairs_) {
     (void)key;
-    if (ps.judged && ps.kc_rule == RuleCode::r21_2 && ps.kc != KcState::clear && ps.giver >= 0 &&
+    if (ps.judged && ps.kc != KcState::clear && ps.giver >= 0 &&
         static_cast<std::size_t>(ps.giver) < nb) {
       keep_clear_[static_cast<std::size_t>(ps.giver)] = 1;
     }

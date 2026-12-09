@@ -3,10 +3,10 @@
   "class": "wm21",
   "insignia": {"text": "W21"},
   "sails": {
-    "main": {"cloth": "laminate", "color": "#e6e2d5", "fibre": "#a98a4a", "number": "#17543a", "design": "panels",
-      "colors": ["#cfa95a"]},
-    "headsail": {"cloth": "laminate", "color": "#e6e2d5", "fibre": "#a98a4a", "number": "#17543a", "design": "panels",
-      "colors": ["#cfa95a"]},
+    "main": {"cloth": "laminate", "color": "#e3e1d9", "fibre": "#b9b5a6", "number": "#17543a", "design": "leech",
+      "width": 0.36, "count": 3, "colors": ["#c9b78e"]},
+    "headsail": {"cloth": "laminate", "color": "#e3e1d9", "fibre": "#b9b5a6", "number": "#17543a", "design": "leech",
+      "width": 0.3, "count": 3, "colors": ["#c9b78e"]},
     "spinnaker": {"cloth": "nylon", "color": "#e6e5de", "design": "head", "radius": 0.3, "corner": 0.12,
       "number": "#17543a", "colors": ["#1f7a4c", "#e0b63c"]}
   },
@@ -33,7 +33,7 @@
         "graphic": {"type": "stripes", "colors": ["#e0b63c", "#1f7a4c"], "depth": [0.09, 0.16], "width": [0.05, 0.035],
           "from": 0.0, "to": 0.975}
       },
-      "deck": {"gelcoat": "#e2e4de", "nonslip": "#b7c2b6"}
+      "deck": {"gelcoat": "#d3dfca", "nonslip": "#c2d3b8"}
     }
   ],
   "boats": [

@@ -53,7 +53,7 @@
   "crew": {"count": 11, "weight": 935},
   "start": {"front_sail": "genoa"},
   "visual": {
-    "hull": {"bilge_fillet": 0.30, "counter_height": 0.42, "keel_line_exponent": 2.0, "keel_line_exponent_fwd": 1.55, "max_draft_pos": 0.58, "topside_flare": 1.5, "transom_rake": 0.78, "stem_radius": 0.02,
+    "hull": {"bilge_fillet": 0.30, "counter_height": 0.42, "keel_line_exponent": 2.0, "keel_line_exponent_fwd": 1.55, "max_draft_pos": 0.58, "topside_flare": 1.5, "transom_rake": 0.78, "stem_radius": 0.02, "stem_vee": 1.0,
       "stem_knuckle": {"angle": 0.23, "rake": 0.20, "radius": 0.32}},
     "keel": {"wings": {"span": 1.25, "chord_root": 2.0, "chord_tip": 0.8, "anhedral": 0.35, "sweep": 0.6, "thickness": 0.11, "x": 0.45}},
     "deck": {
@@ -68,7 +68,7 @@
       "pedestal_finish": "alloy",
       "toe_rail": 0
     },
-    "rig": {"spreaders": 3, "spreader_sweep": 0.0, "backstay": true, "spars": "alloy", "runners": true, "jumpers": true, "boom_droop": 0.11},
+    "rig": {"spreaders": 3, "spreader_sweep": 0.0, "backstay": true, "spars": "alloy", "runners": false, "jumpers": true, "boom_droop": 0.11},
     "sails": {"main": {"head_width": 0.07, "roach_peak": 0.6, "roach_power": 0.75}, "spin": {"look": {"camber": 0.32}, "set": {"model": "loft", "shape": "iacc_sym_series"}}}
   }
 }

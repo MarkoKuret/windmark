@@ -47,6 +47,10 @@ class HullShape:
         # a rounded stemhead (class character, `stem_knuckle`): a shallow straight stem that turns up through a
         # rounded knuckle into a near-upright stemhead
         self.knuckle = h.get("stem_knuckle")
+        # a fair stem (class character, `stem_vee`; `_fair_stem`): the hull runs into the stem line at the same
+        # angle at every height, so the stem is one soft edge from the forefoot to the stem head (a U section cut
+        # by a steep stemhead leaves a blunt face under a pointed deck)
+        self.stem_vee = float(h.get("stem_vee") or 0.0)
         # forefoot: where the keel line meets the stem, rocker.fwd above the lowest point
         self.d_ff = self.Tc - h["rocker_fwd"]
         self.stem_slope = h["freeboard_bow"] / max(self.L - self.x_fwl, 0.005)
@@ -199,7 +203,7 @@ class HullShape:
         r = self.fillet * depth * (1 - self._chine_weight(x))
         s = arclen(pts)
         if r < 1e-4 or s[-1] < 1e-6:
-            return pts, it
+            return self._fair_stem(x, pts), it
         m = max(int(s[-1] / (0.2 * r)), 64)
         su = np.linspace(0, s[-1], m)
         U = np.stack([np.interp(su, s, pts[:, 0]), np.interp(su, s, pts[:, 1])], -1)
@@ -221,7 +225,7 @@ class HullShape:
         k = int(np.clip(np.searchsorted(su, st), 1, m - 1))
         f = (st - su[k - 1]) / max(su[k] - su[k - 1], 1e-12)
         pt = out[k - 1] + f * (out[k] - out[k - 1])
-        return np.vstack([out[:k], pt[None], out[k:]]), k
+        return self._fair_stem(x, np.vstack([out[:k], pt[None], out[k:]])), k
 
     def station(self, x, nb, nt, dense=400):
         """Station curve (y, z) from keel to sheer: nb points on the bottom (keel..turn) and nt on the topsides
@@ -231,6 +235,40 @@ class HullShape:
         top = _resample(pts[it:], nt, bend=0.5)
         pts = np.vstack([bot, top[1:]])
         return pts[:, 0], pts[:, 1], nb - 1
+
+    STEM_ENTRY = 0.55    # a fair stem: tan of the half entry angle its waterlines leave the stem line at
+    STEM_ROUND = 0.025   # ... the radius its edge is rounded to (m)
+    STEM_REACH = (0.6, 1.4)   # ... and how far aft of the stem line it reaches: in full, and not at all (m)
+
+    def _x_stem(self, z):
+        """x of the stem line (the bow's profile) at heights z: the inverse of zk forward of the deepest point."""
+        if not hasattr(self, "_stem_tab"):
+            xs = np.linspace(self.x_md, self.L, 3000)
+            self._stem_tab = (np.maximum.accumulate(self.zk(xs)), xs)
+        return np.interp(z, self._stem_tab[0], self._stem_tab[1])
+
+    def _fair_stem(self, x, pts):
+        """A station curve (y, z keel to sheer) with the fair stem of `stem_vee`: at every height the hull is no wider
+        than a rounded wedge standing on the stem line (half-breadth sqrt((k d)^2 + 2 r d) at d aft of it), taken
+        as a smooth minimum, so every waterline leaves the stem at the same angle from the forefoot to the stem
+        head. Nothing changes below a fifth of the bow's freeboard (the forefoot keeps its shape), at the sheer, or
+        further aft of the stem line than STEM_REACH."""
+        if self.stem_vee <= 0 or x <= self.x_fwl:
+            return pts
+        yo, z = pts[:, 0], pts[:, 1]
+        d = np.maximum(self._x_stem(z) - x, 0.0)
+        k, r, p = self.STEM_ENTRY, self.STEM_ROUND, 4.0
+        yc = np.sqrt((k * d) ** 2 + 2 * r * d)
+        both = (yo > 1e-9) & (yc > 1e-9)
+        yb = np.where(both, yo * yc / np.maximum(yo ** p + yc ** p, 1e-300) ** (1 / p), 0.0)
+        sm = lambda t: (lambda u: u * u * u * (u * (6 * u - 15) + 10))(np.clip(t, 0.0, 1.0))
+        sh = (z - z[0]) / max(z[-1] - z[0], 1e-9)
+        fb = self.h["freeboard_bow"]
+        wt = self.stem_vee * sm((z - 0.2 * fb) / (0.32 * fb)) * (1.0 - sh ** 4) * (1.0 - sm((d - self.STEM_REACH[0])
+                                                                        / (self.STEM_REACH[1] - self.STEM_REACH[0])))
+        out = pts.copy()
+        out[:, 0] = yo + (yb - yo) * wt
+        return out
 
     def _chine_weight(self, x):
         if self.chine is None:

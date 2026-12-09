@@ -569,6 +569,13 @@ def bake_sail(sail, liv, loa, insignia, nation_asp, number_asp, long_side=2048, 
         m = np.mod(g, 1 + min(len(cols), 2))
         col = np.where((m > 0.5)[..., None] & (m < 1.5)[..., None], c0, col)
         col = np.where((m >= 1.5)[..., None], c1, col)
+    elif design == "leech":
+        # stripes along the leech: by the distance in from the leech as cut (its roach followed)
+        dd = d_leech
+        wz = float(e.get("width", 0.3)) * float(np.linalg.norm(clew - tack))
+        per = wz / max(2.0 * float(e.get("count", 4)) - 1.0, 1.0)
+        on = (dd < wz) & (np.mod(np.floor(dd / max(per, 1e-3)), 2.0) < 0.5)
+        col = np.where(on[..., None], c0, col)
     col = np.minimum(col, ALBEDO_MAX)
 
     # panel to panel: each panel's cloth differs a little (weave direction, batch)

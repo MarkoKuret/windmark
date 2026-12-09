@@ -1188,7 +1188,9 @@ the class sail set's entry by role:
   or ripstop colour. Without a sail set entry the style follows the §11.1 table.
 - **Design**: the panel colours of `data_format.md` §8.3 in the flat plan: height fractions are measured along the
   up axis below from the foot (0) to the head (1); `panels` alternates by the panel index of the cloth (the same
-  panels as the seams); `gores` by the angle about the head.
+  panels as the seams); `gores` by the angle about the head; `leech` by the distance in from the
+  leech (the baked sail: the leech as cut, with its roach; the run-time fallback: the straight line from the clew to
+  the head): stripes `width · foot / (2 · count − 1)` wide, the first one on the leech.
 
 Both paths:
 - **Layer**: the grid-order mesh holds the port layer first, so a vertex index below `rows · cols` is the port

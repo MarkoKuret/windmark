@@ -9,7 +9,7 @@ const SCHEMA := "windmark.liveries/2"
 ## data_format.md §3.7 and §8: no channel above 231 (a linear albedo of 0.8)
 const MAX_CHANNEL := 231
 const GRAPHICS := ["none", "stripes", "two_tone", "swoosh", "gradient", "bow"]
-const DESIGNS := ["plain", "bands", "head", "panels", "diagonal", "gores"]
+const DESIGNS := ["plain", "bands", "head", "panels", "diagonal", "gores", "leech"]
 const CLOTHS := ["dacron", "laminate", "nylon"]
 ## the panel layouts of the baked sails (sail_visuals.md §11.2); "" takes the cloth's
 const LAYOUTS := ["crosscut", "triradial", "membrane", "radialhead"]

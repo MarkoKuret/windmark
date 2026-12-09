@@ -384,9 +384,13 @@ def resolve(raw, path="<class>"):
         "stem_curve": 0.0,             # spoon bow: the stem's forward bow above the DWL (m, class character)
         "transom_rake": 0.0,           # a reverse transom: its plane's forward lean from the bottom edge (rad)
         "keel_line_exponent_fwd": None,  # the forebody's own keel-line fullness (default keel_line_exponent)
+        "stem_vee": 0.0,               # a fair stem: the hull runs into the stem line at one angle at every height, 0 to 1
         "stem_knuckle": None,          # a rounded stemhead: {angle, rake, radius} (class character)
     }
     hull.update(_deep_merge(hull_vis_defaults, {k: v for k, v in vh.items() if k in hull_vis_defaults}))
+    sv = hull["stem_vee"]
+    if isinstance(sv, bool) or not isinstance(sv, (int, float)) or not 0.0 <= sv <= 1.0:
+        raise ClassFileError("$.visual.hull.stem_vee must be a number from 0 to 1")
     if hull["stem_knuckle"] is not None:
         # {angle: the shallow stem's rise above the horizontal (rad), rake: the stemhead's forward lean from the
         # upright (rad), radius: the knuckle's blend (m)}

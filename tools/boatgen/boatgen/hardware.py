@@ -1061,10 +1061,6 @@ def place_all(cls, hull, deck, rig, lod=0):
             hw.attach("wheel_shaft" + sfx, "binnacle" + sfx)
             h = Part()
             h.extend(wheel(dw, grip=mid, classic=d.get("hardware_finish") == "bronze"), translate(hub), tag="wheel" + sfx)
-            if d.get("pedestal_finish") == "alloy":
-                # a bare metal wheel (class character): rim, spokes and hub in stainless
-                for sl in ("carbon", "rubber"):
-                    h.slots.setdefault("metal", []).extend(h.slots.pop(sl, []))
             h.attach("wheel" + sfx, "wheel_shaft" + sfx)
             helms.append((h, hub))
         helm, helm_pivot = helms[0]

@@ -4,10 +4,10 @@ title: 'Boats: wm21 becomes a 1980s America''s Cup 12 Metre racer'
 status: To Do
 assignee: []
 created_date: '2026-12-06 17:37'
-updated_date: '2026-12-07 21:14'
+updated_date: '2026-12-11 17:50'
 labels:
-  - beta
   - boats
+  - after-beta
 dependencies: []
 priority: high
 ordinal: 253000
@@ -28,4 +28,6 @@ Owner 2026-12-06: the 12 Metre class should be a racing America's Cup boat of th
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-07 owner: the 3D result (both the repaint and the Australia II style reshape) was 'really bad'; all of it discarded, branches deleted. wm21 stays as on main. Lessons: boatgen's hull families can't make the deep wineglass sections, reverse transom or separate crew pits; a convincing 1980s Twelve needs the real lines plan traced and those generator features, or a hand-made model (WM-066).
+
+2026-12-11 owner: after the beta.
 <!-- SECTION:NOTES:END -->

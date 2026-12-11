@@ -1,10 +1,10 @@
 ---
 id: WM-113
 title: 'Measure: before and after the performance work on the M1'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-06 10:56'
-updated_date: '2026-12-06 19:05'
+updated_date: '2026-12-11 17:50'
 labels:
   - performance
   - beta
@@ -29,4 +29,6 @@ Compare tags perf-before and perf-after on the owner's M1 MacBook. Steps in docs
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-06 (WM-240): the M5 numbers and the windowed per-feature plan (tests/perf_matrix.py --window) are in PERFORMANCE.md 'Graphics cost on the M5'; the same script with --fps-limit=0 serves this M1 comparison.
+
+2026-12-11 owner: close.
 <!-- SECTION:NOTES:END -->

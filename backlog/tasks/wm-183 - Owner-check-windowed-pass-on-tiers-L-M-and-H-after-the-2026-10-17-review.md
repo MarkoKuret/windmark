@@ -1,10 +1,10 @@
 ---
 id: WM-183
 title: 'Owner check: windowed pass on tiers L, M and H after the 2026-10-17 review'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-17 14:33'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-11 17:50'
 labels:
   - beta
 dependencies: []
@@ -22,3 +22,9 @@ Things headless renders cannot show, to look at in one windowed session: the sta
 <!-- AC:BEGIN -->
 - [ ] #1 Owner has looked and filed what to change
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-11 owner: close.
+<!-- SECTION:NOTES:END -->

@@ -1,9 +1,10 @@
 ---
 id: WM-232
 title: 'Beta: owner look session (close the tasks waiting only on the owner''s look)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 17:28'
+updated_date: '2026-12-11 17:50'
 labels:
   - beta
   - owner
@@ -22,3 +23,9 @@ Many In Progress tasks are finished except an owner approval: WM-016.28, WM-016.
 <!-- AC:BEGIN -->
 - [ ] #1 Each listed task is approved and closed, or has a filed fix
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-11 owner: close.
+<!-- SECTION:NOTES:END -->

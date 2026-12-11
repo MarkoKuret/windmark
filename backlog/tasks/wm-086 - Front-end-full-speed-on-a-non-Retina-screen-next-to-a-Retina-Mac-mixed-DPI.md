@@ -1,10 +1,10 @@
 ---
 id: WM-086
 title: 'Front end: full speed on a non-Retina screen next to a Retina Mac (mixed-DPI)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-04 10:54'
-updated_date: '2026-12-06 17:28'
+updated_date: '2026-12-11 17:50'
 labels:
   - front-end
   - performance
@@ -25,3 +25,9 @@ Postponed by the owner (2026-10-04). On a MacBook Air M1 with an external 3440 x
 - [ ] #1 Cause confirmed on the owner's setup
 - [ ] #2 Tier M at 60 fps full screen on the ultrawide with 10 boats
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-11 owner: close.
+<!-- SECTION:NOTES:END -->

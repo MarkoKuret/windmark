@@ -10,6 +10,7 @@
     "bwl": 3.30,
     "draft_canoe": 1.20,
     "displacement": 25000,
+    "hull_mass_z": -1.0,
     "prismatic": 0.56,
     "section_shape": {"type": "v", "midship_coefficient": 0.74, "deadrise": 0.32},
     "rocker": {"fwd": 1.20, "aft": 1.20},
@@ -43,7 +44,8 @@
     "boom_height": 2.42,
     "fractional": 0.75,
     "pole": 7.4,
-    "spinnaker_hoist": 0.3
+    "spinnaker_hoist": 0.3,
+    "rig_mass": 800
   },
   "sails": [
     {"id": "main", "type": "main", "area": 118.0},
@@ -52,6 +54,7 @@
   ],
   "crew": {"count": 11, "weight": 935},
   "start": {"front_sail": "genoa"},
+  "vpp": {"max_heel": 0.49},
   "visual": {
     "hull": {"bilge_fillet": 0.30, "counter_height": 0.42, "keel_line_exponent": 2.0, "keel_line_exponent_fwd": 1.55, "max_draft_pos": 0.58, "topside_flare": 1.5, "transom_rake": 0.78, "stem_radius": 0.02, "stem_vee": 1.0,
       "stem_knuckle": {"angle": 0.23, "rake": 0.20, "radius": 0.32}},

@@ -386,7 +386,7 @@ static func sail_material(base: ShaderMaterial, sp: BoatView.SailPart, lv: Liver
 		"gores":
 			dp = Vector4(float(e.get("count", 9)), 1.0 + mini(cols.size(), 2), 0.0, 0.0)
 		"leech":
-			dp = Vector4(float(e.get("width", 0.3)), float(e.get("count", 4)), 0.0, 0.0)
+			dp = Vector4(float(e.get("width", 0.3)), float(e.get("count", 4)), float(e.get("fan", 0.4)), 0.0)
 	m.set_shader_parameter("sl_design", Livery.DESIGNS.find(design))
 	m.set_shader_parameter("sl_dp", dp)
 	m.set_shader_parameter("sl_text_color", _lin(e["number"]))

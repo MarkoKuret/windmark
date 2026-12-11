@@ -90,6 +90,10 @@ vec3 wm_sail_design(vec3 base, vec2 p, float pid, float px) {
 			nl = -nl;
 		}
 		float d = dot(p - cloth_clew, nl);
+		float rf = sl_dp.z * length(cloth_head_aft - cloth_clew);   // the stripes close on the clew within this
+		if (rf > 0.0) {
+			d *= max(rf / max(length(p - cloth_clew), 0.05 * rf), 1.0);
+		}
 		float w = sl_dp.x * length(cloth_clew - cloth_tack);
 		float per = w / max(2.0 * sl_dp.y - 1.0, 1.0);
 		float k = floor(max(d, 0.0) / max(per, 1e-3));      // the roach outside the straight leech: the first stripe

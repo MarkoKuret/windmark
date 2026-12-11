@@ -958,7 +958,7 @@ spinnaker types), each `{ "cloth", "color", "fibre", "number", "design", "colors
 | `panels` | | the cloth panels alternate `color`, `colors[0]`, `colors[1]` (as many as given) |
 | `diagonal` | `luff` (0.25), `leech` (0.75), `band` (0.25 m) | `colors[0]` above the line from the luff at height `luff` to the leech at height `leech`, a band of `colors[1]` along the line |
 | `gores` | `count` (9) | gores radiating from the head, alternating `color`, `colors[0]`, `colors[1]` |
-| `leech` | `width` (0.3), `count` (4) | stripes along the leech in `colors[0]`, the rest of the sail plain: `count` stripes with the cloth colour between them, following the leech and filling the aft `width` of the foot's length from it (the Kevlar leech panels of a 1980s laminate sail, wm21) |
+| `leech` | `width` (0.3), `count` (4), `fan` (0.4) | stripes along the leech in `colors[0]`, the rest of the sail plain: `count` stripes with the cloth colour between them, following the leech and filling the aft `width` of the foot's length from it; within `fan` of the leech's length of the clew they close on the clew like its radial panels (0: parallel all the way) (the Kevlar leech panels of a 1980s laminate sail, wm21) |
 
 **Numbers and insignia** (racing rules Appendix G): see `sail_visuals.md` §11.2 for where they go. The insignia
 is part of the baked main; the nation letters and the sail number are per boat. The topsides show the boat name aft

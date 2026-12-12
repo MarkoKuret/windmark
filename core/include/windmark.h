@@ -476,6 +476,7 @@ typedef struct wm_sail {
   float k_h, m_opt, beta_opt, beta_t, trim_error, luff_shiver;
   int32_t motion;                /* WM_MOTION_* */
   int32_t backed;
+  float pole_t;                  /* target of `pole` (sails.md §5.5, §7); 0 until the first tick after a load */
 } wm_sail;
 
 WM_API wm_status wm_world_sails(const wm_world* w, int32_t boat, wm_sails* out);

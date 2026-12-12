@@ -314,6 +314,7 @@ void Sails::trim(const TrimInput& in, bool place) {
     if (sp.pole_angle.present) {
       const float pole_t = side * sp.pole_angle.table.at(in.tws, aa);
       const float pole_0 = s.pole;
+      o.pole_t = pole_t * k_h;  // §7: the side the pole belongs on, for drawing a symmetric kite's gybe
       if (place) {
         s.pole = pole_t * k_h;
       } else {
@@ -321,7 +322,9 @@ void Sails::trim(const TrimInput& in, bool place) {
       }
       if (rides_pole) {
         // §5.5: the symmetric kite's angle off its pole follows its target at the sheeting rates; the pole carries
-        // it, so in a gybe the pole swings across (end for end) with the kite on it, never a jump.
+        // it, so in a gybe both go across the centreline without a jump. That is the kite's trim state on the new
+        // gybe (the drive a gybe loses, §5.6), not the cloth's path: the corners swap roles and the pole is carried
+        // across in the drawing (sail_visuals.md §7.3), which reads the gybe from pole_t and beta_t.
         if (place) {
           s.beta = beta_t;
         } else {
@@ -345,6 +348,7 @@ void Sails::trim(const TrimInput& in, bool place) {
       }
     } else {
       s.pole = s.beta;
+      o.pole_t = beta_t;
     }
 
     // §5.6 trim error, §7 outputs

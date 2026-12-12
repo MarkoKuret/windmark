@@ -119,6 +119,9 @@ class SailOutput:
 	var m_opt := 0.0
 	var beta_opt := 0.0
 	var beta_t := 0.0
+	## the target of the pole angle (sails.md §5.5; 0: not given), with beta_t the gybe of a symmetric kite on a
+	## pole (sail_visuals.md §7.3)
+	var pole_t := 0.0
 	var trim_error := 0.0
 	var luff_shiver := 0.0
 	var motion := 0

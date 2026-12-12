@@ -773,6 +773,7 @@ func _build_sails(boat: int) -> SailsView:
 		o.luff_shiver = a[9]
 		o.motion = int(a[10])
 		o.backed = a[11] != 0.0
+		o.pole_t = a[12] if a.size() > 12 else 0.0
 		v.out.append(o)
 	return v
 

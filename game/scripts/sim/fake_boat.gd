@@ -465,7 +465,10 @@ func _trim(place: bool) -> void:
 		o.beta_t = beta_t
 		o.motion = SimSource.Motion.IDLE
 		var dd := beta_t - st.beta
-		if place or absf(dd) <= 1e-5 or si.type == "spinnaker_sym":
+		var rides_pole: bool = si.type == "spinnaker_sym" and sd["pole_angle"] != null
+		if rides_pole:
+			pass  # sails.md §5.5: the kite rides on its pole, set below
+		elif place or absf(dd) <= 1e-5 or si.type == "spinnaker_sym":
 			st.beta = Frames.wrap_pi(beta_t)
 		else:
 			var rate: float = sd["rate_out"]
@@ -478,10 +481,31 @@ func _trim(place: bool) -> void:
 				o.motion = SimSource.Motion.IDLE
 			st.beta = Frames.wrap_pi(st.beta + Frames.sgn(dd) * minf(stp, absf(dd)))
 		if sd["pole_angle"]:
-			var pole_t: float = -sg * sd["pole_angle"].at(s.tws, awa_abs)
-			st.pole = pole_t * o.k_h if place else st.pole + ((pole_t * o.k_h) - st.pole) * (DT * sd["pole_rate"])
+			var pole_t: float = -sg * sd["pole_angle"].at(s.tws, awa_abs) * o.k_h
+			var pole_0 := st.pole
+			o.pole_t = pole_t
+			st.pole = pole_t if place else st.pole + (pole_t - st.pole) * (DT * sd["pole_rate"])
+			if rides_pole:
+				# its angle off the pole follows its target at the sheeting rates; in a gybe both go across the
+				# centreline without a jump (the trim state; the cloth is drawn by sail_visuals.md §7.3)
+				if place:
+					st.beta = Frames.wrap_pi(beta_t)
+				else:
+					var o_k := Frames.wrap_pi(st.beta - pole_0)
+					var d_o := Frames.wrap_pi(Frames.wrap_pi(beta_t - pole_t) - o_k)
+					if absf(d_o) > 1e-5:
+						var rate_o: float = sd["rate_out"]
+						o.motion = SimSource.Motion.EASING
+						if (-s.awa - st.beta) * d_o <= 0.0:
+							rate_o = sd["rate_in"]
+							o.motion = SimSource.Motion.SHEETING
+						if absf(d_o) < 0.0174532924:
+							o.motion = SimSource.Motion.IDLE
+						o_k += Frames.sgn(d_o) * minf(((absf(d_o) + 0.0872664626) * DT) * rate_o, absf(d_o))
+					st.beta = Frames.wrap_pi(st.pole + o_k)
 		else:
 			st.pole = st.beta
+			o.pole_t = beta_t
 		o.trim_error = -sg * Frames.wrap_pi(st.beta - o.beta_opt)
 		var dl := st.beta + s.awa
 		if not sd["shiver_free"] and absf(dl) >= PI * 0.5:

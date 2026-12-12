@@ -48,6 +48,7 @@ Per sail, from `sails.md` §7:
 | `pole` | pole / tack angle `γ` (same rotation sense as `β`, §7.3) | `angle_lerp` |
 | `luff_shiver` | `I` ∈ [0, 1] | `lerp` |
 | `backed` | bool | the newer snapshot's (smoothed in §5.3) |
+| `beta_t`, `pole_t` | the targets of `β` and `γ` (a symmetric kite on a pole only: its gybe, §7.3) | the newer snapshot's |
 
 **Remote boats** get only the sail angles, the front sail and the running change step (`networking.md` §5.3). The
 renderer computes `awa`, `aws`, `tws` from the interpolated pose and the local wind, `luff_shiver` and `backed`
@@ -558,6 +559,8 @@ turn out (away from the centreline; on a run: the sheet eased, the clew and the 
     cap 1.8 rad; without a forestay 0.5 rad, and after the first step only the vertices then within 2 c of the
     worst are looked at again (with it every vertex: the whole kite may come round the stay)
 ```
+A symmetric kite on a pole leaves out an obstacle sail on the pole's side of the mast (§7.3, "Gybing a kite on a
+pole": only during a gybe is there one).
 The turn is solved as it is drawn (out by `sgn(β)` times the fade where `sgn(β)` flips, the same factor that turns
 it, so nothing is solved where nothing would be drawn) and moves at most `LOFT_EASE_RATE` = 0.6 rad/s (34°/s) from
 the last update's (a placement's first update takes it at once): a whole-kite turn is never a jump, even where the
@@ -623,7 +626,9 @@ at `β`:
   about the mast axis (sidecar `mast_step` → `masthead`) by `γ_e = γ`. The tack, which the generator placed one pole
   length ahead of the mast, lands at the pole end to windward (the core writes `γ = −sgn(awa)·pole_angle`, which in
   this rotation sense puts a forward-pointing pole to windward). The **pole** node turns about its heel on the mast
-  by the same `γ` while the kite is flown; at rest it is stowed along the deck (below).
+  by the same `γ` while the kite is flown; at rest it is stowed along the deck (below). A symmetric spinnaker takes
+  the `β` and `γ` of "Gybing a kite on a pole" at the end of this section, which are the core's except through a
+  gybe, and either of its two vertical edges may be the one on the pole.
 - **Pole stowed at rest** (owner decision 2026-12-07, WM-035; until then the pole was hidden while the kite was
   down, and the generated model's rest pose points it forward about 1 m above the deck through the forestay). As
   on a real boat the pole lies unclipped on the foredeck while no kite is flown: its heel (the pivot point) by the
@@ -688,6 +693,97 @@ angle `β` (`sails.md` §5.1, optimum 12–30° at the lowest AWA rising to 85�
 eased. The belly of §6.3 then lies down the wind from that chord, to leeward of the main and outside the jib; §7.4
 keeps it clear where a trim or a gust would still bring it through them.
 
+**Gybing a kite on a pole** (a symmetric spinnaker on a pole, hinge or lofted; 2026-12-11, owner: "spinnaker in
+gybing does weird inside twist which is impossible, like its a gennaker and this is a spinnaker, the spinnaker pole
+needs to change the corner its attached to"). Until then the kite was drawn at the core's `β` and `γ` through a
+gybe: the pole swung across the bow with the tack on it and the cloth went round with it, through the forestay and
+inside out, as only an asymmetric does. A real symmetric spinnaker keeps flying ahead of the boat while she turns
+under it. The pole is tripped off the old windward corner, dipped through the foretriangle and set on the other
+corner, which becomes the new tack; the old tack becomes the clew; each corner keeps its own line to its own
+quarter block throughout (the old guy is the new sheet). The drawing does the same, in three parts.
+
+*The cloth is the grid.* A symmetric kite's flat grid is mirror symmetric about its middle column (equal luff and
+leech, the columns shares of each row's girth), so the placement of this section can put either edge on the pole:
+```
+flip   which edge is on the pole: false the luff column 0 (the generated tack), true the last column
+placed(β, γ, flip) = the placement of §6 and §7 (shape, swing, turn, clearance) as written, with the columns
+                     counted from the pole's edge; then, with flip, every row's columns reversed, so the grid
+                     index stays with the cloth
+```
+`flip` is false whenever the kite is placed afresh (its first update, a kite that was `down`, an update with the
+turn's rate off, §6.5) and changes only in a gybe (below), so a livery, the sail numbers and the two layers stay on
+their cloth: nothing is redrawn inside out, and after an odd number of gybes the cloth simply flies the other way
+round, as the real one does. The tack and the clew of §7.6 and §11.3 are the pole's corner and the free one
+(row 0, column 0 and the last, exchanged with `flip`).
+
+*The fold: which angles are drawn.* The core gybes the kite by carrying `γ` and `β` across the centreline at the
+crew's rates (`sails.md` §5.5: its trim state, a matter of 10 to 20 s on a 12 Metre). The drawing keeps the side
+and takes only the trimming from them:
+```
+per symmetric kite on a pole, kept between updates: s (the side it is drawn set on, sgn of the drawn γ), and of a
+gybe under way the swings dG, dB, the deficits D_G0, D_B0 at its start, the progress q_G, q_B and the targets P, B
+
+a gybe starts in the update where sgn(pole_t) != s (targets given), from the drawn G_0 = s γ_d, B_0 = s β_d before:
+    s = sgn(pole_t) ;  P = |pole_t| ; B = |beta_t|
+    dG = G_0 - s γ ; D_G0 = P - s γ ; q_G = 1          // the swing the core's pole still has to make
+    dB = B_0 - s β ; D_B0 = B - s β ; q_B = 1
+while it runs:
+    P, B follow |pole_t|, |beta_t| at no more than 1 rad/s (a sheet let go mid-gybe is not a jump)
+    q_G = min(q_G, clamp((P - s γ) / D_G0, 0, 1)) ; q_B = min(q_B, clamp((B - s β) / D_B0, 0, 1))
+    γ_d = s max(s γ + q_G dG, 1°) ;  β_d = s max(s β + q_B dB, 1°)
+    it ends when q_G and q_B are both under 0.001
+otherwise: γ_d = γ, β_d = β
+```
+At the start `γ_d`, `β_d` are the mirror of the angles drawn the frame before (the same cloth with the roles
+exchanged); a kite that was settled is then drawn at its targets on the new gybe, set as the crew will have it,
+while the core's angles are still on their way; the swing left over fades with the core's own progress, so the
+drawn angles hand over to the core's as it arrives, with no step and no threshold. They never pass through the
+centreline. Without targets (a hand-made state) `s = sgn(γ)`, `γ_d = γ`, `β_d = s |β|`; a first placement while
+the core is in mid-swing starts as a gybe under way with `G_0 = P`, `B_0 = B`; with the turn's rate off (§6.5,
+steady states) `s` is taken from the targets at once.
+
+*The swap: the cloth and the pole.* In the update where `sgn(γ_d)` changes the shape exchanges the roles
+(`flip = !flip`) and blends the cloth from its old role to its new one over the swap time `T_x`:
+```
+T_x = 2.4 s * sqrt(loa / 12)                       // wm9 2.1 s, wm21 3.1 s
+w   = 0 at the gybe, then w += dt / T_x up to 1    // dt: the time since the kite's last drawn update (§6.5); a gybe
+                                                   // back during a swap continues from w = 1 - w
+A   = placed(-β_d, -γ_d, !flip)                    // the old role: the kite as it was set, its pole on the old side
+B   = placed(β_d, γ_d, flip)                       // the new role
+P_k = cyl(A_k, B_k, smoothstep(w))                 // every vertex k (the same cloth in both), about the mast axis:
+cyl(a, b, t): with (r, θ, z) the distance from the mast axis (mast_step, masthead), the bearing about it and the
+              height along it: r and z by lerp, θ by the shorter way (a point on the axis: lerp)
+```
+At `w = 0` this is `A`, which is the kite of the frame before; at `w = 1` it is `B` alone and `A` is no longer
+placed. Each role keeps its own rate-limited turn and belly side (§6.5; the new role's start as the mirror of the
+old one's), and the kite's obstacles are placed per role: a sail on the pole's side of the mast (its clew to the
+same side as the pole: the main for the two or three seconds the boom takes to follow the gybe) is not an
+obstacle of that role, as the pole is never set to the boom's side. The blend turns about the mast, not through
+the boat: on a run the two roles differ by the kite's whole turn off the forestay (wm21 at AWA 179°: the tack
+abeam on the pole, the clew 7 m further forward on its sheet, and the mirror of that), so each corner travels 7 to
+9 m on wm21 (3 m on wm9) and the kite sweeps across the bow ahead of the forestay as the boat turns under it. A
+straight blend would pull the middle of the cloth back through the stay (1.5 m behind it on wm21 half way); about
+the mast the cloth keeps its distance from it (the forestay rule holds every tick, test 32).
+
+The pole is carried across in the same time (a dip-pole gybe: the only way a pole as long as the foretriangle base
+passes the forestay, and the simplest to draw: its heel never leaves the mast):
+```
+a   = smoothstep((w - 0.15) / 0.7)                 // the bearing: off the old corner, through the bow, to the new
+θ   = lerp(-γ_d, γ_d, a)
+d   = smoothstep(w / 0.3) * (1 - smoothstep((w - 0.7) / 0.3))    // the dip: full while the pole passes the stay
+dipped pole: its end on the centreline plane at ρ_e = 0.93 J_b from the mast axis and 0.25 s above the forestay's
+    tack fitting (s = (loa / 12)^0.6, J_b the foretriangle base): the end is lowered by v = sqrt(L² - ρ_e²) below
+    the heel (L the pole's length) and the heel raised up the mast by h = max(0, v - (z_heel - z_end))
+pole = heel moved up the mast by d h, turned about the mast axis by θ, tilted end down by
+       lerp(tack-rise tilt of §4.1, -asin(v / L), d)        // (max(v, z_heel - z_end) for v when h = 0)
+```
+At `w = 0` and `w = 1` it is the flying pole at the old and the new corner; between them its end leaves the corner,
+passes under the kite's foot and inside the forestay (0.3 m inside on wm21, the whole pole below and inside the
+stay's line) and comes up to the new corner as the cloth arrives there. The sheets need nothing new: each of the two
+lines starts at its own side's corner whichever role that corner has (§11.3), so both corners are held throughout.
+The drawn angles and the swap are presentation only; with the hoist and the drop they compose (a bag or a gathered
+kite swaps the same way).
+
 ### 7.4 Clearance of the flying sails
 A flying sail (spinnaker, code zero) never passes through the main, a headsail or the mast. The core often
 sheets the kite inside the main (wm7 at 80° AWA: kite 32°, main 53°, so the upper leech lies up to 0.27 m through
@@ -696,7 +792,8 @@ cloth that meets an obstacle is **pushed** off it locally, in a smooth bump that
 obstacle and fades over the cloth around it, and a last per-vertex push keeps the margin. Only when the leech would
 have to be pushed more than `P_e` does the whole sail **ease** about its luff, and never by more than `e_max`. The
 obstacles are the boat's other sails that are not `down` (as last placed) and the mast line
-`mast_step` → `masthead`.
+`mast_step` → `masthead`; for a symmetric kite on a pole, not a sail whose foot's leech end lies on the pole's side
+of the mast (§7.3: the main in the seconds the boom takes to follow a gybe).
 ```
 c    = clearance (§4, 0.042 * loa)                        // margin, m; b = c is the width of the falloff
 smax(x) = x >= b ? x : (x <= -b ? 0 : (x + b)^2 / (4 * b))  // smooth max(x, 0), C1
@@ -824,6 +921,10 @@ th_s  = |beta_m| when x stays >= c from th = 0 to |beta_m| (checked in 24 steps)
         x < c, then 10 bisection steps between steps k - 1 and k
 drawn = sgn(beta_m) * (|beta_m| - w_f * (|beta_m| - th_s))
 ```
+A symmetric kite on a pole has a taut line on either side (the sheet from its clew, the guy from its tack, §11.3):
+`S` is the one on the boom's side, from the clew to its lead when `sgn(beta_m) = sgn(β)` and from the tack (the
+pole's corner) to the other lead when not. That is the same line before and after the corners change roles in a
+gybe (§7.3), so the boom leaves it as it swings in and meets the new one as it comes out on the other side.
 `c` is the clearance of §4; `w_f` is the flying sail's `fa` (§7.5; 0 while it is down), so the stop comes in with
 the hoist and goes with the drop. The main eases out from the centreline and stops where it first meets the sheet, so
 the stop moves smoothly with the clew. The boom, the mainsheet tackle and the main's shape and fill all follow the
@@ -1241,7 +1342,10 @@ other the **lazy** side.
 
 An asymmetric spinnaker on a sprit also gets its **tack line**, from the sidecar `bowsprit_end` to the placed tack
 (§7.3), as part of the flying sail's lines. The clew and tack are the placed mid-surface's corners (row 0, last and
-first column), so a line moves with the sail as last updated.
+first column; on a symmetric kite that flies with its other edge on the pole, §7.3, first and last), so a line moves
+with the sail as last updated. Through a pole kite's gybe the working side changes with `sgn β` in the update the
+roles change: the line that was the guy from the tack is then the sheet from the clew, the same corner of the cloth
+at the same place, and the other way about, so neither line moves.
 
 **Lazy route.** A lazy line whose clew lies on the other side of the centreline from its lead runs round the front of
 an obstacle: a jib or genoa sheet round the mast front (`0.6 · mast_chord` ahead of the mast axis), a flying sail's
@@ -1684,7 +1788,8 @@ Flutter phase `φ = 0` unless stated.
 29. **Gybes move continuously.** On the core, every class with a spinnaker settled on a broad reach (TWA 150°) with
     the kite up gybes to the other broad reach in 8 and 20 kn, both ways, with the auto helm and with the helm set
     and held until the new course is near: every tick no kite vertex, the clew or the pole end moves more than
-    `2 sqrt(g LOA) dt` (native, the turn's rate on, as in the game).
+    `2 sqrt(g LOA) dt` (native, the turn's rate on, as in the game). The vertices are the grid's, which stay with
+    the cloth through a pole kite's gybe (§7.3), and the clew is the grid's last column on the foot.
 
 31. **Pole stowed at rest** (§7.3). On the generated pole classes (wm9, wm21) through BoatView: with the kite down
     the pole is shown, its heel within 1 cm of `0.06·s` above the mast step and `0.42·s` to port, and its end
@@ -1692,6 +1797,26 @@ Flutter phase `φ = 0` unless stated.
     through `prepare_hoist` it is between the two poses; with the kite `up` it is the flying pole at `γ` (within
     1 mm, as before WM-035); halfway through the hoist's preparation the kite's bag is carried by the pole (its
     tack within 1 cm of the drawn pole end).
+
+32. **Pole kite gybe** (§7.3 "Gybing a kite on a pole"). On the core, the pole classes (wm9, wm21) settled on a
+    broad reach (TWA 150°) with the kite up, gybed to the other broad reach in 8 and 20 kn, both ways, with the auto
+    helm and with the helm set and held, and a dead run (TWA 178°) held for 30 s in a wind swinging 5° either way
+    (by the lee, no gybe), drawn through BoatView every tick (native, the turn's rate on). Every tick from before
+    the gybe until the core's angles have arrived: the forestay rule of test 28 holds (no vertex near the stay less
+    than 0.05 m ahead of it, the stay through no triangle); the kite flies ahead (the middle column from a quarter
+    to three quarters of the height is ahead of the forestay at its height); neither foot corner of the grid crosses
+    the centreline by more than `0.05·LOA` (the cloth does not go round the bow) and the angle between the grid
+    normals of two ticks is under 30° at every vertex below 90 % of the height (it does not turn inside out); the
+    drawn `γ` and `β` are never within 1° of the centreline. Each gybe changes the role once: before it the pole end
+    is at the foot's first column (within 0.05 m), after it at the last, and the swap takes `T_x` (±0.1 s). The pole:
+    its axis from 5 % of its length to its end keeps at least 0.1 m from the forestay, at least 0.2 m from every
+    kite vertex while it is off the corners (`0.1 < w < 0.9`) and its end is never under the deck line. Both lines
+    start at their corners (1 mm) and neither start moves more than the cloth's corner does. Settled again, the
+    drawn angles are the core's (0.1°) and the pole is on the side opposite the boom. On the dead run the role never
+    changes. On the rectangle with a pole (reference and native, hinge and lofted): a sign change of `γ` with the
+    turn's rate on exchanges the roles, `w = 0` reproduces the frame before within 1 mm, `w = 1` is the standard
+    placement with the columns reversed within 1e-5 m, with the rate off the roles are reset; native and reference
+    agree within 1 mm through a swap. An asymmetric spinnaker on a pole or a sprit never flips.
 
 30. **Ropes through the edge cases.** On every class (wm7, wm9, wm10, wm12, wm16, wm21), native, sailed on the core
     at 12 kn and drawn through BoatView at 60 frames a second as the scene does: a kite hoist and the old headsail's

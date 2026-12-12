@@ -44,6 +44,8 @@ func _main() -> void:
 	_loft_sections()
 	_forestay()
 	_gybes()
+	_pole_swap_shape()
+	_pole_gybes()
 	_pole_stowed()
 	_parity()
 	await _rate_by_distance()
@@ -1878,6 +1880,271 @@ static func gybe_run(id: String, kn: float, dirn: float, hold: bool) -> Dictiona
 	var lim := GYBE_SPEED * sqrt(9.81 * info.loa) * SimSource.DT
 	bv.free()
 	return {"d": d, "lim": lim}
+
+
+## §12 test 32 (sail_visuals.md §7.3 "Gybing a kite on a pole") on the synthetic kites, reference and native, hinge
+## and lofted: a sign change of gamma with the turn's rate on exchanges the corners' roles; at the start of the swap
+## the kite is where it was the frame before, at its end the standard placement with the columns reversed; with the
+## rate off the roles are reset; native and reference agree through a swap and a gybe back during it; an asymmetric
+## spinnaker never flips.
+func _pole_swap_shape() -> void:
+	t.begin("32 pole kite gybe: the corners' swap")
+	var awa := 3.0
+	var impls := ["ref", "native"] if native else ["ref"]
+	for model in ["hinge", "loft"]:
+		var ex := {"mast_head": Vector3(1.2, 0, 9.5)}
+		if model == "loft":
+			ex.merge(synth_loft())
+		for impl in impls:
+			var what := "%s %s" % [impl, model]
+			var sh: Variant = _set_kite(impl, K.SYM, ex)
+			t.ok(sh.is_loft() == (model == "loft"), "%s: the model" % what)
+			sh.set_turn_step(0.05)
+			for k in 40:
+				sh.update(UP, 1.0, -1.2, -1.3, 0.0, awa, 6.0)
+			t.ok(not sh.get_flip() and is_equal_approx(sh.get_swap(), 1.0) and sh.clew_index() == 10
+				and sh.tack_index() == 0, "%s: placed afresh, the luff column on the pole" % what)
+			var before: PackedVector3Array = sh.mid()
+			sh.set_turn_step(1e-6)
+			sh.update(UP, 1.0, 1.2, 1.3, 0.0, awa, 6.0)
+			t.ok(sh.get_flip() and sh.get_swap() < 1e-5 and sh.clew_index() == 0 and sh.tack_index() == 10,
+				"%s: gamma changes sides, the roles are exchanged" % what)
+			var d0 := max_move(before, sh.mid())
+			t.ok(d0 < 1e-3, "%s: at the start of the swap the kite is where it was (%.6f m)" % [what, d0])
+			t.ok(sh.sheet_clew().distance_to(before[0]) < 1e-3 and sh.sheet_tack().distance_to(before[10]) < 1e-3,
+				"%s: the old tack is the clew, the old clew the tack" % what)
+			sh.set_turn_step(1.2)
+			sh.update(UP, 1.0, 1.2, 1.3, 0.0, awa, 6.0)
+			t.ok(sh.get_swap() > 0.4 and sh.get_swap() < 0.6 and finite(sh.mid()), "%s: half way" % what)
+			sh.set_turn_step(100.0)
+			sh.update(UP, 1.0, 1.2, 1.3, 0.0, awa, 6.0)
+			var std: Variant = _set_kite(impl, K.SYM, ex)
+			std.update(UP, 1.0, 1.2, 1.3, 0.0, awa, 6.0)
+			var sm: PackedVector3Array = std.mid()
+			var m: PackedVector3Array = sh.mid()
+			var d1 := 0.0
+			for i in 11:
+				for j in 11:
+					d1 = maxf(d1, m[i * 11 + j].distance_to(sm[i * 11 + 10 - j]))
+			t.ok(is_equal_approx(sh.get_swap(), 1.0) and d1 < 1e-5,
+				"%s: the swap done, the standard placement with the columns reversed (%.7f m)" % [what, d1])
+			t.ok(sh.sheet_tack().distance_to(sm[0]) < 1e-5 and sh.mid()[10].distance_to(sm[0]) < 1e-5,
+				"%s: the last column's corner is on the pole" % what)
+			# the layers stay on their cloth: the port layer's normals are the standard placement's reversed
+			var nr: PackedVector3Array = sh.normals()
+			var ns: PackedVector3Array = std.normals()
+			t.ok(nr[5 * 11 + 3].dot(ns[5 * 11 + 7]) < -0.99, "%s: the cloth is not turned inside out" % what)
+			sh.set_turn_step(0.0)
+			sh.update(UP, 1.0, 1.2, 1.3, 0.0, awa, 6.0)
+			t.ok(not sh.get_flip() and max_move(sh.mid(), sm) < 1e-5, "%s: the rate off, placed afresh" % what)
+		if native:  # native against the reference through a swap and a gybe back during it
+			var a: Variant = _set_kite("ref", K.SYM, ex)
+			var b: Variant = _set_kite("native", K.SYM, ex)
+			var worst := 0.0
+			for k in 90:
+				var sd := -1.0 if k < 10 or (k >= 30 and k < 50) else 1.0
+				var args := [UP, 1.0, sd * (1.1 + 0.002 * k), sd * (1.3 - 0.003 * k), 0.1, awa - 0.004 * k, 6.0]
+				for q: Variant in [a, b]:
+					q.set_turn_step(0.05)
+					q.advance(0.05, 6.0, args[5], false)
+					q.update(args[0], args[1], args[2], args[3], args[4], args[5], args[6])
+				worst = maxf(worst, max_move(a.positions(), b.positions()))
+				t.ok(a.get_flip() == b.get_flip() and absf(a.get_swap() - b.get_swap()) < 1e-5, "%s: frame %d roles" % [model, k]) \
+					if a.get_flip() != b.get_flip() else null
+			t.ok(worst < 1e-3, "%s: 90 frames through a swap and a gybe back, native within %.7f m of the reference" % [
+				model, worst])
+	for impl in impls:  # an asymmetric spinnaker goes round the bow as before: no roles
+		for mode in [M.POLE, M.SPRIT]:
+			var sh: Variant = mk(impl, K.ASYM, mode, {"mast_step": Vector3(1.2, 0, 0.5)}, rect_lean())
+			sh.set_turn_step(0.05)
+			sh.update(UP, 1.0, -1.2, -0.3, 0.0, awa, 6.0)
+			sh.update(UP, 1.0, 1.2, 0.3, 0.0, awa, 6.0)
+			t.ok(not sh.get_flip() and is_equal_approx(sh.get_swap(), 1.0) and sh.clew_index() == 10,
+				"%s: an asymmetric spinnaker (%s) never flips" % [impl, "pole" if mode == M.POLE else "sprit"])
+
+
+## §12 test 32 on the core: the pole classes gybe from a broad reach to the other (as test 29) and hold a dead run by
+## the lee; every tick the forestay rule, the kite ahead of the stay, the corners on their sides, the cloth not
+## turned inside out, the pole clear of the stay and the cloth, the lines on their corners.
+const POLE_CLASSES := ["wm9", "wm21"]
+
+
+func _pole_gybes() -> void:
+	if not native:
+		return
+	for id in POLE_CLASSES:
+		if not FileAccess.file_exists("res://generated/boats/%s.glb" % id):
+			continue
+		t.begin("32 pole kite gybe: %s" % id)
+		var loa := BoatClassData.load_class(id).info.loa
+		var tx := BoatView.swap_time(loa)
+		var w := {"stay": INF, "ahead": INF, "corner": INF, "normal": 0.0, "ang": INF, "pole_stay": INF,
+			"pole_cloth": INF, "pole_deck": INF, "line": 0.0, "end_core": 0.0, "tack_before": 0.0, "tack_after": 0.0}
+		var at := {}
+		for kn in [8.0, 20.0]:
+			for dirn in [1.0, -1.0]:
+				for hold in [false, true]:
+					var r := pole_gybe_run(id, kn, dirn, hold, false)
+					var what := "%.0f kn %s %s" % [kn, "stbd to port" if dirn > 0 else "port to stbd",
+						"helm held" if hold else "auto helm"]
+					for k in w:
+						var less: bool = k in ["stay", "ahead", "corner", "ang", "pole_stay", "pole_cloth", "pole_deck"]
+						if (less and r[k] < w[k]) or (not less and r[k] > w[k]):
+							w[k] = r[k]
+							at[k] = what
+					t.ok(r["through"] == 0, "%s %s: the forestay through the cloth in %d ticks" % [id, what, r["through"]])
+					t.ok(r["flips"] == 1, "%s %s: the roles changed %d times (1)" % [id, what, r["flips"]])
+					t.ok(absf(r["swap_t"] - tx) <= 0.1, "%s %s: the swap took %.2f s (%.2f)" % [id, what, r["swap_t"], tx])
+					t.ok(r["opp"], "%s %s: settled, the pole on the side opposite the boom" % [id, what])
+		var msg := "%s gybes: cloth at least %.2f m ahead of the forestay near it (%s), the middle column %.2f m ahead (%s); a foot corner at most %.2f m across the centreline (%s); normals turn at most %.1f deg a tick (%s); drawn angles at least %.1f deg off the centreline (%s)" % [
+			id, w["stay"], at.get("stay", ""), w["ahead"], at.get("ahead", ""), maxf(-w["corner"], 0.0), at.get("corner", ""),
+			w["normal"], at.get("normal", ""), w["ang"], at.get("ang", "")]
+		t.ok(w["stay"] >= STAY_CLOTH and w["ahead"] > 0.0 and w["corner"] >= -0.05 * loa and w["normal"] < 30.0
+			and w["ang"] >= 0.99, msg)
+		print("  " + msg)
+		msg = "%s pole: at least %.2f m from the forestay (%s), %.2f m from the cloth off the corners (%s), its end %.2f m above the deck line (%s); on the first column's corner before (%.3f m), on the last after (%.3f m); lines within %.4f m of their corners; settled within %.2f deg of the core's angles; swap time %.2f s" % [
+			id, w["pole_stay"], at.get("pole_stay", ""), w["pole_cloth"], at.get("pole_cloth", ""), w["pole_deck"],
+			at.get("pole_deck", ""), w["tack_before"], w["tack_after"], w["line"], w["end_core"], tx]
+		t.ok(w["pole_stay"] >= 0.1 and w["pole_cloth"] >= 0.2 and w["pole_deck"] >= 0.0 and w["tack_before"] < 0.05
+			and w["tack_after"] < 0.05 and w["line"] < 1e-3 and w["end_core"] < 0.1, msg)
+		print("  " + msg)
+		for kn in [8.0, 16.0]:  # a dead run in a wobbling wind, by the lee: no gybe, no swap
+			var r := pole_gybe_run(id, kn, 1.0, false, true)
+			msg = "%s dead run %.0f kn: the apparent wind crossed the stern %d times, the roles changed %d times, cloth at least %.2f m ahead of the forestay" % [
+				id, kn, r["crossings"], r["flips"], r["stay"]]
+			t.ok(r["flips"] == 0 and r["crossings"] >= 2 and r["stay"] >= STAY_CLOTH and r["through"] == 0, msg)
+			print("  " + msg)
+
+
+## §12 test 32: one run on the core drawn through BoatView every tick. A gybe (TWA 150 to -150 times dirn at 40 s,
+## as test 29, sailed on until the core's angles have arrived) or, with `run`, a dead run held with the heading
+## swung 5 deg either side of it. The worst of every measure from 30 s on.
+static func pole_gybe_run(id: String, kn: float, dirn: float, hold: bool, run: bool) -> Dictionary:
+	var sim := CoreSimSource.new()
+	sim.settings = {"wind_speed": kn * KNOT, "wind_from": 0.0, "shift_preset": 0, "puffs": false, "seed": 11}
+	sim.create()
+	var twa0 := deg_to_rad(178.0 if run else 150.0) * dirn
+	var b := sim.add_boat(id, 0.0, 0.0, Frames.wrap_2pi(-twa0))
+	var info := sim.class_info(b)
+	var ki := -1
+	for i in info.sails.size():
+		if info.sails[i].type.begins_with("spinnaker"):
+			ki = i
+	var bv := BoatView.create(info, info.rudder_max)
+	var sp: BoatView.SailPart = null
+	for q in bv.sail_parts:
+		if q.index == ki:
+			sp = q
+	var up := Frames.body_to_model(Vector3(0, 0, 1))
+	var fwd := Frames.body_to_model(Vector3(1, 0, 0))
+	var port := Frames.body_to_model(Vector3(0, 1, 0))
+	var s0: Vector3 = bv._stay0
+	var s1: Vector3 = bv._stay1
+	var z0 := s0.dot(up)
+	var z1 := s1.dot(up)
+	var rig: Dictionary = info.physics.get("rig", {})
+	var step := Frames.body_to_model(BoatView._vec(rig["mast_step"]))
+	var end_local: Vector3 = bv._pole_rest.affine_inverse() * sp.tack
+	var r := {"stay": INF, "through": 0, "ahead": INF, "corner": INF, "normal": 0.0, "ang": INF, "flips": 0,
+		"swap_t": 0.0, "pole_stay": INF, "pole_cloth": INF, "pole_deck": INF, "line": 0.0, "end_core": 0.0,
+		"tack_before": 0.0, "tack_after": 0.0, "opp": false, "crossings": 0}
+	var prev := sim.sails(b)
+	var cur := prev
+	var pn := PackedVector3Array()
+	var flip0 := false
+	var side0 := 0.0
+	var side_l := 0.0
+	var awa_sg := 0.0
+	var n := sp.rows * sp.cols
+	var low := int(0.9 * (sp.rows - 1)) * sp.cols
+	var t_end := 70.0 if run else 100.0
+	for k in int(t_end / SimSource.DT):
+		var s := sim.state(b)
+		var f := InputFrame.new()
+		f.tick = sim.tick()
+		var time := k * SimSource.DT
+		if run:
+			var tgt := Frames.wrap_pi(twa0 + deg_to_rad(5.0) * sin(TAU * time / 20.0))
+			f.h_cmd = clampf(0.6 * Frames.angle_diff(s.twa, tgt), -0.3, 0.3)
+		else:
+			var tgt := twa0 if time < 40.0 else -twa0
+			if hold and time >= 40.0 and absf(Frames.angle_diff(s.twa, tgt)) > deg_to_rad(25.0):
+				f.h_cmd = -dirn * 0.6
+			else:
+				f.h_cmd = clampf(1.5 * Frames.angle_diff(s.twa, tgt), -1.0, 1.0)
+		f.flags = InputFrame.FLAG_AUTO_TRIM
+		f.sheet_cmd = 0.5
+		f.sail_req = InputFrame.hoist_req(ki) if k == 0 else InputFrame.SAIL_NONE
+		sim.apply_input(b, f)
+		sim.step()
+		prev = cur
+		cur = sim.sails(b)
+		bv.apply(sim.render_pose(b, 1.0))
+		bv.apply_sails(prev, cur, 1.0, SimSource.DT)
+		if time < 30.0:
+			continue
+		var m: PackedVector3Array = sp.shape.mid()
+		var nr: PackedVector3Array = sp.shape.normals()
+		var heel: Vector3 = bv._pole.transform.origin
+		var pe: Vector3 = bv._pole.transform * end_local
+		var sw: float = sp.shape.get_swap()
+		if pn.is_empty():
+			flip0 = sp.shape.get_flip()
+			side0 = signf(m[0].dot(port))
+			side_l = signf(m[sp.cols - 1].dot(port))
+			awa_sg = signf(cur.awa)
+		else:
+			if sp.shape.get_flip() != flip0:
+				r["flips"] += 1
+				flip0 = sp.shape.get_flip()
+			if signf(cur.awa) != awa_sg and absf(cur.awa) > 2.0:
+				r["crossings"] += 1
+				awa_sg = signf(cur.awa)
+			for j in low:
+				r["normal"] = maxf(r["normal"], rad_to_deg(acos(clampf(nr[j].dot(pn[j]), -1.0, 1.0))))
+		pn = nr.slice(0, n)
+		if not run and time < 40.0 - 0.5 * SimSource.DT:
+			r["tack_before"] = pe.distance_to(m[0])
+		var sc := stay_check(m, sp.rows, sp.cols, s0, s1)
+		r["stay"] = minf(r["stay"], sc[0])
+		if sc[1]:
+			r["through"] += 1
+		@warning_ignore("integer_division")
+		for i in range(sp.rows / 4, 3 * sp.rows / 4 + 1):
+			@warning_ignore("integer_division")
+			var q := m[i * sp.cols + sp.cols / 2]
+			var qz := q.dot(up)
+			if qz >= z0 and qz <= z1:
+				r["ahead"] = minf(r["ahead"], (q - (s0 + (s1 - s0) * ((qz - z0) / (z1 - z0)))).dot(fwd))
+		r["corner"] = minf(r["corner"], minf(side0 * m[0].dot(port), side_l * m[sp.cols - 1].dot(port)))
+		r["ang"] = minf(r["ang"], rad_to_deg(minf(absf(sp.gamma), absf(sp.beta))))
+		if sw < 1.0:
+			r["swap_t"] += SimSource.DT
+		var a := heel + (pe - heel) * 0.05
+		var cp := Geometry3D.get_closest_points_between_segments(a, pe, s0, s1)
+		r["pole_stay"] = minf(r["pole_stay"], cp[0].distance_to(cp[1]))
+		if sw > 0.1 and sw < 0.9:
+			for q in m:
+				r["pole_cloth"] = minf(r["pole_cloth"], Geometry3D.get_closest_point_to_segment(q, a, pe).distance_to(q))
+			var dx := (s0 - step).dot(fwd)
+			var deck := step.dot(up) + ((s0.dot(up) - 0.04) - step.dot(up)) * clampf((pe - step).dot(fwd) / dx, 0.0, 1.0)
+			r["pole_deck"] = minf(r["pole_deck"], pe.dot(up) - deck)
+		if bv.sheets != null and cur.sails[ki].phase == UP:
+			var st: PackedVector3Array = bv.sheets.last_starts[BoatSheets.Surface.FLYING]
+			if st.size() >= 2:
+				var c0 := m[0]
+				var c1 := m[sp.cols - 1]
+				var stbd := c0 if c0.dot(port) < c1.dot(port) else c1
+				var prt := c1 if c0.dot(port) < c1.dot(port) else c0
+				r["line"] = maxf(r["line"], maxf(st[0].distance_to(stbd), st[1].distance_to(prt)))
+	var m_end: PackedVector3Array = sp.shape.mid()
+	var pe_end: Vector3 = bv._pole.transform * end_local
+	r["tack_after"] = pe_end.distance_to(m_end[sp.cols - 1])
+	r["end_core"] = rad_to_deg(maxf(absf(Frames.angle_diff(sp.gamma, cur.sails[ki].pole)),
+		absf(Frames.angle_diff(sp.beta, cur.sails[ki].beta))))
+	r["opp"] = signf(sp.gamma) == signf(bv.boom_angle)
+	bv.free()
+	return r
 
 
 ## §12 test 31 (sail_visuals.md §7.3, WM-035): the spinnaker pole stowed along the deck with the kite down, swinging

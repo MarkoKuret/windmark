@@ -40,6 +40,8 @@ struct SailOutput {
   float m_opt = 0.0f;       // optimal angle magnitude (§5.1)
   float beta_opt = 0.0f;    // signed optimal angle
   float beta_t = 0.0f;      // target angle of the sail motion (§5.4), for winch and crew sounds (§7)
+  float pole_t = 0.0f;      // target angle of the pole (§5.5; beta_t without a pole table), for drawing a symmetric
+                            // kite's gybe (sail_visuals.md §7.3); not in the snapshot: 0 until the tick after a load
   float trim_error = 0.0f;  // eps (§5.6): + eased beyond the optimum, - sheeted in beyond it
   float luff_shiver = 0.0f; // 0..1
   SailMotion motion = SailMotion::idle;

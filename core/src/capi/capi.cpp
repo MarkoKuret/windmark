@@ -1097,6 +1097,7 @@ wm_status wm_world_sail(const wm_world* w, int32_t boat, int32_t sail, wm_sail* 
   out->luff_shiver = o.luff_shiver;
   out->motion = static_cast<int32_t>(o.motion);
   out->backed = o.backed ? 1 : 0;
+  out->pole_t = o.pole_t;
   return WM_OK;
 }
 

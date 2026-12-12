@@ -237,3 +237,87 @@ TEST_CASE("sails: running by the lee the sails stay; a gybe carries them across 
     }
   }
 }
+
+// sails.md §5.4, §5.5, §8.10: the pole is always on the side opposite the boom. Its target (the `pole_t` output)
+// follows the one `side` of the trim: steady by the lee on a dead run, across exactly once in a gybe, in the tick
+// the main's target goes; the pole and the kite's angle then go across the centreline without a step (the kite's
+// trim state on the new gybe; the cloth and the pole are drawn by sail_visuals.md §7.3).
+TEST_CASE("sails: the pole's target is opposite the boom's, steady by the lee, across once in a gybe") {
+  for (const char* cls : {"wm9", "wm21"}) {
+    const wm::PerfData& p = perf(cls);
+    const std::int32_t kite = kite_of(p);
+    REQUIRE(kite >= 0);
+    const std::size_t k = static_cast<std::size_t>(kite), m = static_cast<std::size_t>(p.main_sail);
+    REQUIRE(p.sails[k].type == wm::SailType::spinnaker_sym);
+    REQUIRE(p.sails[k].pole_angle.present);
+    for (float tws : {8.0f, 16.0f}) {
+      // by the lee: holding a dead run in a wind that swings 5 deg either way
+      {
+        Sim sim(p, tws, 0.0f);
+        sim.boat.set_weather_helm(false);
+        sim.place(deg(178.0f), p.config_for(kite)->polar.at(kn(tws), deg(178.0f)), kite);
+        const float psi = sim.s().psi;
+        sim.step();
+        const float side0 = wm::sgn(sim.boat.sails().output(k).pole_t);
+        int flips = 0, same = 0, pole_wrong = 0;
+        for (int i = 0; i < static_cast<int>(60.0f / DT); ++i) {
+          sim.env.wind_from = deg(5.0f) * wm::wm_sin((wm::TWO_PI / 20.0f) * (static_cast<float>(i) * DT));
+          sim.boat.set_helm(wm::clamp(3.0f * wm::wrap_pi(psi - sim.s().psi), -0.3f, 0.3f));
+          sim.step();
+          const wm::Sails& s = sim.boat.sails();
+          if (wm::sgn(s.output(k).pole_t) != side0) ++flips;
+          if (wm::sgn(s.output(k).pole_t) != wm::sgn(s.output(m).beta_t)) ++same;
+          if (wm::sgn(s.sail(k).pole) != side0) ++pole_wrong;
+        }
+        CHECK_MESSAGE(flips == 0, cls, " ", tws, " kn: the pole's target changed sides holding a dead run");
+        CHECK_MESSAGE(same == 0, cls, " ", tws, " kn: the pole's target on the boom's side in ", same, " ticks");
+        CHECK_MESSAGE(pole_wrong == 0, cls, " ", tws, " kn: the pole left its side holding a dead run");
+      }
+      // a gybe from 150 deg at the AI's 15 deg/s
+      {
+        Sim sim(p, tws, 0.0f);
+        sim.boat.set_weather_helm(false);
+        const float twa = deg(150.0f);
+        sim.place(twa, p.config_for(kite)->polar.at(kn(tws), twa), kite);
+        for (int i = 0; i < static_cast<int>(40.0f / DT); ++i) {
+          sim.steer_twa(twa);
+          sim.step();
+        }
+        const wm::Sails& s = sim.boat.sails();
+        CHECK(wm::sgn(s.output(k).pole_t) == wm::sgn(s.output(m).beta_t));
+        CHECK(std::fabs(wm::wrap_pi(s.sail(k).pole - s.output(k).pole_t)) < deg(1.0f));
+        float side = wm::sgn(s.output(k).pole_t), side_m = wm::sgn(s.output(m).beta_t);
+        float b0 = s.sail(k).beta, g0 = s.sail(k).pole, worst_b = 0.0f, worst_g = 0.0f;
+        int flips = 0, apart = 0;
+        bool turning = true;
+        for (int i = 0; i < static_cast<int>(60.0f / DT); ++i) {
+          const float tw = sim.s().twa;
+          if (turning) {
+            sim.boat.set_helm(helm_for_rate(p, sim.s().v, -15.0f * DEG, 1.0f));
+            if (tw < 0.0f && tw > -(twa - deg(5.0f))) turning = false;
+          }
+          if (!turning) sim.steer_twa(-twa);
+          sim.step();
+          const float sd = wm::sgn(s.output(k).pole_t), sd_m = wm::sgn(s.output(m).beta_t);
+          if (sd != side) ++flips;
+          if ((sd != side) != (sd_m != side_m)) ++apart;
+          side = sd;
+          side_m = sd_m;
+          worst_b = wm::max(worst_b, std::fabs(wm::wrap_pi(s.sail(k).beta - b0)));
+          worst_g = wm::max(worst_g, std::fabs(wm::wrap_pi(s.sail(k).pole - g0)));
+          b0 = s.sail(k).beta;
+          g0 = s.sail(k).pole;
+        }
+        MESSAGE(cls, " ", tws, " kn gybe: largest step per tick: kite ", to_deg(worst_b), " deg, pole ",
+                to_deg(worst_g), " deg");
+        CHECK_MESSAGE(flips == 1, cls, " ", tws, " kn: the pole's target changed sides ", flips, " times in a gybe");
+        CHECK_MESSAGE(apart == 0, cls, " ", tws, " kn: the pole's and the boom's targets changed sides apart");
+        CHECK(worst_b < deg(6.0f));
+        CHECK(worst_g < deg(6.0f));
+        CHECK(wm::sgn(s.output(k).pole_t) == wm::sgn(s.output(m).beta_t));
+        CHECK(std::fabs(wm::wrap_pi(s.sail(k).pole - s.output(k).pole_t)) < deg(1.0f));
+        CHECK(std::fabs(wm::wrap_pi(s.sail(k).beta - s.output(k).beta_t)) < deg(1.0f));
+      }
+    }
+  }
+}

@@ -42,9 +42,20 @@ class HullShape:
         self.s_m = h["max_beam_station"]
         self.x_mb = self.L * self.s_m                             # max sheer beam
         self.k_prof = float(h["keel_line_exponent"])
+        # the forebody's own keel-line fullness (default: the same)
+        self.k_prof_f = float(h.get("keel_line_exponent_fwd") or self.k_prof)
+        # a rounded stemhead (class character, `stem_knuckle`): a shallow straight stem that turns up through a
+        # rounded knuckle into a near-upright stemhead
+        self.knuckle = h.get("stem_knuckle")
+        # a fair stem (class character, `stem_vee`; `_fair_stem`): the hull runs into the stem line at the same
+        # angle at every height, so the stem is one soft edge from the forefoot to the stem head (a U section cut
+        # by a steep stemhead leaves a blunt face under a pointed deck)
+        self.stem_vee = float(h.get("stem_vee") or 0.0)
         # forefoot: where the keel line meets the stem, rocker.fwd above the lowest point
         self.d_ff = self.Tc - h["rocker_fwd"]
         self.stem_slope = h["freeboard_bow"] / max(self.L - self.x_fwl, 0.005)
+        if self.knuckle:
+            self.stem_slope = float(np.tan(self.knuckle["angle"]))
         self.x_ff = self.x_fwl - self.d_ff / self.stem_slope
         self.transom_immersion = self.Tc - h["rocker_aft"]
         self.p_top = float(h["topside_flare"])
@@ -55,6 +66,9 @@ class HullShape:
         self.n = 2.4
         self.phi_f = 1.0   # entrance fullness
         self.phi_a = 1.0   # run fullness
+        # a raked transom (class character, `transom_rake`): the transom's plane leans forward from its bottom edge
+        self.rake_tan = float(np.tan(float(h.get("transom_rake") or 0.0)))
+        self._rake_tab = {}
         ch = h.get("chine")
         self.chine = None if not ch else {"start": ch.get("start", 0.45), "sharpness": ch.get("sharpness", 1.0)}
 
@@ -103,7 +117,7 @@ class HullShape:
         k_aft = self.k_prof * float(np.clip(self.phi_a, 0.5, 2.0)) ** 0.6
         ef = (x - self.x_md) / max(self.x_ff - self.x_md, 1e-6)
         ea = (self.x_md - x) / max(self.x_md - self.x_awl, 1e-6)
-        keel_f = -self.Tc + h["rocker_fwd"] * np.abs(ef) ** self.k_prof
+        keel_f = -self.Tc + h["rocker_fwd"] * np.abs(ef) ** self.k_prof_f
         keel_a = -self.Tc + h["rocker_aft"] * np.abs(ea) ** k_aft
         stem = (x - self.x_fwl) * self.stem_slope
         sc = float(h.get("stem_curve") or 0.0)
@@ -119,11 +133,17 @@ class HullShape:
             bulge = np.sqrt(t) * (1 - t) / 0.3849                  # 1 at t = 1/3
             xt = self.x_fwl + zt / self.stem_slope + sc * bulge
             stem = np.where(x >= self.x_fwl, np.interp(x, xt, zt, right=fb), stem)
+        if self.knuckle:
+            # the stemhead: a steep line through the stem head, leaning forward by `rake` from the upright, joined to
+            # the shallow stem by a smooth knuckle (aimed a little over the stem head, so the blends leave it at the
+            # sheer)
+            face = h["freeboard_bow"] + 0.03 - (self.L - x) / max(np.tan(self.knuckle["rake"]), 1e-3)
+            stem = smax(stem, face, self.knuckle["radius"])
         r = h["stem_radius"]
         fwd = smax(keel_f, stem, r)
         # the smooth max lifts the waterline crossing slightly: remove it with a ramp so it stays at x_fwl
         lift = float(smax(-self.Tc + h["rocker_fwd"] * abs((self.x_fwl - self.x_md) / max(self.x_ff - self.x_md, 1e-6))
-                          ** self.k_prof, 0.0, r))
+                          ** self.k_prof_f, 0.0, r))
         # (cubic ramp: flat at the deepest point, so the canoe-body draft stays exact)
         fwd = fwd - lift * np.clip((x - self.x_md) / (self.x_fwl - self.x_md), 0, 1) ** 3
         z = np.where(x >= self.x_md, fwd, keel_a)
@@ -183,7 +203,7 @@ class HullShape:
         r = self.fillet * depth * (1 - self._chine_weight(x))
         s = arclen(pts)
         if r < 1e-4 or s[-1] < 1e-6:
-            return pts, it
+            return self._fair_stem(x, pts), it
         m = max(int(s[-1] / (0.2 * r)), 64)
         su = np.linspace(0, s[-1], m)
         U = np.stack([np.interp(su, s, pts[:, 0]), np.interp(su, s, pts[:, 1])], -1)
@@ -205,7 +225,7 @@ class HullShape:
         k = int(np.clip(np.searchsorted(su, st), 1, m - 1))
         f = (st - su[k - 1]) / max(su[k] - su[k - 1], 1e-12)
         pt = out[k - 1] + f * (out[k] - out[k - 1])
-        return np.vstack([out[:k], pt[None], out[k:]]), k
+        return self._fair_stem(x, np.vstack([out[:k], pt[None], out[k:]])), k
 
     def station(self, x, nb, nt, dense=400):
         """Station curve (y, z) from keel to sheer: nb points on the bottom (keel..turn) and nt on the topsides
@@ -215,6 +235,40 @@ class HullShape:
         top = _resample(pts[it:], nt, bend=0.5)
         pts = np.vstack([bot, top[1:]])
         return pts[:, 0], pts[:, 1], nb - 1
+
+    STEM_ENTRY = 0.55    # a fair stem: tan of the half entry angle its waterlines leave the stem line at
+    STEM_ROUND = 0.025   # ... the radius its edge is rounded to (m)
+    STEM_REACH = (0.6, 1.4)   # ... and how far aft of the stem line it reaches: in full, and not at all (m)
+
+    def _x_stem(self, z):
+        """x of the stem line (the bow's profile) at heights z: the inverse of zk forward of the deepest point."""
+        if not hasattr(self, "_stem_tab"):
+            xs = np.linspace(self.x_md, self.L, 3000)
+            self._stem_tab = (np.maximum.accumulate(self.zk(xs)), xs)
+        return np.interp(z, self._stem_tab[0], self._stem_tab[1])
+
+    def _fair_stem(self, x, pts):
+        """A station curve (y, z keel to sheer) with the fair stem of `stem_vee`: at every height the hull is no wider
+        than a rounded wedge standing on the stem line (half-breadth sqrt((k d)^2 + 2 r d) at d aft of it), taken
+        as a smooth minimum, so every waterline leaves the stem at the same angle from the forefoot to the stem
+        head. Nothing changes below a fifth of the bow's freeboard (the forefoot keeps its shape), at the sheer, or
+        further aft of the stem line than STEM_REACH."""
+        if self.stem_vee <= 0 or x <= self.x_fwl:
+            return pts
+        yo, z = pts[:, 0], pts[:, 1]
+        d = np.maximum(self._x_stem(z) - x, 0.0)
+        k, r, p = self.STEM_ENTRY, self.STEM_ROUND, 4.0
+        yc = np.sqrt((k * d) ** 2 + 2 * r * d)
+        both = (yo > 1e-9) & (yc > 1e-9)
+        yb = np.where(both, yo * yc / np.maximum(yo ** p + yc ** p, 1e-300) ** (1 / p), 0.0)
+        sm = lambda t: (lambda u: u * u * u * (u * (6 * u - 15) + 10))(np.clip(t, 0.0, 1.0))
+        sh = (z - z[0]) / max(z[-1] - z[0], 1e-9)
+        fb = self.h["freeboard_bow"]
+        wt = self.stem_vee * sm((z - 0.2 * fb) / (0.32 * fb)) * (1.0 - sh ** 4) * (1.0 - sm((d - self.STEM_REACH[0])
+                                                                        / (self.STEM_REACH[1] - self.STEM_REACH[0])))
+        out = pts.copy()
+        out[:, 0] = yo + (yb - yo) * wt
+        return out
 
     def _chine_weight(self, x):
         if self.chine is None:
@@ -227,6 +281,46 @@ class HullShape:
         pts, it = self._curve(x, max(n, 120))
         pts = _resample(pts, n + n // 2 - 1)
         return pts[:, 0], pts[:, 1]
+
+    # ----------------------------------------------------------------------------------------------------
+    # a raked transom (class character, `visual.hull.transom_rake`)
+
+    def transom_foot(self):
+        """Height of the transom's bottom edge on the centreline (the profile line at x = 0)."""
+        return float(self.zk(np.array([0.0]))[0])
+
+    def transom_x(self, z):
+        """x of the transom's plane at height z: 0 on an upright transom; a raked one leans forward from its
+        bottom edge by tan(`transom_rake`) per metre of height (a reverse transom)."""
+        return self.rake_tan * np.maximum(np.asarray(z, dtype=np.float64) - self.transom_foot(), 0.0)
+
+    def transom_run(self):
+        """How far forward of its bottom edge a raked transom's top stands, at the sheer."""
+        return float(self.transom_x(float(self.zs(np.array([0.0]))[0])))
+
+    def rake_fade(self):
+        """Length over which the skin's rows lean with a raked transom: the last row lies in its plane, the lean
+        dying out linearly to upright stations here (never crossing: the lean per metre stays under 1)."""
+        return max(4.0 * self.transom_run(), 1.0) if self.rake_tan > 0 else 0.0
+
+    def raked_station(self, x0, nb, nt):
+        """The skin's row that starts at station x0 on a raked transom: the hull's section in the plane
+        x = x0 + k (z - transom foot), k from the rake at x0 = 0 to none at rake_fade(). Returns (x, y, z) keel to
+        sheer with the points of `station` (nb on the bottom, nt on the topsides)."""
+        key = (nb, nt, self.W, self.n, self.phi_f, self.phi_a)
+        if key not in self._rake_tab:
+            xg = np.linspace(0.0, 1.5 * self.rake_fade() + 0.5, 56)
+            st = [self.station(float(x), nb, nt) for x in xg]
+            self._rake_tab[key] = (xg, np.array([a[0] for a in st]), np.array([a[1] for a in st]))
+        xg, Yg, Zg = self._rake_tab[key]
+        k = self.rake_tan * max(1.0 - x0 / self.rake_fade(), 0.0)
+        zf = self.transom_foot()
+        n = Yg.shape[1]
+        x = np.full(n, float(x0))
+        col = lambda T, xx: np.array([np.interp(xx[j], xg, T[:, j]) for j in range(n)])
+        for _ in range(12):
+            x = np.clip(x0 + k * (col(Zg, x) - zf), 0.0, xg[-1])
+        return x, col(Yg, x), col(Zg, x)
 
     # ----------------------------------------------------------------------------------------------------
     # hydrostatics of the canoe body
@@ -331,9 +425,16 @@ class HullShape:
     # ----------------------------------------------------------------------------------------------------
     # mesh
 
-    def stations_x(self, n):
+    def stations_x(self, n, knuckle=True):
+        """n stations along the hull, closer at the ends; with `knuckle`, more through a rounded stemhead."""
         t = np.linspace(0, 1, n)
-        return self.L * (0.72 * t + 0.28 * (0.5 - 0.5 * np.cos(np.pi * t)))
+        xs = self.L * (0.72 * t + 0.28 * (0.5 - 0.5 * np.cos(np.pi * t)))
+        if self.knuckle and knuckle:
+            # more stations through the knuckle and up the stemhead
+            run = 3.0 * self.knuckle["radius"] + self.h["freeboard_bow"] * np.tan(self.knuckle["rake"])
+            u = np.linspace(0, 1, max(10, n // 4))
+            xs = np.unique(np.round(np.concatenate([xs, self.L - run * (1 - u)]), 6))
+        return xs
 
     def skin(self, n_st=96, nb=18, nt=13):
         """Starboard and port hull skin as one Part keyed 'hull' (split into paint zones later).
@@ -341,6 +442,7 @@ class HullShape:
         uv0: (x, girth from keel) in metres. uv1 livery atlas: starboard in v 0..0.5, port in v 0.5..1,
         sheer at the top of each band, u running so text reads bow-first on both sides."""
         xs = self.stations_x(n_st)
+        n_st = len(xs)
         Y = np.zeros((n_st, nb + nt - 1))
         Z = np.zeros_like(Y)
         for i, x in enumerate(xs):
@@ -348,6 +450,12 @@ class HullShape:
             Y[i], Z[i] = y, z
         self.i_turn = it = nb - 1
         X = np.broadcast_to(xs[:, None], Y.shape)
+        if self.rake_tan > 0:
+            # a raked transom: the aft rows lean with the transom's plane (the last one lies in it)
+            X = X.copy()
+            for i, x in enumerate(xs):
+                if x < self.rake_fade():
+                    X[i], Y[i], Z[i] = self.raked_station(x, nb, nt)
         P = np.stack([X, Y, Z], -1)
         g = np.zeros(Y.shape)
         g[:, 1:] = np.cumsum(np.hypot(np.diff(Y, axis=1), np.diff(Z, axis=1)), axis=1)

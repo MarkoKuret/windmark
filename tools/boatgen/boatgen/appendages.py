@@ -56,6 +56,9 @@ class Appendages:
         else:
             self.bulb_mass = 0.0
             z_tip = -self.draft
+        # winglets on the fin's tip (class character, `visual.keel.wings`): they droop below the fin, and the draft
+        # is theirs, so the fin ends that much higher
+        self.wings = k.get("wings")
         # ---- fin: root quarter chord at the class x, quarter-chord line swept by `sweep`
         x_qc = float(k["x_qc"])
         xs_root = np.linspace(x_qc - 0.75 * self.fin_cr, x_qc + 0.25 * self.fin_cr, 9)
@@ -70,6 +73,13 @@ class Appendages:
                        n_chord=22, tip_cap=True, root_cap=False)
             z_tip += -self.draft - float(cap.P[:, 2].min())
             self.fin_le_tip[2] = z_tip
+            if self.wings:
+                # the winglets' tips are the boat's deepest point: the fin ends as much higher as they droop below it
+                for _ in range(4):
+                    dz = -self.draft - min(float(g.P[:, 2].min()) for g in self.wing_geoms_())
+                    z_tip += dz
+                    self.fin_le_tip = np.array([x_qc - (z_root - z_tip) * np.tan(float(k["sweep"])) + 0.25 * self.fin_ct,
+                                                0.0, z_tip])
         self.fin_span_wet = -z_tip
         if self.has_bulb:
             # bulb placed so its 40 % length sits under the fin tip quarter chord
@@ -178,7 +188,28 @@ class Appendages:
             p.add("antifouling", self.bulb_geom(), tag="keel_bulb")
             p.attach("keel_bulb", "keel_fin")
         self.fin_geom = fin
+        self.wing_geoms = self.wing_geoms_() if self.wings else []
+        for i, g in enumerate(self.wing_geoms):
+            p.add("antifouling", g, tag=f"keel_wing_{i}")
+            p.attach(f"keel_wing_{i}", "keel_fin")
         return p
+
+    def wing_geoms_(self, n_chord=18, n_span=6):
+        """The fin's winglets (port, starboard): tapered swept foils from the fin's tip, out and down by `anhedral`.
+        The root (inside the fin) starts `x` of the tip chord aft of the tip's leading edge, a little above the
+        fin's bottom."""
+        w = self.wings
+        a = float(w["anhedral"])
+        z0 = self.fin_le_tip[2] + 0.55 * w["thickness"] * w["chord_root"] + 0.03
+        le0 = np.array([self.fin_le_tip[0] - w["x"] * self.fin_ct, 0.0, z0])
+        st = []
+        for t in np.linspace(0.0, 1.0, n_span):
+            d = t * w["span"]
+            le = le0 + [-d * np.tan(w["sweep"]), d * np.cos(a), -d * np.sin(a)]
+            c = w["chord_root"] + t * (w["chord_tip"] - w["chord_root"])
+            st.append((le, np.array([-1.0, 0, 0]), np.array([0.0, np.sin(a), np.cos(a)]), c, w["thickness"]))
+        port = foil(st, n_chord=n_chord, tip_cap=True, root_cap=False)
+        return [port, port.mirrored_y()]
 
     def bulb_geom(self, nl=48, nr=28):
         s = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, nl))
@@ -295,6 +326,10 @@ class Appendages:
     # --------------------------------------------------------------------------------------------------------
     def volumes(self):
         V_fin, C_fin = mesh_volume(self.fin_geom)
+        for g in getattr(self, "wing_geoms", []):          # the winglets count with the fin
+            v, cg = mesh_volume(g)
+            C_fin = (V_fin * np.asarray(C_fin) + v * np.asarray(cg)) / (V_fin + v)
+            V_fin += v
         V_bulb, C_bulb = mesh_volume(self.bulb) if self.has_bulb else (0.0, np.zeros(3))
         # only the immersed part displaces (a transom rudder, or a spade root near the stern, is partly above the
         # DWL); scaled by the immersed share of its surface

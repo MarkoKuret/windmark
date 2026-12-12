@@ -11,7 +11,7 @@
 
 uniform int sl_on = 0;
 uniform int sl_layer_n = 0;                     // rows * cols: vertex indices from here are the starboard layer
-uniform int sl_design = 0;                      // 0 plain, 1 bands, 2 head, 3 panels, 4 diagonal, 5 gores
+uniform int sl_design = 0;                      // 0 plain, 1 bands, 2 head, 3 panels, 4 diagonal, 5 gores, 6 leech
 uniform vec3 sl_c0 = vec3(0.0, 0.0, 0.0);       // design colours, linear
 uniform vec3 sl_c1 = vec3(0.0, 0.0, 0.0);
 uniform vec4 sl_dp = vec4(0.0, 0.0, 0.0, 0.0);  // design parameters
@@ -82,6 +82,22 @@ vec3 wm_sail_design(vec3 base, vec2 p, float pid, float px) {
 		float g = floor(ang / max(spread / max(sl_dp.x, 1.0), 1e-3));
 		float m = mod(g, max(sl_dp.y, 2.0));
 		c = m < 0.5 ? c : (m < 1.5 ? sl_c0 : sl_c1);
+	} else if (sl_design == 6) {
+		// stripes along the leech: by the distance in from the straight leech (clew to head)
+		vec2 dl = normalize(cloth_head_aft - cloth_clew);
+		vec2 nl = vec2(-dl.y, dl.x);
+		if (dot(cloth_tack - cloth_clew, nl) < 0.0) {
+			nl = -nl;
+		}
+		float d = dot(p - cloth_clew, nl);
+		float rf = sl_dp.z * length(cloth_head_aft - cloth_clew);   // the stripes close on the clew within this
+		if (rf > 0.0) {
+			d *= max(rf / max(length(p - cloth_clew), 0.05 * rf), 1.0);
+		}
+		float w = sl_dp.x * length(cloth_clew - cloth_tack);
+		float per = w / max(2.0 * sl_dp.y - 1.0, 1.0);
+		float k = floor(max(d, 0.0) / max(per, 1e-3));      // the roach outside the straight leech: the first stripe
+		c = (d < w && mod(k, 2.0) < 0.5) ? sl_c0 : c;
 	}
 	return c;
 }

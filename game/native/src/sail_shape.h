@@ -39,6 +39,15 @@ class SailShape : public godot::RefCounted {
   godot::Vector3 working_lead(double beta) const;
   double sheet_weight() const { return fa_; }
   godot::Vector3 sheet_clew() const { return clew0_; }
+  // §7.6 the pole's corner (the tack) the guy leaves from, as placed
+  godot::Vector3 sheet_tack() const { return tack0_; }
+  // §7.3 "Gybing a kite on a pole" (a symmetric kite on a pole): the grid columns of the free corner (the clew) and
+  // of the pole's corner (the tack) on the foot, whether the last column is the edge on the pole, and the swap's
+  // progress (1: none under way)
+  int64_t clew_index() const { return flip_ ? 0 : cols_ - 1; }
+  int64_t tack_index() const { return flip_ ? cols_ - 1 : 0; }
+  bool get_flip() const { return flip_; }
+  double get_swap() const { return swap_; }
   void update(int64_t phase, double progress, double beta, double gamma, double luff_shiver, double awa,
               double aws);
 
@@ -94,9 +103,18 @@ class SailShape : public godot::RefCounted {
   void clew_set(float beta, float base, const godot::Vector3& piv, const godot::Vector3& ax,
                 const godot::Transform3D& s_t, const godot::Vector3& w);
   void layers(const godot::Vector3& np);
+  // §6 to §8 the shape and its placement at beta and gamma (the luff column on the pole); returns the placed port
+  // normal of the rest plane (the layers' fallback normal)
+  godot::Vector3 place(int64_t phase, float progress, float beta, float gamma, float shiver, float awa, float aws);
+  // §7.3 the two roles' turn and belly side exchanged; every row's columns reversed; a point between a and b about
+  // the mast axis
+  void swap_roles();
+  void reverse();
+  godot::Vector3 cyl(const godot::Vector3& a, const godot::Vector3& b, float s) const;
   // §6.5 the lofted kite's update, its clearance over the margin (and the vertex it is at) and its turn off the
   // obstacles
-  void update_loft(int64_t phase, float progress, float beta, float gamma, float shiver, float awa, float aws);
+  godot::Vector3 update_loft(int64_t phase, float progress, float beta, float gamma, float shiver, float awa,
+                             float aws);
   void loft_clear(const std::vector<godot::Vector3>& pts, const godot::Vector3& hd, const godot::Vector3& lee,
                   const std::vector<int>& idx, std::vector<float>& out) const;
   float stay_x(const godot::Vector3& pt) const;
@@ -137,6 +155,13 @@ class SailShape : public godot::RefCounted {
   float stay_w_ = 0.0f, stay_c_ = 0.0f, loft_stay_c_ = 0.0f;
   bool loft_stay_ = false, stay_on_ = true, turn_set_ = false;
   float turn_step_ = 0.0f, turn_prev_ = 0.0f, side_prev_ = 1.0f;
+  // §7.3 "Gybing a kite on a pole" (a symmetric kite on a pole): the time its corners take to swap roles (s); the
+  // side of the pole at the last update (sgn gamma; 0: not placed yet); whether the last column is the edge on the
+  // pole; the swap's progress (1: none under way); the pole's side of the placement being made (its obstacles,
+  // §7.4; 0: not such a kite); the other role's turn and belly side (§6.5) and placement during a swap
+  float swap_time_ = 2.4f, role_ = 0.0f, swap_ = 1.0f, pole_side_ = 0.0f, turn_prev_o_ = 0.0f, side_prev_o_ = 1.0f;
+  bool sym_pole_ = false, flip_ = false;
+  std::vector<godot::Vector3> mid_o_;
   // §4.1 the kite set parameters (defaults by kind in configure); the ones read per update
   float belly_aft_ = 0.5f, belly_up_ = 0.5f, twist_exp_ = 1.5f, twist_lo_ = 0.0f, twist_hi_ = 0.0f, twist_run_ = 0.0f;
   float foot_sag_ = 0.0f, foot_sag_h_ = 0.35f, head_drop_ = 0.0f, clew_lift_ = 0.0f, clew_out_ = 0.0f;
@@ -168,6 +193,7 @@ class SailShape : public godot::RefCounted {
   std::vector<float> tack_d_;              // §7.3 rest distance of each vertex from the tack (the tack pin)
   godot::Vector3 tack_at_;                 // §7.4 the placed tack, where the margin fades out as at the head
   float fa_ = 0.0f;
+  godot::Vector3 tack0_;                   // §7.6 the pole's corner (the tack) as placed
   godot::Vector3 clew0_;                   // §7.6 the clew as placed, before the clearance push                      // §6.2 the jib's signed camber over chord, per update
   std::vector<float> drow_, srow_;         // per row, per update: camber over chord and chord shortening
   std::vector<float> prow_, trow_;         // per row: the camber's height profile (§6.3, §6.4), the twist (§7, per update)

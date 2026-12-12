@@ -36,6 +36,8 @@ class Rig:
         self.x_mast_aft = self.x_mast - self.chord / 2
         self.z_head = min(self.z_boom + 0.08 + self.P, self.z_top - 0.08)
         self.masthead_rig = float(r["fractional"]) > 0.93
+        # a fractional spinnaker hoist: the halyard's height above the hounds (None: the masthead)
+        self.kite_hoist = r.get("spinnaker_hoist")
         self.sprit = float(r["bowsprit"])
         self.sprit_end = np.array([L + self.sprit, 0.0, float(hull.zs(np.array([L]))[0]) - 0.02 - 0.04 * self.sprit])
         # spinnaker pole (docs/specs/sail_visuals.md 7.3): flown with a symmetric spinnaker, or with an asymmetric
@@ -50,6 +52,8 @@ class Rig:
         self.pole_end = np.array([self.x_mast + self.chord / 2 + self.pole_len, 0.0, z_pole])
         self.boom_len = self.E + 0.25 * self.scale
         self.gooseneck = np.array([self.x_mast_aft - 0.03, 0.0, self.z_boom])
+        # a boom that droops aft (class character, `boom_droop`): its fall per metre from the gooseneck
+        self.droop = float(np.tan(float(r.get("boom_droop") or 0.0)))
         # spreaders
         n = int(r["spreaders"])
         self.sweep = float(r["spreader_sweep"])
@@ -77,10 +81,14 @@ class Rig:
         return np.where(z < self.z_hounds, 1.0,
                         1.0 - 0.42 * (z - self.z_hounds) / max(self.z_top - self.z_hounds, 1e-3))
 
+    def boom_z(self, x):
+        """Height of the boom's axis at x (rest position, boat frame): level, or falling aft by `boom_droop`."""
+        return self.gooseneck[2] - self.droop * np.maximum(self.gooseneck[0] - np.asarray(x, dtype=np.float64), 0.0)
+
     def boom_bottom(self, x):
         """Height of the boom's underside at x (rest position, boat frame)."""
         t = np.clip((self.gooseneck[0] - x) / self.boom_len, 0, 1)
-        return self.gooseneck[2] - 0.5 * 0.17 * self.scale * (1.0 - 0.25 * t ** 2)
+        return self.boom_z(x) - 0.5 * 0.17 * self.scale * (1.0 - 0.25 * t ** 2)
 
     # ------------------------------------------------------------------------------------------------------
     def mast_part(self):
@@ -252,7 +260,7 @@ class Rig:
     def split_backstay(self):
         """True when the backstay cannot land on the centreline aft (an open transom: the cockpit runs out there)
         and splits into two legs to the quarters."""
-        return bool(self.cls["rig"]["backstay"]) and self.deck.in_cockpit(0.15, 0.0)
+        return bool(self.cls["rig"]["backstay"]) and self.deck.in_cockpit(self.x_backstay(), 0.0)
 
     def feet(self):
         """Wire feet on deck: {name: (pin point, direction up the wire, host tag)}. Each foot is the pin of a
@@ -279,22 +287,28 @@ class Rig:
                     F = np.array([x, y, float(self.deck.surface(x, y)[0]) + hs - 0.015 * s])
                     out[f"backstay_{sd}"] = (F, normalize(sp - F), f"backstay_plate_{sd}")
             else:
-                F = np.array([0.15, 0.0, float(self.deck.surface(0.15, 0.0)[0]) + hs - 0.015 * s])
+                xb = self.x_backstay()
+                F = np.array([xb, 0.0, float(self.deck.surface(xb, 0.0)[0]) + hs - 0.015 * s])
                 out["backstay"] = (F, normalize(self.crane[1] - F), "backstay_plate")
         return out
 
     def lower_top(self, side):
         return np.array([self.x_mast, side * self.width * 0.4, self.spreaders[0][0] - 0.02])
 
+    def x_backstay(self):
+        """Where the backstay lands: 0.15 m forward of the deck's aft end."""
+        return 0.15 + self.deck.aft_x
+
     def backstay_leg_xy(self, side):
-        x = 0.15
+        x = self.x_backstay()
         yc, bs = float(self.deck.yc(x)), float(self.hull.bs(np.array([x]))[0])
         return x, side * (0.5 * (yc + bs) - 0.02 * self.scale)
 
     def backstay_split(self):
         """Where a split backstay divides: on the line from the crane down to the transom, a sixth of the way up."""
-        z0 = float(self.deck.deck_z(0.15, 0.0))
-        a, b = self.crane[1], np.array([0.15, 0.0, z0])
+        xb = self.x_backstay()
+        z0 = float(self.deck.deck_z(xb, 0.0))
+        a, b = self.crane[1], np.array([xb, 0.0, z0])
         return b + (a - b) * (1.4 * self.scale / max(np.linalg.norm(a - b), 1e-6))
 
     def wires(self):
@@ -472,7 +486,8 @@ class Rig:
         s = self.scale
         n = seg(16, 2)
         t = np.linspace(0, 1, n)
-        path = np.stack([self.gooseneck[0] - t * self.boom_len, np.zeros(n), np.full(n, self.gooseneck[2])], -1)
+        xb = self.gooseneck[0] - t * self.boom_len
+        path = np.stack([xb, np.zeros(n), self.boom_z(xb)], -1)
         depth = 0.17 * s
         # a classic boom is a round section (`boom_section` "round"), a modern one a deep rounded rectangle
         prof = ellipse(0.5 * depth, 0.5 * 0.1 * s, seg(16, 4)) if self.boom_round else rounded_rect(depth, 0.085 * s, 0.03 * s, 3)
@@ -485,7 +500,7 @@ class Rig:
         p.attach("boom_end", "boom")
         # vang: from the mast foot to the boom
         a = np.array([self.x_mast_aft - 0.02, 0, self.z_step + 0.25 * s])
-        b = self.gooseneck + [-0.2 * self.E, 0, -depth * 0.4]
+        b = self.gooseneck + [-0.2 * self.E, 0, -depth * 0.4 - self.droop * 0.2 * self.E]
         p.add("carbon", tube(np.array([a, a + 0.62 * (b - a)]), 0.025 * s, 10), tag="vang")
         p.add("metal", tube(np.array([a + 0.55 * (b - a), b]), 0.016 * s, 10), tag="vang_rod")
         p.attach("vang_rod", "vang")
@@ -499,10 +514,10 @@ class Rig:
         # outhaul line along the boom side, cheek blocks near the gooseneck
         for sy in (-1, 1):
             p.add("metal", superellipsoid_box((0.09 * s, 0.02 * s, 0.05 * s), 0.35, 8, 4,
-                                              center=self.gooseneck + [-0.35 * s, sy * 0.045 * s, 0.0]),
+                                              center=self.gooseneck + [-0.35 * s, sy * 0.045 * s, -self.droop * 0.35 * s]),
                   tag=f"boom_cheek_{sy}")
             p.attach(f"boom_cheek_{sy}", "boom")
-        p.add("rope_control", tube(np.array([end + [0.03 * s, 0.03 * s, 0.02 * s], self.gooseneck + [-0.35 * s, 0.047 * s, 0.02 * s]]),
+        p.add("rope_control", tube(np.array([end + [0.03 * s, 0.03 * s, 0.02 * s], self.gooseneck + [-0.35 * s, 0.047 * s, 0.02 * s - self.droop * 0.35 * s]]),
                                    max(0.0035, 0.004 * s), 6, turn_uv=0.05), tag="outhaul")
         p.attach("outhaul", "boom_end")
         p.attach("outhaul", "boom_cheek_1")

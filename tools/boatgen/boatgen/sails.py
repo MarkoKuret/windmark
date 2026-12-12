@@ -221,12 +221,13 @@ def _main(spec, rig):
     head = np.array([rig.x_mast_aft - 0.01, 0, rig.z_head])
     if spec.get("luff"):
         head[2] = min(tack[2] + float(spec["luff"]), rig.z_top - 0.08)
-    clew = np.array([rig.x_mast_aft - rig.E, 0, rig.z_boom + 0.09])
+    clew = np.array([rig.x_mast_aft - rig.E, 0, float(rig.boom_z(rig.x_mast_aft - rig.E)) + 0.09])
     head_aft = head + [-float(v.get("head_width", 0.28)) * rig.E, 0, -0.03]
     nu, nv = 14, 26
 
     def make(roach):
-        return coons(_line(tack, clew), _curve(clew, head_aft, -roach, 0.9, 0.55), _line(head, head_aft),
+        return coons(_line(tack, clew), _curve(clew, head_aft, -roach, float(v.get("roach_power", 0.9)),
+                                                 float(v.get("roach_peak", 0.55))), _line(head, head_aft),
                      _line(tack, head), nu, nv)
     roach = _solve_bulge(make, spec["area"], 0.0, 0.3 * rig.E)
     return Sail(spec["id"], make(roach), {"tack": (0, 0), "clew": (0, nu - 1), "head": (nv - 1, 0),
@@ -311,6 +312,9 @@ def _flying(spec, cls, rig, deck):
     pf = FLYING[t]
     nu, nv = pf["grid"]
     hd = np.array([rig.x_mast + rig.chord / 2 + 0.02, 0, rig.z_top - 0.12])
+    if t.startswith("spinnaker") and rig.kite_hoist is not None:
+        # a fractional spinnaker hoist (`rig.spinnaker_hoist`): the halyard leaves the mast this far above the hounds
+        hd[2] = min(rig.z_hounds + rig.kite_hoist, rig.z_top - 0.12)
     if spec.get("luff"):
         hd = tk + normalize(hd - tk) * float(spec["luff"])
     dl = hd - tk

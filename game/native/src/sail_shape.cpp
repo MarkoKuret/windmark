@@ -247,6 +247,12 @@ bool SailShape::configure(const PackedVector3Array& rest, int64_t rows, int64_t 
   turn_set_ = false;
   turn_prev_ = 0.0f;
   side_prev_ = 1.0f;
+  swap_time_ = getf(p, "swap_time", 2.4f);
+  sym_pole_ = kind_ == SYM && mode_ == POLE;
+  role_ = 0.0f;
+  flip_ = false;
+  swap_ = 1.0f;
+  pole_side_ = 0.0f;
 
   const Vector3* r = rest.ptr();
   tack_ = r[0];
@@ -527,10 +533,81 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
     tl_set_ = true;
   }
   const float shiver = clampf(static_cast<float>(luff_shiver), 0.0f, 1.0f);
-  if (loft_) {
-    update_loft(phase, static_cast<float>(progress), beta, gamma, shiver, awa, aws);
+  const float prog = static_cast<float>(progress);
+  if (!sym_pole_) {
+    layers(place(phase, prog, beta, gamma, shiver, awa, aws));
     return;
   }
+  // §7.3 "Gybing a kite on a pole": the kite placed afresh has its luff column on the pole; when the pole changes
+  // sides the corners swap roles and the cloth is blended from its old role to its new one about the mast
+  const float sg = gamma > 0.0f ? 1.0f : (gamma < 0.0f ? -1.0f : 0.0f);
+  if (role_ == 0.0f || turn_step_ <= 0.0f || phase == 0) {
+    if (sg != 0.0f)
+      role_ = sg;
+    else if (role_ == 0.0f)
+      role_ = 1.0f;
+    flip_ = false;
+    swap_ = 1.0f;
+  } else if (sg != 0.0f && sg != role_) {
+    role_ = sg;
+    flip_ = !flip_;
+    if (swap_ >= 1.0f) {  // the old role keeps its turn and belly side, the new one starts as their mirror
+      turn_prev_o_ = turn_prev_;
+      side_prev_o_ = side_prev_;
+      turn_prev_ = -turn_prev_;
+      side_prev_ = -side_prev_;
+    } else {  // a gybe back during a swap: it goes back from where it is
+      swap_roles();
+    }
+    swap_ = 1.0f - swap_;
+  }
+  if (swap_ < 1.0f) swap_ = std::min(1.0f, swap_ + turn_step_ / std::max(swap_time_, 1e-3f));
+  if (swap_ < 1.0f) {
+    swap_roles();  // the old role as it would be set now, its pole and its angle on the old side
+    pole_side_ = -role_;
+    place(phase, prog, -beta, -gamma, shiver, awa, aws);
+    swap_roles();
+    if (!flip_) reverse();
+    mid_o_ = mid_;
+  }
+  pole_side_ = role_;
+  Vector3 np = place(phase, prog, beta, gamma, shiver, awa, aws);
+  if (flip_) {
+    reverse();
+    np = -np;
+  }
+  if (swap_ < 1.0f) {
+    const float s = smooth01(swap_);
+    for (int k = 0; k < n_; ++k) mid_[k] = cyl(mid_o_[k], mid_[k], s);
+    clew0_ = mid_[clew_index()];
+    tack0_ = mid_[tack_index()];
+  }
+  layers(np);
+}
+
+void SailShape::swap_roles() {
+  std::swap(turn_prev_, turn_prev_o_);
+  std::swap(side_prev_, side_prev_o_);
+}
+
+void SailShape::reverse() {
+  for (int i = 0; i < rows_; ++i) std::reverse(mid_.begin() + i * cols_, mid_.begin() + (i + 1) * cols_);
+}
+
+Vector3 SailShape::cyl(const Vector3& a, const Vector3& b, float s) const {
+  const Vector3 da = a - mast_step_, db = b - mast_step_;
+  const float za = da.dot(mast_axis_), zb = db.dot(mast_axis_);
+  const Vector3 ha = da - mast_axis_ * za, hb = db - mast_axis_ * zb;
+  const float ra = ha.length(), rb = hb.length();
+  if (ra < 1e-6f || rb < 1e-6f) return a + (b - a) * s;
+  const float ang = std::atan2(mast_axis_.dot(ha.cross(hb)), ha.dot(hb));
+  const Vector3 h = Basis(mast_axis_, ang * s).xform(ha) * ((ra + (rb - ra) * s) / ra);
+  return mast_step_ + mast_axis_ * (za + (zb - za) * s) + h;
+}
+
+Vector3 SailShape::place(int64_t phase, float progress, float beta, float gamma, float shiver, float awa,
+                         float aws) {
+  if (loft_) return update_loft(phase, progress, beta, gamma, shiver, awa, aws);
   const float amp = flutter_amp_ * sa_;
 
   // §7: the swing S, then the rotation about the (swung) luff or the boom axis
@@ -602,9 +679,9 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
   float p = 1.0f;
   if (!up_shape) {
     if (phase == 2)
-      p = static_cast<float>(progress);
+      p = progress;
     else if (phase == 5)
-      p = kind_ == HEADSAIL ? 1.0f - static_cast<float>(progress) : static_cast<float>(progress);
+      p = kind_ == HEADSAIL ? 1.0f - progress : progress;
     else
       p = 0.0f;
     p = clampf(p, 0.0f, 1.0f);
@@ -661,17 +738,18 @@ void SailShape::update(int64_t phase, double progress, double beta_in, double ga
     }
   }
   clew0_ = mid_[cols_ - 1];
+  tack0_ = mid_[0];
   if (fa_ > 0.0f && (forward_ != 0.0f || tack_rise_ != 0.0f)) shift();
   if (has_stay_ && fa_ > 0.0f) stay();
   if (clearing) push(awa, hd);
-  layers(np);
+  return np;
 }
 
 // §6.5 a lofted kite: the measured shapes blended by the AWA, scaled by the fill, the belly on the side the wind
 // blows it to, then placed whole: turned about its luff by the core's sheet angle (and the trim), and further out
 // only as far as the main, the jib and the mast need. No local bending.
-void SailShape::update_loft(int64_t phase, float progress, float beta, float gamma, float shiver, float awa,
-                            float aws) {
+Vector3 SailShape::update_loft(int64_t phase, float progress, float beta, float gamma, float shiver, float awa,
+                               float aws) {
   Transform3D s_t;
   float ge = 0.0f;
   if (mode_ == SPRIT) {
@@ -797,7 +875,8 @@ void SailShape::update_loft(int64_t phase, float progress, float beta, float gam
     fa_ = 1.0f - std::pow(p, 0.3f);
   }
   clew0_ = mid_[cols_ - 1];
-  layers(xr.basis.xform(nh_));
+  tack0_ = mid_[0];
+  return xr.basis.xform(nh_);
 }
 
 void SailShape::loft_clear(const std::vector<Vector3>& pts, const Vector3& hd, const Vector3& lee,
@@ -1065,10 +1144,13 @@ void SailShape::sections(const Transform3D& s_t, const Vector3& piv, const Vecto
   const Vector3 cl = xr.xform(tack_ + ah_ * lc.x + lh_ * lc.y + nh_ * lc.z);
   const float sk = sgn((cl - mast_step_).dot(port_));
   const Vector3 bow = fwd_ + port_ * (0.3f * sk);
-  secs_.resize(obs_.size());
+  secs_.clear();
   for (size_t o = 0; o < obs_.size(); ++o) {
     const SailShape* s = obs_[o].ptr();
-    Section& sc = secs_[o];
+    // §7.3 a kite on a pole: a sail on the pole's side of the mast is not its obstacle (the main following a gybe)
+    if (pole_side_ != 0.0f && (s->mid_[s->cols_ - 1] - mast_step_).dot(port_) * pole_side_ > 0.0f) continue;
+    secs_.emplace_back();
+    Section& sc = secs_.back();
     sc.s = s;
     sc.z.assign(s->rows_, 0.0f);
     sc.box.assign(4 * s->rows_, 0.0f);
@@ -1381,6 +1463,11 @@ void SailShape::_bind_methods() {
   ClassDB::bind_method(D_METHOD("working_lead", "beta"), &SailShape::working_lead);
   ClassDB::bind_method(D_METHOD("sheet_weight"), &SailShape::sheet_weight);
   ClassDB::bind_method(D_METHOD("sheet_clew"), &SailShape::sheet_clew);
+  ClassDB::bind_method(D_METHOD("sheet_tack"), &SailShape::sheet_tack);
+  ClassDB::bind_method(D_METHOD("clew_index"), &SailShape::clew_index);
+  ClassDB::bind_method(D_METHOD("tack_index"), &SailShape::tack_index);
+  ClassDB::bind_method(D_METHOD("get_flip"), &SailShape::get_flip);
+  ClassDB::bind_method(D_METHOD("get_swap"), &SailShape::get_swap);
   ClassDB::bind_method(D_METHOD("update", "phase", "progress", "beta", "gamma", "luff_shiver", "awa", "aws"),
                        &SailShape::update);
   ClassDB::bind_method(D_METHOD("get_phase"), &SailShape::get_phase);

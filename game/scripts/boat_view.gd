@@ -81,6 +81,19 @@ class SailPart:
 	## the newer snapshot's phase and the interpolated luff shiver drawn this frame (the sheets, §11.3)
 	var phase := 0
 	var shiver := 0.0
+	## §7.3 "Gybing a kite on a pole", the fold of a symmetric kite's angles: the side it is drawn set on (0: not
+	## placed yet), whether a gybe is under way, and of that gybe the swings still to make at its start (pole, kite),
+	## the core's deficits then, the progress of each and the targets followed (magnitudes, rad)
+	var fold_side := 0.0
+	var fold_on := false
+	var fold_dg := 0.0
+	var fold_db := 0.0
+	var fold_g0 := 0.0
+	var fold_b0 := 0.0
+	var fold_qg := 0.0
+	var fold_qb := 0.0
+	var fold_pt := 0.0
+	var fold_bt := 0.0
 
 	## the rest mid-surface in grid order (model axes), and the look and the kite set parameters (§4, §4.1) the
 	## shape was configured with (the class file's over the sidecar's); a kite's tack rise in m (§4.1)
@@ -94,7 +107,15 @@ class SailPart:
 
 	## the placed clew (mid-surface, model axes)
 	func clew() -> Vector3:
-		return shape.mid()[cols - 1] if shape != null else Vector3.ZERO
+		return shape.mid()[clew_index()] if shape != null else Vector3.ZERO
+
+	## the grid columns of the clew and the tack on the foot: the last and the first, exchanged on a symmetric kite
+	## that flies with its other edge on the pole (sail_visuals.md §7.3)
+	func clew_index() -> int:
+		return int(shape.clew_index()) if shape != null and shape.has_method("clew_index") else cols - 1
+
+	func tack_index() -> int:
+		return int(shape.tack_index()) if shape != null and shape.has_method("tack_index") else 0
 
 
 var info: SimSource.ClassInfo
@@ -144,6 +165,19 @@ const POLE_STOW_HEEL := 0.06
 const POLE_STOW_HEEL_SIDE := 0.42
 const POLE_STOW_END := 0.05
 const POLE_STOW_SIDE := 0.2
+## §7.3 "Gybing a kite on a pole": the swap's progress drawn last (1: none under way); the pole's bearing goes across
+## over POLE_SWING of it and is dipped in full between POLE_DIP and 1 - POLE_DIP, its end then POLE_DIP_IN of the
+## foretriangle base inside the forestay's tack fitting and POLE_DIP_UP·s above it
+var _pole_swap := 1.0
+const POLE_SWING := Vector2(0.15, 0.85)
+const POLE_DIP := 0.3
+const POLE_DIP_IN := 0.07
+const POLE_DIP_UP := 0.25
+## §7.3 the fold: the targets followed at most this fast (rad/s), the smallest drawn angle off the centreline (rad),
+## the progress under which a gybe is over
+const FOLD_SLEW := 1.0
+const FOLD_MIN := 0.0174533
+const FOLD_END := 0.001
 var _mast_step := Vector3.ZERO
 var _mast_head := Vector3.ZERO
 ## the forestay, tack fitting and hounds (model axes), for a flying sail on a pole (sail_visuals.md §7.4)
@@ -898,7 +932,15 @@ func _shape_params(sp: SailPart, look: Dictionary, furling: bool) -> Dictionary:
 		if _has_stay:  # §7.4 a kite on a pole, §6.5 every lofted kite: ahead of the forestay
 			p["forestay_tack"] = _stay0
 			p["hounds"] = _stay1
+		if kind == SailShapeRef.Kind.SYM and sp.mode == Mode.POLE:  # §7.3 the corners' swap in a gybe
+			p["swap_time"] = swap_time(loa)
 	return p
+
+
+## sail_visuals.md §7.3 "Gybing a kite on a pole": the time the corners of a symmetric kite take to swap roles and
+## the pole to be carried across, s.
+static func swap_time(loa: float) -> float:
+	return 2.4 * sqrt(maxf(loa, 1.0) / 12.0)
 
 
 ## sail_visuals.md §6.5: a kite's lofted shapes from the sidecar's `loft` block, {"awa": PackedFloat32Array,
@@ -978,9 +1020,10 @@ func _stow_map(rig: Dictionary) -> Transform3D:
 	return Transform3D(q, Frames.body_to_model(heel) - q * p0)
 
 
-## §7.3 the drawn pole: the stowed pose blended into the flying one at angle gamma by the deploy weight d.
+## §7.3 the drawn pole: the stowed pose blended into the flying one at angle gamma (the pole on its way across in a
+## gybe) by the deploy weight d.
 func _pole_drawn(gamma: float, d: float) -> Transform3D:
-	var fly := _pole_xf(gamma)
+	var fly := _pole_swap_xf(gamma, _pole_swap) if _pole_swap < 1.0 else _pole_xf(gamma)
 	if d >= 1.0:
 		return fly
 	var stowed := _pole_stow * _pole_rest
@@ -1008,6 +1051,83 @@ func _pole_xf(gamma: float) -> Transform3D:
 	if _pole_tilt != 0.0 and _pole_tilt_axis != Vector3.ZERO:
 		t = t * Transform3D(Basis(_pole_tilt_axis, _pole_tilt), Vector3.ZERO)
 	return t
+
+
+## §7.3 "Gybing a kite on a pole": the pole on its way from the old corner (at -gamma) to the new one (at gamma) at
+## the swap's progress w, a dip-pole gybe: its heel raised up the mast and its end dipped inside the forestay while
+## its bearing passes the bow.
+func _pole_swap_xf(gamma: float, w: float) -> Transform3D:
+	var a := Frames.smoothstep01((w - POLE_SWING.x) / (POLE_SWING.y - POLE_SWING.x))
+	var d := Frames.smoothstep01(w / POLE_DIP) * (1.0 - Frames.smoothstep01((w - (1.0 - POLE_DIP)) / POLE_DIP))
+	var dip := pole_dip()
+	var t := Transform3D(Basis.IDENTITY, _pole_axis * (dip.x * d)) * _pole_rest \
+			* Transform3D(Basis(_pole_axis, lerpf(-gamma, gamma, a)), Vector3.ZERO)
+	var tilt := lerpf(_pole_tilt, -dip.y, d)
+	if tilt != 0.0 and _pole_tilt_axis != Vector3.ZERO:
+		t = t * Transform3D(Basis(_pole_tilt_axis, tilt), Vector3.ZERO)
+	return t
+
+
+## §7.3 the dipped pole: (how far its heel is raised up the mast, m; how far its end is tilted down, rad), so its
+## end lies POLE_DIP_IN of the foretriangle base inside the forestay's tack fitting and POLE_DIP_UP·s above it.
+func pole_dip() -> Vector2:
+	if not _has_stay or _pole_len <= 1e-3:
+		return Vector2.ZERO
+	var s := pow(maxf(info.loa, 1.0) / 12.0, 0.6)
+	var dm := _stay0 - _mast_step
+	var rho := (1.0 - POLE_DIP_IN) * (dm - _mast_axis * dm.dot(_mast_axis)).length()
+	var v := sqrt(maxf(_pole_len * _pole_len - rho * rho, 0.0))  # the end below the heel for that reach
+	var drop := (_pole_rest.origin - _stay0).dot(_pole_axis) - POLE_DIP_UP * s  # the heel above the dipped end now
+	return Vector2(maxf(0.0, v - drop), asin(clampf(maxf(v, drop) / _pole_len, 0.0, 1.0)))
+
+
+## §7.3 "Gybing a kite on a pole", the fold: the angles a symmetric kite on a pole is drawn at, (beta, gamma), from
+## the core's (its trim state, which goes across the centreline in a gybe) and its targets (0: not given). The kite
+## keeps to the side it is set on: in the update the pole's target changes sides the drawn angles are mirrored (the
+## corners swap roles, SailShape), and the swing the core still has to make is added to its angles, fading with
+## its own progress, so the kite is drawn set on the new gybe and takes up the core's angles as they arrive.
+func _fold(sp: SailPart, beta: float, gamma: float, beta_t: float, pole_t: float, phase: int, dt: float) -> Vector2:
+	var has_t := pole_t != 0.0 and beta_t != 0.0
+	var side_t := signf(pole_t) if has_t else signf(gamma)
+	if side_t == 0.0:
+		side_t = sp.fold_side if sp.fold_side != 0.0 else 1.0
+	var fresh := sp.fold_side == 0.0 or not turn_rate_limit or phase == SimSource.Phase.DOWN
+	if fresh or side_t != sp.fold_side:
+		var g_old := sp.fold_side * sp.gamma
+		var b_old := sp.fold_side * sp.beta
+		sp.fold_side = side_t
+		sp.fold_on = false
+		if has_t and (not fresh or signf(gamma) != side_t):
+			sp.fold_pt = absf(pole_t)
+			sp.fold_bt = absf(beta_t)
+			if fresh:  # placed while the core is in mid-swing: set at its targets
+				g_old = sp.fold_pt
+				b_old = sp.fold_bt
+			sp.fold_g0 = sp.fold_pt - side_t * gamma
+			sp.fold_b0 = sp.fold_bt - side_t * beta
+			sp.fold_dg = g_old - side_t * gamma
+			sp.fold_db = b_old - side_t * beta
+			sp.fold_qg = 1.0
+			sp.fold_qb = 1.0
+			sp.fold_on = true
+	var s := sp.fold_side
+	if sp.fold_on:
+		if has_t and signf(pole_t) == s:
+			var lim := FOLD_SLEW * dt
+			sp.fold_pt += clampf(absf(pole_t) - sp.fold_pt, -lim, lim)
+			sp.fold_bt += clampf(absf(beta_t) - sp.fold_bt, -lim, lim)
+		var qg := clampf((sp.fold_pt - s * gamma) / sp.fold_g0, 0.0, 1.0) if sp.fold_g0 > 1e-4 else 0.0
+		var qb := clampf((sp.fold_bt - s * beta) / sp.fold_b0, 0.0, 1.0) if sp.fold_b0 > 1e-4 else 0.0
+		sp.fold_qg = minf(sp.fold_qg, qg)
+		sp.fold_qb = minf(sp.fold_qb, qb)
+		if sp.fold_qg < FOLD_END and sp.fold_qb < FOLD_END:
+			sp.fold_on = false
+		else:
+			return Vector2(s * maxf(s * beta + sp.fold_qb * sp.fold_db, FOLD_MIN),
+				s * maxf(s * gamma + sp.fold_qg * sp.fold_dg, FOLD_MIN))
+	if not has_t:
+		return Vector2(s * absf(beta), gamma)
+	return Vector2(s * maxf(s * beta, FOLD_MIN), s * maxf(s * gamma, FOLD_MIN))
 
 
 ## sail_visuals.md §7.4: the sails that keep clear of the others (spinnakers and the code zero).
@@ -1080,8 +1200,15 @@ func apply_sails(prev: SimSource.SailsView, cur: SimSource.SailsView, alpha: flo
 		var s0: SimSource.SailState = s1
 		if sp.index < p0.sails.size():
 			s0 = p0.sails[sp.index]
-		sp.beta = Frames.wrap_pi(s0.beta + Frames.angle_diff(s1.beta, s0.beta) * alpha)
-		sp.gamma = Frames.wrap_pi(s0.pole + Frames.angle_diff(s1.pole, s0.pole) * alpha)
+		var cb := Frames.wrap_pi(s0.beta + Frames.angle_diff(s1.beta, s0.beta) * alpha)
+		var cg := Frames.wrap_pi(s0.pole + Frames.angle_diff(s1.pole, s0.pole) * alpha)
+		if sp.mode == Mode.POLE and sp.type == "spinnaker_sym":  # §7.3 the fold: it keeps to its side in a gybe
+			var o: SimSource.SailOutput = cur.out[sp.index] if sp.index < cur.out.size() else null
+			var f := _fold(sp, cb, cg, o.beta_t if o != null else 0.0, o.pole_t if o != null else 0.0, s1.phase, dt)
+			cb = f.x
+			cg = f.y
+		sp.beta = cb
+		sp.gamma = cg
 		var prog := lerpf(s0.progress, s1.progress, alpha) if s0.phase == s1.phase else s1.progress
 		var shiver := 0.0
 		var backed := false
@@ -1107,6 +1234,7 @@ func apply_sails(prev: SimSource.SailsView, cur: SimSource.SailsView, alpha: flo
 		elif sp.mode == Mode.POLE:
 			_pole_gamma = sp.gamma
 			_pole_deploy = pole_deploy(s1.phase, prog)
+			_pole_swap = float(sp.shape.get_swap()) if sp.shape != null and sp.shape.has_method("get_swap") else 1.0
 			_pole_tilt = 0.0
 			if sp.tack_rise_m > 0.0 and _pole_len > 1e-3 and sp.shape != null:
 				_pole_tilt = asin(clampf(sp.tack_rise_m * float(sp.shape.sheet_weight()) / _pole_len, 0.0, 1.0))
@@ -1141,7 +1269,15 @@ func _main_stopped(main: SailPart) -> float:
 	if fl == null or main.stop_span <= 0.0 or not _has_flying_lead:
 		return main.beta
 	var c := 0.042 * info.loa
-	return stop_angle(main.beta, fl.shape.sheet_clew(), fl.shape.working_lead(fl.beta), _boom_pivot, _boom_axis, main.stop_aft,
+	var from: Vector3 = fl.shape.sheet_clew()
+	var lead: Vector3 = fl.shape.working_lead(fl.beta)
+	# a symmetric kite on a pole has a taut line on either side: the one on the boom's side (the guy from the tack
+	# while the boom follows a gybe, §7.3)
+	if fl.mode == Mode.POLE and fl.type == "spinnaker_sym" and main.beta * fl.beta < 0.0 \
+			and fl.shape.has_method("sheet_tack"):
+		from = fl.shape.sheet_tack()
+		lead = fl.shape.working_lead(-fl.beta)
+	return stop_angle(main.beta, from, lead, _boom_pivot, _boom_axis, main.stop_aft,
 		main.stop_span, -main.stop_z0, main.stop_z1, c, w)
 
 

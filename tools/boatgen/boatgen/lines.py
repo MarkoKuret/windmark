@@ -36,7 +36,7 @@ def draw(hull, appendages, path, title="", px_per_m=110):
     # profile: sheer, keel line and buttocks
     d.line([P(x, z) for x, z in zip(xs, hull.zs(xs))], fill=ink, width=2)
     d.line([P(x, z) for x, z in zip(xs, hull.zk(xs))], fill=ink, width=2)
-    d.line([P(0, hull.zk(np.array([0.0]))[0]), P(0, hull.zs(np.array([0.0]))[0])], fill=ink, width=2)
+    d.line([P(0, hull.zk(np.array([0.0]))[0]), P(hull.transom_run(), hull.zs(np.array([0.0]))[0])], fill=ink, width=2)
     for yb in np.linspace(0.2, 0.8, 4) * B / 2:
         pts = []
         for x in xs[::2]:

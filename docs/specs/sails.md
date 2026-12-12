@@ -259,6 +259,11 @@ elif m > 0 and fabsf(awa) < fabsf(beta_t):
   TWA 172° in 16 kn: apparent 164°). `side` is also the side of `beta_opt`, of the trim error (§5.6) and of the
   pole target, so the sails trimmed by the lee draw as on the proper gybe at that `|awa|` (the polar is symmetric).
   It needs no state: the main's angle holds the side, so a snapshot carries it.
+- **The pole is always on the side opposite the boom.** The pole's target is `side * pole_angle` (§5.5) and the
+  boom's is `side * m`: in the rotation sense of `β` that puts the boom to leeward and a forward-pointing pole to
+  windward, whatever `side` is. Both follow the one `side` of this section, so the pole changes sides exactly when
+  the boom does: at dead aft in a gybe that is being turned through, and not at all while a boat holds her course
+  by the lee (the hysteresis above; no flip back and forth when the apparent wind wobbles through 180°).
 - A sail whose sheet is eased beyond the wind line stops at the wind line: it luffs, it cannot fly forward of it.
   A main on the traveller to windward (`m < 0`) is not eased and keeps its angle.
 - **Asymmetric spinnaker gybe**: while the sail is still on the old side, its target is pushed to ±270° on its own
@@ -282,23 +287,36 @@ else:
     if fabsf(D) < 0.0174532924f: motion = idle                     // within 1°: settled
     beta = wrap_pi(beta + sgn(D) * min(step, fabsf(D)))
 if the sail has a pole_angle table:
-    pole_t = side * pole_angle(tws, fabsf(awa))
+    pole_t = (side * pole_angle(tws, fabsf(awa))) * k_h       // the pole's target, an output (§7)
     pole_0 = pole
-    pole = pole + ((pole_t * k_h) - pole) * (DT * pole_rate)
+    pole = pole + (pole_t - pole) * (DT * pole_rate)
     if type == spinnaker_sym:                                 // the kite rides on its pole (2026-11-07)
-        o_t = wrap_pi(beta_t - pole_t * k_h) ; o = wrap_pi(beta - pole_0)          // the kite's angle off its pole
+        o_t = wrap_pi(beta_t - pole_t) ; o = wrap_pi(beta - pole_0)                // the kite's angle off its pole
         D_o = o_t - o ; step = ((fabsf(D_o) + 5°) * DT) * (rate_in, rate_out as above)
         o = o + sgn(D_o) * min(step, fabsf(D_o))
         beta = place ? beta_t : wrap_pi(pole + o)
 else:
-    pole = beta
+    pole = beta ; pole_t = beta_t
 ```
 A symmetric kite on a pole rides on it: its angle is the pole's plus its own angle off the pole, which follows its
-target at the sheeting rates. In a gybe the core turns the pole target to the other side at once and the pole
-swings across ahead of the mast at `pole_rate` (end for end), carrying the kite with it, while the kite's angle
-off the pole goes over to the new side at the sheeting rates; the drawn kite and pole move continuously. Until
-2026-11-07 the kite was re-set to its target at once while the pole swung, so the drawn kite jumped across in one
-tick.
+target at the sheeting rates. Until 2026-11-07 the kite was re-set to its target at once while the pole eased
+across, so the drawn kite jumped across in one tick.
+
+**Gybing a symmetric kite on its pole** (2026-12-11, owner: "spinnaker in gybing does weird inside twist which is
+impossible, like its a gennaker and this is a spinnaker, the spinnaker pole needs to change the corner its
+attached to"). A symmetric spinnaker does not go round the bow. It keeps flying ahead of the boat while she turns
+under it; the pole is taken off the old windward corner and set on the other corner, which becomes the new tack
+(the old tack becomes the clew), and the crew then trims the pole and the sheets on the new gybe. The numbers above
+are unchanged by this: in a gybe the pole target turns to the other side at once, `pole` goes across at `pole_rate`
+and `beta` with it (the kite's angle off the pole at the sheeting rates), neither jumps, and both pass through the
+centreline. What they mean in a gybe is the **trim state** of the kite, not the path of its cloth: how far the crew
+has got with setting the pole and the sheets on the new gybe, measured on the new side. The trim error of §5.6
+read from it is the drive a kite gybe loses while that work is done (the crew rates of §2, the costs of `boat.md`
+§7.3: unchanged, to the bit). The cloth and the pole themselves are drawn by `sail_visuals.md` §7.3 ("Gybing a
+kite on a pole"): from `pole_t` and `beta_t` it knows the gybe in the tick `side` changes, swaps the corners'
+roles, carries the pole across in a couple of seconds and draws the kite set on the new gybe while `pole` and
+`beta` are still on their way, taking them up again as they arrive. An asymmetric spinnaker is not concerned (§5.4:
+round the bow), nor is a sail without a pole table.
 The motion is fast for big corrections and slows as the sail nears its target (a first-order approach plus a
 5° floor so it does arrive), so a tack swings the headsail across in 1–2 s and trim corrections settle smoothly.
 `motion` drives crew and winch animation and sounds.
@@ -313,7 +331,7 @@ it is the drawn sail's again, and the drive comes back as the sail is sheeted in
 For a sail on the leeward side `eps = |β| − |β_opt|`: **positive = eased beyond the optimum** (toward luffing),
 **negative = sheeted in beyond it** (toward stall). The driving sail's `eps` (`boat.md` §5.4) enters the trim
 tables. A sail swinging across in a tack or gybe has a large error for a moment, which is the drive lost in the
-manoeuvre. At reset (`boat.md` §6.6) `beta = beta_t`, `pole = pole_t · k_h`, so boats start trimmed.
+manoeuvre. At reset (`boat.md` §6.6) `beta = beta_t`, `pole = pole_t`, so boats start trimmed.
 
 ## 6. Performance tables per config
 
@@ -462,6 +480,7 @@ Per sail, each tick:
 | `phase`, `progress` | hoist/drop state for the hoisting animation (halyard or furler; see the renderer spec) |
 | `beta`, `pole` | sail and boom/pole angles (renderers interpolate them between ticks with `angle_lerp`) |
 | `beta_t` | optional: the target angle of the sail motion (§5.4); `fabsf(beta_t − beta)` tells winch and crew sounds how much trimming is still to come |
+| `pole_t` | the target angle of the pole (§5.5; `beta_t` for a sail without a pole table). Its sign is the side the pole belongs on this tick, so with `beta_t` it tells the renderer a symmetric kite's gybe in the tick it starts (`sail_visuals.md` §7.3) |
 | `k_h` | how filled a hoisting sail is (§5.4) |
 | `motion` | idle / sheeting / easing (winch and crew animation, sheet sounds) |
 | `trim_error` | `eps` (HUD trim indicator) |
@@ -501,3 +520,8 @@ it. A hoisted spinnaker shivers at least its flogging share beyond its usable an
 9. By the lee (§5.4, `test_manoeuvre.cpp`): every shipped class under its kite and its start front sail, 8, 12 and
    16 kn, placed at TWA 178° and holding that heading for 60 s while the wind swings 5° either way over 20 s: the
    main never changes sides; a gybe from 150° at the AI's 15°/s carries it across exactly once.
+10. The pole opposite the boom (§5.4, §5.5, `test_sails.cpp`): every shipped class with a pole kite (wm9, wm21), 8
+    and 16 kn. Settled on either gybe, and every tick of the by-the-lee hold of test 9, `pole_t` and the main's
+    `beta_t` have the same sign (the pole to windward, the boom to leeward) and `pole_t` never changes sign; through
+    a gybe from 150° at 15°/s `pole_t` changes sign exactly once, in the tick the main's target does, and `pole` and
+    `beta` follow without a step over 6° a tick (the trim state of §5.5), ending within 1° of their targets.

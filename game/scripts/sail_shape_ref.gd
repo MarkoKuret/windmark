@@ -11,11 +11,14 @@ extends RefCounted
 ##                                             luff to leech) and the look and rig numbers (keys below)
 ##   advance(dt, aws, awa, backed)             every frame, drawn or not: flutter phase, backed factor, twist side
 ##   update(phase, progress, beta, gamma, luff_shiver, awa, aws)   the shape, its placement and both layers
+##                                             (a symmetric kite on a pole: its corners swap roles when gamma
+##                                             changes sides, §7.3 "Gybing a kite on a pole")
 ##   attach_mesh(rid) / write_mesh()           the grid-order mesh (sail_visuals.md §3.1, §11) and its update
 ##
 ## params: kind (Kind), mode (Mode), furling, fill_gain, fill_curve, flutter_amp, flutter_rate, flutter_rate_max,
 ## twist_top, camber, tack_line_max, furl_radius, boom_pivot, boom_axis, mast_step, mast_axis, fwd, port, up, phi,
-## clearance, mast_head (§7.4; set_obstacles(sails) before each update of a flying sail); a lofted kite (§6.5):
+## clearance, mast_head (§7.4; set_obstacles(sails) before each update of a flying sail), swap_time (§7.3, s: the
+## time a symmetric kite on a pole takes to swap its corners' roles in a gybe); a lofted kite (§6.5):
 ## model "loft", loft_awa (the measured AWAs, rad, rising), loft_shapes (per AWA every vertex's local position in
 ## grid order, concatenated), loft_depth, loft_trim.
 
@@ -115,6 +118,21 @@ var _turn_set := false
 var _turn_step := 0.0
 var _turn_prev := 0.0
 var _side_prev := 1.0
+## §7.3 "Gybing a kite on a pole" (a symmetric kite on a pole): the time its corners take to swap roles (s); the
+## side of the pole at the last update (sgn gamma; 0: not placed yet); whether the last column is the edge on the
+## pole; the swap's progress (1: none under way); the pole's side of the placement being made (its obstacles, §7.4;
+## 0: not such a kite); the other role's turn and belly side (§6.5) and placement during a swap; the pole's corner
+## as placed (§7.6)
+var swap_time := 2.4
+var _sym_pole := false
+var _role := 0.0
+var _flip := false
+var _swap := 1.0
+var _pole_side := 0.0
+var _turn_prev_o := 0.0
+var _side_prev_o := 1.0
+var _mid_o := PackedVector3Array()
+var _tack0 := Vector3.ZERO
 var fwd := Vector3(0, 0, 1)
 var port := Vector3(1, 0, 0)
 var up := Vector3(0, 1, 0)
@@ -306,6 +324,12 @@ func configure(rest_mid: PackedVector3Array, r: int, c: int, p: Dictionary) -> b
 	_turn_set = false
 	_turn_prev = 0.0
 	_side_prev = 1.0
+	swap_time = float(p.get("swap_time", 2.4))
+	_sym_pole = kind == Kind.SYM and mode == Mode.POLE
+	_role = 0.0
+	_flip = false
+	_swap = 1.0
+	_pole_side = 0.0
 	tack = rest_mid[0]
 	head = rest_mid[(rows - 1) * cols]
 	lh = (head - tack).normalized()
@@ -542,9 +566,120 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 		tl = -Frames.sgn(awa)
 		_tl_set = true
 	var shiver := clampf(luff_shiver, 0.0, 1.0)
-	if loft:
-		_update_loft(phase, progress, beta, gamma, shiver, awa, aws)
+	if not _sym_pole:
+		_layers(_place(phase, progress, beta, gamma, shiver, awa, aws))
 		return
+	# §7.3 "Gybing a kite on a pole": the kite placed afresh has its luff column on the pole; when the pole changes
+	# sides the corners swap roles and the cloth is blended from its old role to its new one about the mast
+	var sg := signf(gamma)
+	if _role == 0.0 or _turn_step <= 0.0 or phase == 0:
+		if sg != 0.0:
+			_role = sg
+		elif _role == 0.0:
+			_role = 1.0
+		_flip = false
+		_swap = 1.0
+	elif sg != 0.0 and sg != _role:
+		_role = sg
+		_flip = not _flip
+		if _swap >= 1.0:  # the old role keeps its turn and belly side, the new one starts as their mirror
+			_turn_prev_o = _turn_prev
+			_side_prev_o = _side_prev
+			_turn_prev = -_turn_prev
+			_side_prev = -_side_prev
+		else:  # a gybe back during a swap: it goes back from where it is
+			_swap_roles()
+		_swap = 1.0 - _swap
+	if _swap < 1.0:
+		_swap = minf(1.0, _swap + _turn_step / maxf(swap_time, 1e-3))
+	var np: Vector3
+	if _swap < 1.0:
+		_swap_roles()  # the old role as it would be set now, its pole and its angle on the old side
+		_pole_side = -_role
+		_place(phase, progress, -beta, -gamma, shiver, awa, aws)
+		_swap_roles()
+		if not _flip:
+			_reverse()
+		_mid_o = _mid.duplicate()
+	_pole_side = _role
+	np = _place(phase, progress, beta, gamma, shiver, awa, aws)
+	if _flip:
+		_reverse()
+		np = -np
+	if _swap < 1.0:
+		var s := Frames.smoothstep01(_swap)
+		for k in n:
+			_mid[k] = _cyl(_mid_o[k], _mid[k], s)
+		_clew0 = _mid[clew_index()]
+		_tack0 = _mid[tack_index()]
+	_layers(np)
+
+
+## §7.3 the two roles' turn and belly side (§6.5) exchanged
+func _swap_roles() -> void:
+	var t := _turn_prev
+	_turn_prev = _turn_prev_o
+	_turn_prev_o = t
+	var sd := _side_prev
+	_side_prev = _side_prev_o
+	_side_prev_o = sd
+
+
+## §7.3 every row's columns reversed: the grid index stays with the cloth when the last column is on the pole
+func _reverse() -> void:
+	@warning_ignore("integer_division")
+	var half := cols / 2
+	for i in rows:
+		for j in half:
+			var a := i * cols + j
+			var b := i * cols + cols - 1 - j
+			var q := _mid[a]
+			_mid[a] = _mid[b]
+			_mid[b] = q
+
+
+## §7.3 a point between a and b about the mast axis: the distance from the axis and the height along it by lerp, the
+## bearing about it the shorter way (a point on the axis: lerp)
+func _cyl(a: Vector3, b: Vector3, s: float) -> Vector3:
+	var da := a - mast_step
+	var db := b - mast_step
+	var za := da.dot(mast_axis)
+	var zb := db.dot(mast_axis)
+	var ha := da - mast_axis * za
+	var hb := db - mast_axis * zb
+	var ra := ha.length()
+	var rb := hb.length()
+	if ra < 1e-6 or rb < 1e-6:
+		return a + (b - a) * s
+	var ang := atan2(mast_axis.dot(ha.cross(hb)), ha.dot(hb))
+	var h := Basis(mast_axis, ang * s) * ha * ((ra + (rb - ra) * s) / ra)
+	return mast_step + mast_axis * (za + (zb - za) * s) + h
+
+
+## §7.3 the grid columns of the free corner (the clew) and of the pole's corner (the tack) on the foot
+func clew_index() -> int:
+	return 0 if _flip else cols - 1
+
+
+func tack_index() -> int:
+	return cols - 1 if _flip else 0
+
+
+## §7.3 whether the last column is the edge on the pole, and the swap's progress (1: none under way)
+func get_flip() -> bool:
+	return _flip
+
+
+func get_swap() -> float:
+	return _swap
+
+
+## §6 to §8 the shape and its placement at beta and gamma (the luff column on the pole); returns the placed port
+## normal of the rest plane (the layers' fallback normal).
+func _place(phase: int, progress: float, beta: float, gamma: float, shiver: float, awa: float,
+		aws: float) -> Vector3:
+	if loft:
+		return _update_loft(phase, progress, beta, gamma, shiver, awa, aws)
 	var amp := flutter_amp * sa
 	# §7: the swing S and the rotation about the (swung) luff or the boom axis
 	var s_t := Transform3D.IDENTITY
@@ -664,20 +799,21 @@ func update(phase: int, progress: float, beta: float, gamma: float, luff_shiver:
 		elif phase == 5:
 			_fa = 1.0 - pow(p, 0.3)
 	_clew0 = _mid[cols - 1]
+	_tack0 = _mid[0]
 	if _fa > 0.0 and (forward != 0.0 or tack_rise != 0.0):
 		_shift()
 	if has_stay and _fa > 0.0:
 		_stay()
 	if clearing:
 		_push(awa, hd)
-	_layers(np)
+	return np
 
 
 ## §6.5 a lofted kite: the measured shapes blended by the AWA, scaled by the fill, the belly on the side the wind
 ## blows it to, then placed whole: turned about its luff by the core's sheet angle (and the trim), and further out
 ## only as far as the main, the jib and the mast need. No local bending.
 func _update_loft(phase: int, progress: float, beta: float, gamma: float, shiver: float, awa: float,
-		aws: float) -> void:
+		aws: float) -> Vector3:
 	var s_t := Transform3D.IDENTITY
 	var ge := 0.0
 	if mode == Mode.SPRIT:
@@ -795,7 +931,8 @@ func _update_loft(phase: int, progress: float, beta: float, gamma: float, shiver
 	elif phase == 5:
 		_fa = 1.0 - pow(p, 0.3)
 	_clew0 = _mid[cols - 1]
-	_layers(xr.basis * nh)
+	_tack0 = _mid[0]
+	return xr.basis * nh
 
 
 ## §6.5 the clearance over its margin of each placed point `idx` (the obstacles' sections and the mast; INF when
@@ -1083,6 +1220,11 @@ func sheet_clew() -> Vector3:
 	return _clew0
 
 
+## §7.6 the pole's corner (the tack) the guy leaves from, as placed
+func sheet_tack() -> Vector3:
+	return _tack0
+
+
 ## §7.4: the other sails this (flying) sail keeps clear of, as last placed; set before each update.
 func set_obstacles(obstacles: Array) -> void:
 	_obs = []
@@ -1106,6 +1248,9 @@ func _sections(s_t: Transform3D, piv: Vector3, ax: Vector3, base: float) -> void
 	_secs = []
 	for o in _obs:
 		var sh: SailShapeRef = o
+		# §7.3 a kite on a pole: a sail on the pole's side of the mast is not its obstacle (the main following a gybe)
+		if _pole_side != 0.0 and (sh._mid[sh.cols - 1] - mast_step).dot(port) * _pole_side > 0.0:
+			continue
 		var z := PackedFloat32Array()
 		z.resize(sh.rows)
 		var box := PackedFloat32Array()

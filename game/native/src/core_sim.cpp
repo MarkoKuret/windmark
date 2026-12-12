@@ -799,7 +799,7 @@ PackedFloat32Array CoreSim::sail(int64_t boat, int64_t sail) const {
   if (boat_ok(boat)) ok(wm_world_sail(world_, i32(boat), i32(sail), &s));
   PackedFloat32Array a;
   for (float v : {static_cast<float>(s.phase), s.progress, s.beta, s.pole, s.k_h, s.m_opt, s.beta_opt, s.beta_t,
-                  s.trim_error, s.luff_shiver, static_cast<float>(s.motion), static_cast<float>(s.backed)})
+                  s.trim_error, s.luff_shiver, static_cast<float>(s.motion), static_cast<float>(s.backed), s.pole_t})
     a.append(v);
   return a;
 }

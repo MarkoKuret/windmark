@@ -113,6 +113,7 @@ own stock on the centreline above the blades (or the wheel). `y` and `cant` are 
 | `fractional` | | – | forestay height / mast height above the sheer; 1 = masthead [0.8] |
 | `bowsprit` | | m | bowsprit (tack point) length forward of the stem, 0 = none [0] |
 | `pole` | | m | spinnaker pole length (symmetric spinnakers) [0] |
+| `spinnaker_hoist` | | m | height of the spinnaker halyard above the forestay's hounds: a fractional hoist, as a rule that ties the halyard to `I` asks (the 12 Metre: wm21) [absent: at the masthead] |
 | `rig_mass` | | kg | mass of mast, boom and rigging (part of `displacement`) [estimate] |
 
 ### 3.5 `sails`
@@ -957,6 +958,7 @@ spinnaker types), each `{ "cloth", "color", "fibre", "number", "design", "colors
 | `panels` | | the cloth panels alternate `color`, `colors[0]`, `colors[1]` (as many as given) |
 | `diagonal` | `luff` (0.25), `leech` (0.75), `band` (0.25 m) | `colors[0]` above the line from the luff at height `luff` to the leech at height `leech`, a band of `colors[1]` along the line |
 | `gores` | `count` (9) | gores radiating from the head, alternating `color`, `colors[0]`, `colors[1]` |
+| `leech` | `width` (0.3), `count` (4), `fan` (0.4) | stripes along the leech in `colors[0]`, the rest of the sail plain: `count` stripes with the cloth colour between them, following the leech and filling the aft `width` of the foot's length from it; within `fan` of the leech's length of the clew they close on the clew like its radial panels (0: parallel all the way) (the Kevlar leech panels of a 1980s laminate sail, wm21) |
 
 **Numbers and insignia** (racing rules Appendix G): see `sail_visuals.md` §11.2 for where they go. The insignia
 is part of the baked main; the nation letters and the sail number are per boat. The topsides show the boat name aft

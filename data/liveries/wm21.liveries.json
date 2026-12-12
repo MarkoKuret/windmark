@@ -3,10 +3,12 @@
   "class": "wm21",
   "insignia": {"text": "W21"},
   "sails": {
-    "main": {"cloth": "dacron", "color": "#e3e0d4", "number": "#13261d"},
-    "headsail": {"cloth": "dacron", "color": "#e3e0d4", "number": "#13261d"},
-    "spinnaker": {"cloth": "nylon", "color": "#e3e0d4", "design": "bands", "stops": [0.3, 0.62], "number": "#13261d",
-      "colors": ["#1f4a35", "#a8231f"]}
+    "main": {"cloth": "laminate", "color": "#e3e1d9", "fibre": "#b9b5a6", "number": "#17543a", "design": "leech",
+      "width": 0.36, "count": 3, "colors": ["#c9b78e"]},
+    "headsail": {"cloth": "laminate", "color": "#e3e1d9", "fibre": "#b9b5a6", "number": "#17543a", "design": "leech",
+      "width": 0.3, "count": 3, "colors": ["#c9b78e"]},
+    "spinnaker": {"cloth": "nylon", "color": "#e6e5de", "design": "head", "radius": 0.3, "corner": 0.12,
+      "number": "#17543a", "colors": ["#1f7a4c", "#e0b63c"]}
   },
   "ropes": {
     "mainsheet": {"color": "#c9bfa4", "fleck": "#2d3548"},
@@ -20,19 +22,18 @@
   },
   "liveries": [
     {
-      "id": "green",
-      "name": "Racing green and cream",
+      "id": "white",
+      "name": "White, green and gold",
       "hull": {
-        "topsides": "#173a2a",
-        "text": "#ddd6bf",
-        "boot_stripe": "#d8d1bb",
-        "antifouling": "#1a1d22",
-        "keel": "#1a1d22",
-        "graphic": {"type": "stripes", "colors": ["#c2a14f"], "depth": [0.07], "width": [0.022], "from": 0.0,
-          "to": 0.975}
+        "topsides": "#e6e5df",
+        "text": "#17543a",
+        "boot_stripe": "#1f7a4c",
+        "antifouling": "#e3e5e2",
+        "keel": "#1d3d8f",
+        "graphic": {"type": "stripes", "colors": ["#e0b63c", "#1f7a4c"], "depth": [0.09, 0.16], "width": [0.05, 0.035],
+          "from": 0.0, "to": 0.975}
       },
-      "deck": {"gelcoat": "#d6d2c4", "nonslip": "#8f6239",
-        "teak": {"wood": "#a0703f", "caulk": "#1e1b18", "plank": 0.06, "seam": 0.005, "king": 0.16, "length": 3.0}}
+      "deck": {"gelcoat": "#d3dfca", "nonslip": "#c2d3b8"}
     }
   ],
   "boats": [

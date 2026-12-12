@@ -128,6 +128,7 @@ func sails(boat: int) -> SailsView:
 		c.m_opt = o.m_opt
 		c.beta_opt = o.beta_opt
 		c.beta_t = o.beta_t
+		c.pole_t = o.pole_t
 		c.trim_error = o.trim_error
 		c.luff_shiver = o.luff_shiver
 		c.motion = o.motion

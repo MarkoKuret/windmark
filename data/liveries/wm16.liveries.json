@@ -36,7 +36,7 @@
     }
   ],
   "boats": [
-    {"id": "valkyrie", "boat_name": "Valkyrie", "sail_number": "52", "nation": "SLO"},
+    {"id": "valkyrie", "boat_name": "Valkyrie", "sail_number": "52", "nation": "CRO"},
     {"id": "night_heron", "boat_name": "Night Heron", "sail_number": "1", "nation": "AUS"},
     {"id": "tempesta", "boat_name": "Tempesta", "sail_number": "11", "nation": "ITA"},
     {"id": "orion", "boat_name": "Orion", "sail_number": "8", "nation": "GBR"},

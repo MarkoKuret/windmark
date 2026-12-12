@@ -34,7 +34,7 @@
     }
   ],
   "boats": [
-    {"id": "aurelia", "boat_name": "Aurelia", "sail_number": "9", "nation": "SLO"},
+    {"id": "aurelia", "boat_name": "Aurelia", "sail_number": "9", "nation": "CRO"},
     {"id": "windflower", "boat_name": "Windflower", "sail_number": "118", "nation": "GBR"},
     {"id": "libeccio", "boat_name": "Libeccio", "sail_number": "42", "nation": "ITA"},
     {"id": "seeadler", "boat_name": "Seeadler", "sail_number": "305", "nation": "GER"},
@@ -43,7 +43,7 @@
     {"id": "belle_ile", "boat_name": "Belle Ile", "sail_number": "714", "nation": "FRA"},
     {"id": "levante", "boat_name": "Levante", "sail_number": "88", "nation": "ESP"},
     {"id": "silverbirch", "boat_name": "Silverbirch", "sail_number": "233", "nation": "SWE"},
-    {"id": "lastavica", "boat_name": "Lastavica", "sail_number": "19", "nation": "SLO"},
+    {"id": "lastavica", "boat_name": "Lastavica", "sail_number": "19", "nation": "CRO"},
     {"id": "skylark", "boat_name": "Skylark", "sail_number": "560", "nation": "DEN"},
     {"id": "southerly", "boat_name": "Southerly", "sail_number": "647", "nation": "AUS"},
     {"id": "kotuku", "boat_name": "Kotuku", "sail_number": "35", "nation": "NZL"},

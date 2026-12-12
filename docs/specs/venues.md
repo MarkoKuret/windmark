@@ -109,7 +109,7 @@ credits. OpenStreetMap (ODbL) is not used.
 | Garda | Provincia autonoma di Trento, "Laghi e specchi d'acqua" (lake outlines from the 2006-2008 LiDAR survey), for the Trentino north end where the racing is; the rest of the lake from the SRTM Water Body Data shoreline, as NASADEM carries it (the water flattened to one level, traced by `venuegen.prep dem-water`) | CC0 1.0 (the catalogue's licence at download, 2026-10-06; credited all the same); public domain |
 | Solent | EMODnet Bathymetry satellite-derived coastline (Mean High Water); the EMODnet DTM for the banks (Bramble Bank) that shape the current field and course exclusions | CC-BY 4.0 |
 | Fremantle | Australian Coastline 50K 2024 (AIMS, NESP MaC 3.17; mean high water, from Sentinel-2) | CC-BY 4.0 |
-| Trieste | EMODnet Bathymetry satellite-derived coastline (Mean High Water; Italy and Slovenia in one source) | CC-BY 4.0 |
+| Trieste | EMODnet Bathymetry satellite-derived coastline (Mean High Water; Gulf of Trieste) | CC-BY 4.0 |
 | Terrain heights, all venues | NASADEM 1 arc-second (SRTM reprocessed, NASA) | public domain (US government work) |
 
 Fallbacks if a source turns out too coarse or unavailable at download: SRTM Water Body Data (public domain) for any

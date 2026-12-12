@@ -37,7 +37,7 @@
     }
   ],
   "boats": [
-    {"id": "tamarisk", "boat_name": "Tamarisk", "sail_number": "21", "nation": "SLO"},
+    {"id": "tamarisk", "boat_name": "Tamarisk", "sail_number": "21", "nation": "CRO"},
     {"id": "calliope", "boat_name": "Calliope", "sail_number": "3", "nation": "GBR"},
     {"id": "westering", "boat_name": "Westering", "sail_number": "17", "nation": "USA"},
     {"id": "cormorant", "boat_name": "Cormorant", "sail_number": "5", "nation": "AUS"},

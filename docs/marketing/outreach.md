@@ -64,23 +64,16 @@ Angle for all: "a rules-accurate racing game made by a sailor-developer; the ump
 | [Solo Vela (IT)](https://www.solovela.net/) | not verified | redazione@solovela.net | Italian clubs; pairs with the Italian club outreach |
 | [Saily.it (IT)](https://www.saily.it/redazione/) | not verified | redazione@saily.it; IG @saily.it | Italian sailing portal, quick news |
 | [More magazin (HR)](https://more.hr/kontakt/) | not verified | info@more.hr | Croatia's main nautical magazine |
-| [Val navtika (SI)](https://val-navtika.si/) | not verified | Site behind a bot check; IG @revija_val_navtika, [Facebook](https://facebook.com/val.navtika.net). **Email not verified** | "Slovenian sailor builds a racing game": local story, any time from week 5 |
 
 (Navigare, Croatia: could not be found as a magazine; dropped.)
 
-### 1.5 Federations and clubs: Slovenia, Croatia, Italy (from week 5)
+### 1.5 Federations and clubs: Croatia and Italy (from week 5)
 
 Offer: a free monthly "Who's wrong?" still with the answer for their newsletter, Facebook page or noticeboard
 (section 3). Best fits first: clubs with Optimist and youth programmes (coaches use rules quizzes all winter).
 
 | Club or federation | Country | Contact | Facebook / Instagram | Newsletter | Angle |
 | --- | --- | --- | --- | --- | --- |
-| [Jadralna zveza Slovenije](https://www.jzs.si) | SI | info@jzs.si | [Facebook](https://www.facebook.com/JadralnaZvezaSlovenijeSlovenianSailingFederation) (~2.1K) | none | Federation: one yes reaches every Slovenian club; ask to forward to coaches |
-| [JK Pirat Portorož](https://klub-pirat.si) | SI | info@klub-pirat.si | [fb.com/jkpirat](https://www.facebook.com/jkpirat), [IG @jk_pirat](https://instagram.com/jk_pirat) (~3K) | none | Youth classes (Optimist, 29er, 420, 470, ILCA); Instagram Collab candidate (`launch_kit.md` §6) |
-| [JK Jadro Koper](https://jadrokoper.si) | SI | info@jadrokoper.si | [fb.com/JadroKoper](https://www.facebook.com/JadroKoper) (~1K) | none | Strong Optimist club: quizzes for winter training |
-| [JK Burja Izola](https://jadralniklub-burja.si) | SI | info@jadralniklub-burja.si | [fb.com/JKBurja](https://www.facebook.com/JKBurja); IG @y.c.burja (not verified) | none | Sailing school and Izola Spring Cup |
-| [Jadralni klub Ljubljana](https://www.facebook.com/jkljubljana/) | SI | info@jadralni-klub.si (from Facebook; site not verified) | [fb.com/jkljubljana](https://www.facebook.com/jkljubljana), [IG @jkljubljana](https://instagram.com/jkljubljana) | none | Inland club, adult courses: adults who want to learn the rules |
-| Yachting Club Portorož | SI | info@ycp-klub.si (site certificate expired, not opened) | not found | none | Keelboat racing in Portorož |
 | [Hrvatski jedriličarski savez](https://hjs.hr) | HR | hjs@hjs.hr | official page not found | none | Federation; its [club directory](https://hjs.hr/index.php/klubovi) lists every club's email |
 | [JK Uljanik Pula](https://jku.hr) | HR | info@jku.hr (also jk.uljanik@gmail.com) | [fb.com/jkuljanik](https://www.facebook.com/jkuljanik) | none | Istria, sailing school |
 | [JK Opatija](https://jk-opatija.hr) | HR | sailing.club.opatija@gmail.com | [Facebook](https://www.facebook.com/jedrilicarskiklub.opatija) (~1.4K) | none | Kvarner, sailing school |
@@ -105,7 +98,7 @@ Subject: **Is our umpire right? Three sailing incidents for you to judge**
 
 > Hi NAME,
 >
-> I'm Marko, a sailor from Slovenia, and I'm building Windmark, a tactical sailing racing game for PC and Steam Deck.
+> I'm Marko, a sailor from Croatia, and I'm building Windmark, a tactical sailing racing game for PC and Steam Deck.
 > Its main feature is an automatic umpire: it judges the racing rules from the boats' positions, speeds and
 > headings, calls each foul with the rule, and the boat must do a one-turn penalty within two minutes or she is
 > disqualified.
@@ -136,7 +129,7 @@ Subject: **A free monthly racing rules quiz for your members**
 
 > Hello,
 >
-> I'm Marko, a sailor from Slovenia, building Windmark, a sailing racing game with an automatic umpire. Every week
+> I'm Marko, a sailor from Croatia, building Windmark, a sailing racing game with an automatic umpire. Every week
 > we publish "Who's wrong?", a short racing rules quiz made from an incident in the game.
 >
 > Once a month I'd like to offer your club the best one for free, for your newsletter, Facebook page or noticeboard:
@@ -150,27 +143,27 @@ Subject: **A free monthly racing rules quiz for your members**
 > Marko
 > Windmark, @playwindmark
 
-Slovenian (check the wording before sending):
+Croatian:
 
-> Pozdravljeni,
+> Poštovani,
 >
-> sem Marko, jadralec iz Slovenije, in razvijam Windmark, igro jadralnih regat z avtomatskim sodnikom. Vsak teden
-> objavimo "Who's wrong?" (Kdo je kriv?), kratek kviz iz pravil jadralnih regat, narejen iz situacije v igri.
+> zovem se Marko, hrvatski sam jedriličar i razvijam Windmark, igru o jedrenju s automatskim sucem. Svaki tjedan
+> objavljujemo kviz „Who’s wrong?” (Tko je pogriješio?) o pravilima jedriličarskih natjecanja.
 >
-> Enkrat na mesec bi vašemu klubu brezplačno ponudil najboljšega: za vaš e-novičnik, Facebook stran ali oglasno
-> desko. Ena slika, vprašanje in odgovor s pravilom, preverjen po Pravilih jadralnih regat. Brez oglaševanja, le
-> majhna vrstica "Who's wrong? by Windmark". Trenerji ga lahko uporabijo pri zimskem treningu.
+> Rado bih vam svaki mjesec besplatno poslao najbolji kviz za klupski bilten, Facebook ili oglasnu ploču.
+> Sadrži sliku, pitanje i odgovor provjeren prema pravilima. Nema oglasa, samo potpis „Who’s wrong? by Windmark”.
+> Treneri ga mogu koristiti na zimskim treninzima.
 >
-> V priponki je ta mesec: PRIPONKA. Bi ga želeli vsak mesec? Dovolj je odgovor s pravim naslovom.
+> U privitku je ovomjesečni kviz (PRIVITAK). Ako ga želite primati svaki mjesec, javite mi na koju adresu.
 >
-> Dober veter,
+> Dobar vjetar,
 > Marko
 
 Italian (check the wording before sending):
 
 > Buongiorno,
 >
-> sono Marko, un velista sloveno, e sto sviluppando Windmark, un gioco di regate a vela con un arbitro automatico.
+> sono Marko, un velista croato, e sto sviluppando Windmark, un gioco di regate a vela con un arbitro automatico.
 > Ogni settimana pubblichiamo "Who's wrong?" (Chi ha torto?), un breve quiz sul Regolamento di Regata nato da una
 > situazione del gioco.
 >
@@ -184,7 +177,6 @@ Italian (check the wording before sending):
 > Buon vento,
 > Marko
 
-Croatian clubs: send the English version (offer a Croatian one if they ask).
 
 ### 3.2 The monthly quiz (what the club gets)
 

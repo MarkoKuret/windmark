@@ -35,7 +35,7 @@
     }
   ],
   "boats": [
-    {"id": "albatros", "boat_name": "Albatros", "sail_number": "10", "nation": "SLO"},
+    {"id": "albatros", "boat_name": "Albatros", "sail_number": "10", "nation": "CRO"},
     {"id": "night_watch", "boat_name": "Night Watch", "sail_number": "133", "nation": "GBR"},
     {"id": "noroit", "boat_name": "Noroit", "sail_number": "241", "nation": "FRA"},
     {"id": "libeccio", "boat_name": "Libeccio", "sail_number": "62", "nation": "ITA"},

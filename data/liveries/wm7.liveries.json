@@ -35,7 +35,7 @@
     }
   ],
   "boats": [
-    {"id": "kestrel", "boat_name": "Kestrel", "sail_number": "7", "nation": "SLO"},
+    {"id": "kestrel", "boat_name": "Kestrel", "sail_number": "7", "nation": "CRO"},
     {"id": "northern_star", "boat_name": "Northern Star", "sail_number": "112", "nation": "GBR"},
     {"id": "sirocco", "boat_name": "Sirocco", "sail_number": "23", "nation": "ITA"},
     {"id": "firecrest", "boat_name": "Firecrest", "sail_number": "345", "nation": "GER"},
@@ -44,7 +44,7 @@
     {"id": "bora", "boat_name": "Bora", "sail_number": "610", "nation": "FRA"},
     {"id": "mistral", "boat_name": "Mistral", "sail_number": "404", "nation": "ESP"},
     {"id": "swift", "boat_name": "Swift", "sail_number": "219", "nation": "SWE"},
-    {"id": "galeb", "boat_name": "Galeb", "sail_number": "77", "nation": "SLO"},
+    {"id": "galeb", "boat_name": "Galeb", "sail_number": "77", "nation": "CRO"},
     {"id": "albatross", "boat_name": "Albatross", "sail_number": "501", "nation": "DEN"},
     {"id": "aurora", "boat_name": "Aurora", "sail_number": "666", "nation": "AUS"},
     {"id": "tern", "boat_name": "Tern", "sail_number": "30", "nation": "NZL"},

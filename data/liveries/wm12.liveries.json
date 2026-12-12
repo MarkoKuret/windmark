@@ -36,7 +36,7 @@
     }
   ],
   "boats": [
-    {"id": "seraphine", "boat_name": "Seraphine", "sail_number": "12", "nation": "SLO"},
+    {"id": "seraphine", "boat_name": "Seraphine", "sail_number": "12", "nation": "CRO"},
     {"id": "nightjar", "boat_name": "Nightjar", "sail_number": "101", "nation": "GBR"},
     {"id": "meridian", "boat_name": "Meridian", "sail_number": "230", "nation": "FRA"},
     {"id": "maestrale", "boat_name": "Maestrale", "sail_number": "75", "nation": "ITA"},

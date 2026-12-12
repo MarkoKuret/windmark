@@ -35,7 +35,7 @@
     }
   ],
   "boats": [
-    {"id": "skua", "boat_name": "Skua", "sail_number": "8", "nation": "SLO"},
+    {"id": "skua", "boat_name": "Skua", "sail_number": "8", "nation": "CRO"},
     {"id": "flying_fish", "boat_name": "Flying Fish", "sail_number": "112", "nation": "AUS"},
     {"id": "levante", "boat_name": "Levante", "sail_number": "27", "nation": "ITA"},
     {"id": "spindrift", "boat_name": "Spindrift", "sail_number": "303", "nation": "GBR"},

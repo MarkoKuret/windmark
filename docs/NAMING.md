@@ -76,7 +76,7 @@ taken .com, an existing app or a crowded search.
 2. **EUIPO eSearch plus** (https://euipo.europa.eu/eSearch/) with the similar/phonetic option.
 3. **WIPO Global Brand Database** (https://branddb.wipo.int/) for Madrid filings.
 4. **USPTO** (https://tmsearch.uspto.gov/) again, including dead marks.
-5. Company registers: AJPES (https://www.ajpes.si/), UK Companies House, a web search for "<name> GmbH / SAS / S.r.l.".
+5. Company registers: UK Companies House, a web search for "<name> GmbH / SAS / S.r.l.".
 6. Store titles: Steam (incl. upcoming), itch.io, Epic, App Store, Google Play.
 7. Domain prices: `windmarkgame.com`, `.gg`, `.game` premium pricing; RDAP lookup of the windmark.com holder
    (https://lookup.icann.org/). Buy nothing until the name is decided.

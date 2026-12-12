@@ -1506,7 +1506,7 @@ func test_boat_card() -> void:
 	h.screen_size = Vector2(1280, 720)
 	h.assist = Hud.Assist.FULL
 	h.race.names = {1: "Nora", 2: "Ivo", 3: "Maja"}
-	h.race.sail_numbers = {3: "slo 7"}
+	h.race.sail_numbers = {3: "cro 7"}
 	h.race.ai_levels = {1: "Medium", 3: "Hard"}
 	for i in 3:
 		sim.step()
@@ -1515,7 +1515,7 @@ func test_boat_card() -> void:
 	h.frame(0.3)
 	h.refresh_text()
 	var c := h.card
-	t.ok(c["head"] == "SLO 7 · AI HARD" and c["name"] == "MAJA", "header: %s / %s" % [c["head"], c["name"]])
+	t.ok(c["head"] == "CRO 7 · AI HARD" and c["name"] == "MAJA", "header: %s / %s" % [c["head"], c["name"]])
 	t.ok(c["place"] == "1" and c["fleet"] == 4, "place 1 / 4 from the shown order")
 	t.ok(not c.has("dist") and not c.has("brg") and not c.has("speed") and not c.has("hdg"),
 		"no distance, bearing, speed or heading cell (hud.md §16.7)")
@@ -1628,7 +1628,7 @@ func test_card_fits() -> void:
 					h.screen_size = scr / scale
 					h.assist = Hud.Assist.FULL
 					h.race.names = {1: "Windflower", 2: "Ivo"}
-					h.race.sail_numbers = {1: "SLO 1234"}
+					h.race.sail_numbers = {1: "CRO 1234"}
 					h.race.ai_levels = {1: "Medium"}
 					h.set_density(lvl)
 					for i in 30:

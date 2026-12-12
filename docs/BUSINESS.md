@@ -143,7 +143,7 @@ not the constraint.
 | Legal advice | ~€0: the owner's lawyer friend plus own research |
 | Terms of service, privacy | Generic ToS and privacy policy that match the data actually collected (Steam ID, handle, stats, replays). Delete-my-data path |
 | Trademark | Deferred until the name is final and there is traction (EUTM €850 first class, €50 second, [EUIPO](https://www.euipo.europa.eu/en/trade-marks/before-applying/fees-payments)) |
-| Company | Deferred. Steam accepts individuals. Later a Slovenian s.p. or a family company. A foreign company does not avoid Slovenian tax |
+| Company | Deferred. Steam accepts individuals. Review business structure and tax obligations before forming a company |
 | Tax | Steam and app stores are the reseller of record for VAT; direct sales (club licences, own shop) need VAT handling once they exist. Steam tax interview for US withholding |
 | Age rating | IARC is free for participating stores; expect PEGI 3. Quick-chat only at first keeps moderation small |
 | Anti-cheat | Server-authoritative sim; input validation, server replays, reports, Steam-bound ranked. No kernel anti-cheat |

@@ -206,7 +206,7 @@ No contact yet (plan only). From week 5, once four quizzes exist:
 | Classic sailing game clubs | not verified | Founders' Fleet invites when online races work (`../MARKETING.md`) |
 
 Clubs: from week 5, offer club newsletters and Facebook groups a free monthly "Who's wrong?" still with the answer
-(useful content for them, a link for us). Nearby clubs first (Slovenia, Croatia, Italy).
+(useful content for them, a link for us). Nearby clubs first (Croatia and Italy).
 
 ### Steam page
 

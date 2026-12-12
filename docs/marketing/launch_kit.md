@@ -53,7 +53,7 @@ message, turn on Community and Onboarding, then make the permanent invite:
    the words people type).
 4. Bio (145 of 150 characters):
 
-   > Tactical sailing racing game in development. Real racing. Real rules. Short races. Weekly rules quiz: Who's wrong? Built by a sailor in Slovenia.
+   > Tactical sailing racing game in development. Real racing. Real rules. Short races. Weekly rules quiz: Who's wrong? Built by a sailor from Croatia.
 
 5. Links: add the Discord invite, title **Discord: quiz answers and playtests**.
 6. Profile picture: section 1.7.
@@ -74,7 +74,7 @@ message, turn on Community and Onboarding, then make the permanent invite:
    >
    > Every week: "Who's wrong?", a rules quiz from a real incident in the game. Answers and arguments in our Discord.
    >
-   > Built by a sailor in Slovenia.
+   > Built by a sailor from Croatia.
 
 3. Links: Discord (title "Discord"), Instagram, TikTok (add TikTok after 1.5).
 4. Banner (2560 x 1440, safe area 1546 x 423 in the middle): the logo on navy. Open
@@ -114,13 +114,13 @@ message, turn on Community and Onboarding, then make the permanent invite:
 
 1. Sign up at buffer.com with the game email, connect Instagram (it asks for the professional account and may ask to
    link a Facebook page: create a page "Windmark" if it insists, nothing to post there), YouTube and TikTok.
-2. Set one posting time for all three channels: **18:00 Ljubljana time** on Mon, Wed, Fri, Sun.
+2. Set one posting time for all three channels: **18:00 Zagreb time** on Mon, Wed, Fri, Sun.
    - Why 18:00 CET: it is the end of the working day across Europe (17:00 in the UK and Portugal), where most of the
      club racers we target are, and **12:00 in New York** (lunch, a known peak for Shorts and Reels), 09:00 on the US
      West Coast. Later hours lose the US East daytime; earlier ones hit Europeans at work. Revisit after month 1
      with each platform's "when your followers are online" chart.
    - Clocks: Europe leaves summer time on **Sun 25 Oct 2026**, the US on **Sun 1 Nov**. In the week between, 18:00
-     Ljubljana is 13:00 New York. Buffer schedules in the time zone you set; keep it on Europe/Ljubljana.
+     Zagreb is 13:00 New York. Buffer schedules in the time zone you set; keep it on Europe/Zagreb.
 3. **Zero-tool fallback** (if Buffer refuses a channel or a post fails): the native schedulers, each takes 2 minutes
    per clip:
    - Instagram: Meta Business Suite (business.facebook.com) or the app's "Schedule this post" under Advanced
@@ -256,7 +256,7 @@ self-promotion outside #clips. 4. English in shared channels. 5. Moderators have
 >
 > Windmark is a tactical sailing racing game in development for PC and Steam Deck: fleets race under the real
 > racing rules, an automatic umpire calls every foul and explains it, AI boats fill every start, and races are short.
-> **Real racing. Real rules. Short races.** It is built by one sailor in Slovenia, and this server is where it gets
+> **Real racing. Real rules. Short races.** It is built by one sailor from Croatia, and this server is where it gets
 > shaped.
 >
 > **What happens here**
@@ -307,7 +307,7 @@ Post on Wednesday at 18:00, with the same freeze frame as the clip (attach the i
 
 > **Who's wrong? #N: TITLE**
 >
-> Wind: from the top of the picture, 12 knots. Boats: KESTREL (SLO 7) and SIROCCO (ITA 23).
+> Wind: from the top of the picture, 12 knots. Boats: KESTREL (CRO 7) and SIROCCO (ITA 23).
 > What happened: ONE PLAIN SENTENCE OF THE SET-UP, NO HINT.
 >
 > Your call: **who is wrong, and which rule?** One reply each, then argue in the thread.
@@ -338,13 +338,12 @@ English:
 > From Monday there's a "Who's wrong?" quiz every week. Would you join? It takes a minute: DISCORD_INVITE
 > When you're in, pick your class so I know who's there. Thanks!
 
-Slovenian (check the wording before sending):
+Croatian:
 
-> Živijo IME! Veš, da delam igro za jadralne regate. Postaja resna: avtomatski sodnik, ki dosodi vsako kršitev
-> (levi in desni bok, prostor ob boji, vse), AI flota na startu in kratke regate. Preden karkoli objavim javno,
-> odpiram majhen Discord in rad bi, da so notri najprej pravi regatniki, ki se bodo kregali o sodniških odločitvah.
-> Od ponedeljka bo vsak teden kviz "Who's wrong?" (kdo je kriv?). Se pridružiš? Vzame minuto: DISCORD_INVITE
-> Ko si notri, izberi svoj razred, da vem, kdo je tam. Hvala!
+> Bok, IME! Radim na igri o jedrenju s automatskim sucem, kratkim regatama i računalnim protivnicima.
+> Prije javne objave okupljam na Discordu jedriličare koji vole raspravljati o sudačkim odlukama.
+> Od ponedjeljka svaki tjedan ide kviz „Who’s wrong?” (Tko je pogriješio?). Hoćeš nam se pridružiti? DISCORD_INVITE
+> Kad uđeš, odaberi svoju klasu. Hvala!
 
 Ask three of them to post their first answer to quiz #1 on Wednesday: an empty quiz thread looks dead, one with
 three answers starts an argument.
@@ -359,7 +358,7 @@ fixes: the penalty is **one 360 turn, completed within 120 s of the incident, or
 `TACK`, `GYBE`, the countdown) and **no longer as a ring on the water** (`../specs/hud.md` §12.1); the "Protest or
 not?" post has a fallback because the protest umpire mode cannot be chosen in the current build (section 4).
 
-R = one vertical file to Instagram Reels, YouTube Shorts and TikTok, scheduled for **18:00 Ljubljana time**. Quiz
+R = one vertical file to Instagram Reels, YouTube Shorts and TikTok, scheduled for **18:00 Zagreb time**. Quiz
 answers go in the next post and in a pinned comment on the quiz after 24 h. Every post ends with the 1 s end card
 (section 4.1): the wordmark **WINDMARK / REGATTA SAILING SIMULATOR** and `@playwindmark`.
 
@@ -521,7 +520,7 @@ protest mode the game asks you: protest or let it go?")
 
 | Quiz | Answer | Source |
 | --- | --- | --- |
-| #1 port/starboard (scenario `port_starboard`) | **Sirocco (ITA 23, port tack) is wrong. Rule 10.** Kestrel (SLO 7) is on starboard tack. When boats are on opposite tacks, the port-tack boat shall keep clear of the starboard-tack boat (RRS 10). Keeping clear means the right-of-way boat can sail her course with no need to take avoiding action (RRS Definitions, Keep Clear). Sirocco needed to tack or bear away behind Kestrel early. The engine (standard umpire) penalises a rule-10 breach that holds for 0.5 s (`rules.md` §9.1), with one 360 turn (§9.2) to be completed within 120 s, or DSQ (§9.4). The HUD text is "Port tack keeps clear of starboard" (`hud.md` §12.3). **Before posting: run the scenario and confirm the banner reads `PENALTY: Port tack keeps clear of starboard (Kestrel)` on Sirocco's side.** | written here |
+| #1 port/starboard (scenario `port_starboard`) | **Sirocco (ITA 23, port tack) is wrong. Rule 10.** Kestrel (CRO 7) is on starboard tack. When boats are on opposite tacks, the port-tack boat shall keep clear of the starboard-tack boat (RRS 10). Keeping clear means the right-of-way boat can sail her course with no need to take avoiding action (RRS Definitions, Keep Clear). Sirocco needed to tack or bear away behind Kestrel early. The engine (standard umpire) penalises a rule-10 breach that holds for 0.5 s (`rules.md` §9.1), with one 360 turn (§9.2) to be completed within 120 s, or DSQ (§9.4). The HUD text is "Port tack keeps clear of starboard" (`hud.md` §12.3). **Before posting: run the scenario and confirm the banner reads `PENALTY: Port tack keeps clear of starboard (Kestrel)` on Sirocco's side.** | written here |
 | #2 clear astern (rule 12) | QUIZ_2_ANSWER | `quiz_scenarios.md` quiz 2 (being written) |
 | #3 mark-room at the zone (rule 18.2) | QUIZ_3_ANSWER | `quiz_scenarios.md` quiz 3 |
 | #4 tacked in the zone (rule 18.3) | QUIZ_4_ANSWER | `quiz_scenarios.md` quiz 4 |
@@ -670,7 +669,7 @@ godot --path game --resolution 1080x1920 --write-movie ~/Movies/windmark/CLIP.av
   the platform's own library.
 - Export H.264, `CLIP_DATE_name.mp4`.
 
-**Scenarios.** Two exist (`game/data/scenarios/`): `port_starboard` (Kestrel, SLO 7, starboard; Sirocco, ITA 23,
+**Scenarios.** Two exist (`game/data/scenarios/`): `port_starboard` (Kestrel, CRO 7, starboard; Sirocco, ITA 23,
 port; 20 s to the incident, then 5 s, then it pauses) and `windward_leeward` (rule 11). Quizzes 2 to 4 use the
 scenarios being written with `quiz_scenarios.md`; use their ids where it says `QUIZ_n_ID`. In both scenarios both
 boats hold their course, so nobody takes the penalty turn. For the clips that show a turn, save this file outside the
@@ -757,9 +756,9 @@ effect for the effort, cheapest first where the effect is similar.
 | 1 | **Instagram Collab posts with clubs**: invite a club (e.g. JK Pirat, SVBG, Fraglia Vela Riva) as a collaborator on the monthly quiz Reel, so it shows on both feeds | 10 min per post, a yes from the club | The biggest cheap lever for sailors: a club's followers are exactly our audience, and a Collab reaches them without a boost | Clubs want content for their members; `outreach.md` already offers them the quiz |
 | 2 | **Topical clips on big race days** (calendar below): a quiz or clip posted the day the sailing world is watching, with the event's hashtag | Re-uses the weekly clip slot | Hashtag and search traffic on the day; the Sydney Hobart start is famous for crowded port/starboard moments, a natural "Who's wrong?" | Free attention; no event marks, logos or names in the game footage, only in the caption |
 | 3 | **Reply to comments with video** (Instagram and TikTok "reply with a Reel"): when someone argues a call, answer with a 10 s clip of the umpire's view | 10 min each, footage exists | Comment replies are pushed to the commenter's followers and keep the argument going; argument is our best engagement signal | Fits "argue calls, not people" and the Discord |
-| 4 | **Trieste venue tie-in**: the game already has a course off Barcola (`trieste/barcola_wl`). A "racing off Barcola" clip in the off-season, tagging SVBG and Barcolana, and a pitch to them in the outreach | One capture | Local reach in Trieste and Slovenia, where most of the seed members are; a reason for SVBG to share | Barcolana 58 was on 11 Oct 2026; the next is in October 2027 |
+| 4 | **Trieste venue tie-in**: the game already has a course off Barcola (`trieste/barcola_wl`). A "racing off Barcola" clip in the off-season, tagging SVBG and Barcolana, and a pitch to them in the outreach | One capture | Local reach in Trieste; a reason for SVBG to share | Barcolana 58 was on 11 Oct 2026; the next is in October 2027 |
 | 5 | **A 4 to 6 minute YouTube explainer**: "Every rule our umpire judges, in 5 minutes" from the quiz footage | 3 to 4 h once | Evergreen search traffic on "racing rules of sailing" (rules explainers get 16K to 129K views, `social_plan.md` §2.3); a link target for clubs | Long video descriptions keep clickable links (Shorts do not) |
-| 6 | **Slovenian and Croatian press**: "a Slovenian sailor builds a racing game with an automatic umpire" to Val navtika, More magazin, the JZS news page | 1 h | Small but warm audience, credibility with clubs and federations; easy yes for local editors | Contacts in `outreach.md` |
+| 6 | **Croatian press**: "a Croatian sailor builds a racing game with an automatic umpire" to More magazin and HJS | 1 h | Small but warm audience, credibility with clubs and federations; easy yes for local editors | Contacts in `outreach.md` |
 | 7 | **r/sailing AMA** ("I'm a sailor building a racing game with an automatic umpire, ask me anything about the rules engine") | 2 h on the day, mod approval first | A spike of a few thousand visits and many questions to turn into quizzes | Best after two months of quizzes (so the account is known there) and **not** on a race weekend that crowds the sub: proposal Tue 8 Dec or Tue 12 Jan, between the SailGP final and the Hobart, or before The Ocean Race start. Whether r/sailing runs AMAs: not verified, ask the mods |
 | 8 | **Free browser rules trainer** ("Who's wrong?" playable): a web build of the scenario player that runs a scenario, freezes, lets you pick the boat and the rule, then plays the call | 1 to 2 weeks of code (Godot web export of the scenario scene, no online) | A shareable link that clubs can put in newsletters and coaches can use in winter training; the strongest club magnet, and it collects Discord joins | `BUSINESS.md` §4 already lists "a free rules trainer / replay viewer as a funnel" as a business decision; this is the timing proposal: build it for the winter-training season (January), after the first 8 quizzes prove which incidents people argue about |
 | 9 | **Steam page timing against Racing Fest** (12 to 19 April 2027): if the gate holds at the end of February, open the Coming Soon page by **mid-March**, so it is live and reviewed with about four weeks of wishlists before Racing Fest, and before the Spring Sale (18 to 25 March) noise | $100, already budgeted at the gate | Racing Fest lists Coming Soon games: a free front-page slot in our genre | Keeps the owner's gate; only fixes the date to aim for. Check the Racing Fest registration deadline in Steamworks in January |

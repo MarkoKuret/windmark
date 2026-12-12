@@ -72,7 +72,7 @@ func check_parse_errors() -> void:
 		"too few boats": func(d: Dictionary) -> void: d["boats"].resize(5),
 		"unknown graphic": func(d: Dictionary) -> void: d["liveries"][0]["hull"]["graphic"]["type"] = "flames",
 		"bad boat name": func(d: Dictionary) -> void: d["boats"][0]["boat_name"] = "A name far too long for it",
-		"bad nation": func(d: Dictionary) -> void: d["boats"][0]["nation"] = "Slo",
+		"bad nation": func(d: Dictionary) -> void: d["boats"][0]["nation"] = "Cro",
 		"bad colour": func(d: Dictionary) -> void: d["liveries"][0]["hull"]["text"] = "navy",
 		"bright sail": func(d: Dictionary) -> void: d["sails"]["main"]["color"] = "#ffffff",
 		"unknown cloth": func(d: Dictionary) -> void: d["sails"]["main"]["cloth"] = "kevlar",

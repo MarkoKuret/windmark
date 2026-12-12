@@ -19,8 +19,7 @@ Red flags found:
    "WindMark" in flowing script with a feathered arrow above it (weathervane style) and "BEACH" in small capitals. US
    design codes: 17.07.05 compasses, 24.15.10/24.15.25 arrows. Our logo must not use script lettering, the camel-case
    "WindMark" spelling, a feathered or weathervane arrow, or compass points.
-2. **No WINDMARK or SAILMARK mark in any EU or UK register** visible in TMview (EUIPO, all national EU offices
-   including Slovenia, UKIPO). The only class 41 conflict anywhere is the St. Joe one above (US only).
+2. **No WINDMARK or SAILMARK mark in any EU or UK register** visible in TMview (EUIPO, all national EU offices, UKIPO). The only class 41 conflict anywhere is the St. Joe one above (US only).
 3. **Near-names in our classes** (fuzzy search): WildMark (New Zealand, classes 9/41/42, 2025), MINDMARK (EU trade
    mark, class 42, MindTrace), KINDMARK (US application, classes 9/41/42), "W WinMark" (EU figurative, class 42, UL
    International). None is identical; a lawyer should glance at them with the final logo.
@@ -36,7 +35,6 @@ Red flags found:
 | TMview, fuzzy, live marks in classes 9/28/41/42 | Same | WildMark (NZ 9/41/42), MINDMARK (EU 42; Korea 9/28/41/42), KINDMARK (US 9/41/42), W WinMark (EU 42, figurative), WINMARK (US 42; Italy 9/42; India 28), Wildmark Pet & Co (UK 28/41), WineMark (Romania 35/41), windpark (Korea 41) | See above |
 | **USPTO** (tmsearch.uspto.gov) | Its search back end | Same as `NAMING.md`: St. Joe Co. live marks in 41/36/37, Landscape Forms 20, Windmark Investment Partners 35/36, WINDMARKER 43; dead WINDMARK class 9 (reg. 2237637). Nothing live in 9 or 28 | **Never filed** (0 live or dead) |
 | **UK Companies House** | Public search page | WINDMARK DEVELOPMENTS LTD (07060024, incorporated 2009), WINDMARK PROJECTS L.P. (SL019929, 2015); four other Windmark companies dissolved | SAILMARK LIMITED (06033809) dissolved 2011 |
-| **AJPES** (Slovenian business register) | Its company-name lookup | No company | No company; nearest "Sail Mar d.o.o." (boat rental) |
 | Web | Search engine | Windmark Investment Partners (US finance), windmark.eu (UK events AV), Windmark Group (US consulting); no EU company named Windmark found | Nothing found |
 
 ### Could not check: owner runs these by hand
@@ -136,9 +134,7 @@ as the main section.
 
 ### Copyright: designer and AI tools
 
-- **Freelance designer, EU (Slovenia):** copyright arises with the designer. Economic rights pass only by **written
-  contract** (ZASP Art. 80); moral rights (authorship, integrity) cannot be transferred or waived in Slovenia. An
-  earlier copyright is also a ground to invalidate an EU trade mark (EUTMR Art. 60(2)(c)), so an unassigned logo is a
+- **Freelance designer, EU:** document the agreed rights in a signed contract. An earlier copyright is also a ground to invalidate an EU trade mark (EUTMR Art. 60(2)(c)), so an unassigned logo is a
   real weakness, not a formality.
 - **Freelance designer, US:** a logo is not one of the nine "work made for hire" categories for contractors, so a
   "work for hire" clause alone does not work; use a **signed written assignment** (17 U.S.C. § 204(a)). The author can
@@ -157,8 +153,7 @@ as the main section.
 
 1. Written, signed **assignment of all economic rights**: exclusive, worldwide, for the full term, all media and
    uses (game, stores, marketing, merchandise, trade-mark filing), with the right to modify, adapt and sublicense.
-2. **Consent to adaptations** and an agreement that no designer credit is required on the logo itself (moral rights
-   stay with the author under Slovenian law, so agree how they are exercised).
+2. **Consent to adaptations** and an agreement that no designer credit is required on the logo itself. Agree how moral rights will be exercised.
 3. **Originality warranty**: own work, no stock, no third-party elements, no AI output unless disclosed; indemnity if
    this proves untrue.
 4. **Disclosure** of every font and tool used, with licences.
@@ -167,7 +162,7 @@ as the main section.
 6. **No challenge and cooperation**: the designer will not oppose or attack our trade-mark filings and will sign
    any further confirmation needed by an office.
 7. **Confidentiality** until the public reveal; portfolio use only after launch.
-8. Rights transfer on payment; Slovenian law. If hiring through a marketplace, check that its terms transfer IP to
+8. Rights transfer on payment. Specify the governing law. If hiring through a marketplace, check that its terms transfer IP to
    the buyer.
 
 ### Font licence for the wordmark (Barlow)
@@ -201,7 +196,7 @@ black and white is usual).
 - A clearance search and opinion on the final logo before it goes on the Steam page (a fixed-fee search report
   costs far less than a rebrand after launch).
 - The US filing itself (required anyway for a non-US applicant).
-- Drafting or checking the designer assignment if the designer is outside Slovenia.
+- Drafting or checking the designer assignment.
 
 ## 4. Design guardrails for the logo designer
 
@@ -228,7 +223,6 @@ black and white is usual).
 - USPTO trademark search: https://tmsearch.uspto.gov/ ; St. Joe Co. logo record:
   https://tsdr.uspto.gov/statusview/sn76583839 (image: https://tsdr.uspto.gov/img/76583839/large)
 - UK Companies House: https://find-and-update.company-information.service.gov.uk/
-- AJPES ePRS: https://www.ajpes.si/prs/
 - EUIPO Figurative Classification Manual (Vienna):
   https://euipo.europa.eu/tunnel-web/secure/webdav/guest/document_library/Help_Pdfs/faqs/trade_marks/vienna_en.pdf
 - WIPO Vienna Classification: https://www.wipo.int/en/web/classification-vienna
@@ -240,7 +234,6 @@ black and white is usual).
 - EUIPO eSearch plus FAQ (image search): https://www.euipo.europa.eu/en/help-centre/searches/faq-esearch-plus
 - EUTMR (Regulation 2017/1001), Art. 7, 8, 60: https://eur-lex.europa.eu/eli/reg/2017/1001/oj/eng
 - USPTO fee changes 2025: https://www.reedsmith.com/articles/uspto-announces-trademark-fee-increases-effective/
-- Slovenian Copyright and Related Rights Act (ZASP): https://www.wipo.int/wipolex/en/legislation/details/20933
 - US Copyright Office, works made for hire (Circular 30): https://www.copyright.gov/circs/circ30.pdf
 - Thaler v. Perlmutter (D.C. Cir. 2025): https://media.cadc.uscourts.gov/opinions/docs/2025/03/23-5233.pdf
 - Prague Municipal Court AI ruling: https://www.twobirds.com/en/insights/2024/czech-republic/czech-court-denies-copyright-protection-of-ai-generated-work-in-first-ever-ruling
